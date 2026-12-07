@@ -1,0 +1,11 @@
+{
+  "spec": "refactor-notify",
+  "parent_task": "T-107",
+  "note": "範例資料：展開草案，使用者核准前不會寫入資料庫",
+  "steps": [
+    {"title": "107-1 補特徵測試，鎖住現有行為", "stage": "測試", "workdays": 2},
+    {"title": "107-2 抽出 Sender 介面", "stage": "Refactor", "workdays": 1},
+    {"title": "107-3 把 Email、Slack 實作搬進去", "stage": "Refactor", "workdays": 2},
+    {"title": "107-4 移除舊的 NotifyManager", "stage": "Refactor", "workdays": 1}
+  ]
+}

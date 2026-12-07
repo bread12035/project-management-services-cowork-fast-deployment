@@ -1,0 +1,116 @@
+{
+  "as_of": "2026-12-07",
+  "kpi": {
+    "completion": 36,
+    "method": "average",
+    "total": 10,
+    "done": 2,
+    "review": 1,
+    "expected_finish": "2026-12-31",
+    "on_track": true,
+    "risks": 2
+  },
+  "stages": [
+    {
+      "stage": "需求",
+      "pct": 100,
+      "n": 2
+    },
+    {
+      "stage": "設計",
+      "pct": 80,
+      "n": 1
+    },
+    {
+      "stage": "開發",
+      "pct": 25,
+      "n": 3
+    },
+    {
+      "stage": "Refactor",
+      "pct": 0,
+      "n": 1
+    },
+    {
+      "stage": "測試",
+      "pct": 0,
+      "n": 1
+    },
+    {
+      "stage": "驗證",
+      "pct": 0,
+      "n": 2
+    }
+  ],
+  "risks": [
+    {
+      "rule": "approval_pending",
+      "tasks": [
+        "T-103",
+        "T-107"
+      ],
+      "title": "T-103 等核准已 2 天",
+      "detail": "沒有核准，T-107（Refactor） 無法開始。"
+    },
+    {
+      "rule": "same_spec",
+      "tasks": [
+        "T-104",
+        "T-105"
+      ],
+      "title": "T-104、T-105 同時改資料",
+      "detail": "2 個進行中的任務都依 notify-api 規格修改，可能互相衝突。"
+    }
+  ],
+  "reminders": [
+    {
+      "kind": "blocked",
+      "text": "F1-3 重試與冪等 被未完成的上游擋住：F1-2（doing）、F2-1（review）"
+    },
+    {
+      "kind": "arch",
+      "text": "F1-2 架構評估：需要調整（Gateway 從 v1.4 升到 v2.0，token 取得流程不同，Worker 要跟著改。）"
+    },
+    {
+      "kind": "arch",
+      "text": "F4 架構評估：缺口（指標需用平台要求的格式輸出；告警規則要向 SRE 申請，目前沒有人負責。）"
+    }
+  ],
+  "advice": [
+    {
+      "id": 1,
+      "task_id": "T-103",
+      "spec_id": null,
+      "body": "Outbox 模式：訂單與通知在同一個交易寫入，避免訂單成功但通知漏送。",
+      "source_skill": "plan-system-design",
+      "approved": 0,
+      "created_at": "2026-12-07 17:40:09"
+    },
+    {
+      "id": 2,
+      "task_id": "T-106",
+      "spec_id": "notify-retry",
+      "body": "冪等鍵：每則通知帶 notification_id，重試時用它去重，才不會重複寄出。",
+      "source_skill": "plan-system-design",
+      "approved": 0,
+      "created_at": "2026-12-07 17:40:09"
+    },
+    {
+      "id": 3,
+      "task_id": "T-107",
+      "spec_id": "refactor-notify",
+      "body": "深模組：對外只留 send()，把各通道的細節藏在模組內，之後換通道不影響呼叫端。",
+      "source_skill": "plan-system-design",
+      "approved": 0,
+      "created_at": "2026-12-07 17:40:09"
+    }
+  ],
+  "next": [
+    "核准 T-103 的系統設計（解除 T-107 的阻塞）",
+    "T-104 完成後，讓 Claude 開始 T-106 重試與冪等處理",
+    "T-103 完成後，讓 Claude 開始 T-107 拆分舊的 NotifyManager",
+    "T-105 完成後，讓 Claude 開始 T-108 單元測試與需求涵蓋率",
+    "12/14 前審完 notify-retry 規格",
+    "12/17 前審完 refactor-notify 規格"
+  ]
+}
