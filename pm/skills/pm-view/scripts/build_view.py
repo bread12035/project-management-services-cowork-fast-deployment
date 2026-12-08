@@ -5,6 +5,9 @@
   python build_view.py            輸出 dist/view.html
   python build_view.py --out F    指定輸出
   python build_view.py --data     只印 pm-data JSON（除錯／測試用）
+  python build_view.py --split    資料量過大時，另存 dist/view-data.json（畫面仍內嵌，供除錯／分批讀取）
+
+主題與左右欄預設值來自 pm/config.json 的 theme／layout（本期只實作 ivory）。
 """
 import argparse
 import json
@@ -25,7 +28,12 @@ def dumps(data):
     return s.replace("</", "<\\/").replace("\u2028", "\\u2028").replace("\u2029", "\\u2029")
 
 
+SIZE_WARN = 1_500_000
+
+
 def build(data):
+    data = dict(data)
+    data["config"] = dict(data.get("config") or {}, theme=common.theme(), layout=common.layout())
     shell = (ASSETS / "shell.html").read_text(encoding="utf-8")
     title = f"{data['project']} · 專案管理"
     for key, val in (("__TITLE__", title), ("__CSS__", (ASSETS / "style.css").read_text(encoding="utf-8")),
@@ -36,7 +44,7 @@ def build(data):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--out"); ap.add_argument("--data", action="store_true")
+    ap.add_argument("--out"); ap.add_argument("--data", action="store_true"); ap.add_argument("--split", action="store_true")
     a = ap.parse_args()
     cx = common.connect()
     try:
@@ -48,7 +56,12 @@ def main():
         return 0
     out = Path(a.out) if a.out else common.root() / "dist" / "view.html"
     out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(build(data), encoding="utf-8", newline="\n")
+    html = build(data)
+    out.write_text(html, encoding="utf-8", newline="\n")
+    if len(dumps(data).encode("utf-8")) > SIZE_WARN:
+        print(f"[警告] 內嵌資料超過 {SIZE_WARN // 1000} KB，載入會變慢；可考慮縮小 dream/notes 或 events 範圍", file=sys.stderr)
+    if a.split:
+        (out.parent / "view-data.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({"ok": True, "file": str(out), "bytes": out.stat().st_size, "rev": data["rev"]}, ensure_ascii=False))
     return 0
 

@@ -1,76 +1,115 @@
-/* app.js — 9 頁唯讀畫面。資料來自內嵌的 #pm-data；所有修改只會進指令籃（basket.js）。 */
+/* app.js — 9 頁唯讀畫面（暖紙 Ivory、三欄外殼）。資料來自內嵌的 #pm-data；
+ * 所有「改資料」的按鈕只會把 op 放進指令籃（basket.js）；左右欄、分組、篩選這類「怎麼看」只存 prefs（localStorage），不產生 op。 */
 (function () {
   "use strict";
   var D = JSON.parse(document.getElementById("pm-data").textContent);
-  var B = new window.PMBasket({ db_name: D.db_name, rev: D.rev, applied_batches: D.applied_batches });
-  var PAGES = [["main", "總覽"], ["timeline", "時程"], ["dag", "需求 DAG"], ["sdd", "SDD 訪談"], ["spec", "規格與任務"], ["arch", "架構"], ["dreaming", "Dreaming"], ["handoff", "交接"], ["report", "報告"]];
-  var STATUS = { backlog: "待規劃", todo: "待辦", doing: "進行中", review: "審查", done: "完成" };
+  var CFG = D.config || { layout: { left: "full", right: "open" } };
+  var B = new window.PMBasket({ project: D.project, db_name: D.db_name, rev: D.rev, applied_batches: D.applied_batches });
+  var ST = window.PMBasket.store, PERSIST = window.PMBasket.persistent;
+  var $top = document.getElementById("top"), $left = document.getElementById("left"), $center = document.getElementById("center"), $right = document.getElementById("right");
+  var $over = document.getElementById("over"), $drawer = document.getElementById("drawer");
+
+  // ---------- 小工具 ----------
+  var STATUS = { backlog: "Backlog", todo: "待辦", doing: "進行中", review: "Review", done: "完成" }, SORDER = ["backlog", "todo", "doing", "review", "done"];
   var STAGES = ["需求", "設計", "開發", "Refactor", "測試", "驗證"];
-  var S = { dagSel: null, archSel: null, handScn: "task", handChecked: null, drawer: false, tab: {} };
-  var $page = document.getElementById("page"), $nav = document.getElementById("nav"), $over = document.getElementById("over");
+  var STAGE_CHIP = { "需求": "blue", "設計": "amber", "開發": "green", "測試": "purple", "驗證": "gray", Refactor: "pink" };
+  var FST = { done: ["完成", "st-done"], doing: ["進行中", "st-doing"], review: ["Review", "st-review"], draft: ["草稿", "st-review"], todo: ["未開始", "st-todo"] };
+  var PAGES = [
+    ["main", "看板", "M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v12h-4z"], ["timeline", "時程", "M4 6h10M8 12h12M6 18h9"],
+    ["dag", "需求 DAG", "M3 10h6v4H3zM15 4h6v4h-6zM15 16h6v4h-6zM9 12h3l3-6M12 12l3 6"], ["sdd", "SDD Session", "M4 5h16v11H9l-5 4z"],
+    ["spec", "需求與設計", "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"], ["arch", "系統架構", "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"],
+    ["dreaming", "Dreaming", "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"], ["handoff", "交接", "M4 8h14l-3-3M20 16H6l3 3"], ["report", "報告", "M5 20V10M12 20V4M19 20v-7"]];
+  var ARROW_L = "M15 6l-6 6 6 6", ARROW_R = "M9 6l6 6-6 6";
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function A(name, p) { return 'data-act="' + name + '"' + (p === undefined ? "" : ' data-p="' + esc(JSON.stringify(p)) + '"'); }
-  function chip(t, k) { return '<span class="chip ' + (k || "") + '">' + esc(t) + "</span>"; }
-  function bar(p, cls) { return '<div class="bar ' + (cls || "") + '"><i style="width:' + Math.max(0, Math.min(100, p)) + '%"></i></div>'; }
-  function stChip(s) { return chip(STATUS[s] || s, { done: "ok", doing: "acc", review: "warn" }[s] || ""); }
+  function chip(t, k) { return '<span class="chip chip-' + (k || "gray") + '">' + esc(t) + "</span>"; }
   function byId(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return null; }
   function task(id) { return byId(D.tasks, id); }
-  function md(s) { return String(s || "").slice(5); }
-  function toast(t) { var e = document.createElement("div"); e.className = "toast"; e.textContent = t; document.body.appendChild(e); setTimeout(function () { e.remove(); }, 1800); }
-  function add(op, label) { var r = B.addOp(op, label); toast(r === "cancelled" ? "已抵銷籃子裡相反的操作" : r === "merged" ? "已合併到籃子" : "已加入指令籃"); }
+  function md(s) { return s ? String(s).slice(5, 10).replace("-", "/") : "—"; }
+  function dnum(s) { var p = String(s).slice(0, 10).split("-"); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5); }
+  function dstr(n) { var d = new Date(n * 864e5); return (d.getUTCMonth() + 1 < 10 ? "0" : "") + (d.getUTCMonth() + 1) + "/" + (d.getUTCDate() < 10 ? "0" : "") + d.getUTCDate(); }
+  function icon(d, sw, cls) { return '<svg class="' + (cls || "ico") + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 1.8) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; }
+  function toast(t) { var e = document.createElement("div"); e.className = "toast"; e.setAttribute("role", "status"); e.textContent = t; document.body.appendChild(e); setTimeout(function () { e.remove(); }, 2200); }
+  function add(op, label) { var r = B.addOp(op, label); toast(r === "cancelled" ? "已抵銷指令籃裡相反的操作" : r === "merged" ? "已合併到指令籃" : "已放進指令籃"); }
+  function opJson(o) { return JSON.stringify(o); }
+  function opBox(o) { return '<div class="small mute">按下按鈕後，放進指令籃的內容：</div><pre class="code" id="oppreview">' + esc(opJson(o)) + "</pre>"; }
+  function stChip(s) { return chip(STATUS[s] || s, { done: "green", doing: "blue", review: "amber" }[s] || "gray"); }
+  function fChip(s) { var f = FST[s] || [s, "st-todo"]; return '<span class="chip ' + ({ done: "chip-green", doing: "chip-blue", review: "chip-amber", draft: "chip-amber" }[s] || "chip-gray") + '">' + f[0] + "</span>"; }
+  function isPend(id) { return B.ops().some(function (o) { return o.id === id || o.task === id || o.feature === id; }); }
+  function pendMark(id) { return isPend(id) ? ' <span class="chip pendmark">待送出</span>' : ""; }
 
-  // 籃子裡尚未套用的 task.set / shift，疊在畫面上顯示
-  function pend(id) { var o = {}, any = false; B.ops().forEach(function (x) { if (x.id === id && (x.op === "task.set" || x.op === "task.shift")) { any = true; if (x.op === "task.set") for (var k in x) if (!/^(op|id|expect|_label)$/.test(k)) o[k] = x[k]; } }); return any ? o : null; }
-  function tv(t) { var p = pend(t.id), c = {}, k; for (k in t) c[k] = t[k]; if (p) for (k in p) c[k] = p[k]; c._pend = !!p; return c; }
+  // ---------- prefs（只存「怎麼看」，不進 db、不產生 op）----------
+  var KEYP = function (n) { return "pm:" + D.project + ":" + n; };
+  function load(n, def) { try { var s = ST.get(KEYP(n)); if (s) return JSON.parse(s); } catch (e) { /* ignore */ } return def; }
+  function save(n, v) { try { ST.set(KEYP(n), JSON.stringify(v)); } catch (e) { /* ignore */ } }
+  var DEF = { page: "main", left: "full", right: "open", group: "status", stage: "all", owner: "all", showPct: true, showSpec: true,
+    tlRange: "all", tlPrereq: true, tlMine: false, dagStatus: { done: true, doing: true, review: true, todo: true }, dagCrit: false, dagVer: "current",
+    specStatus: "all", specChanged: false, hScn: "task", algo: "", showRem: false, dreamScope: { project: true, folder: true, inbox: true } };
+  var saved = load("prefs", null), P = {}, k0;
+  for (k0 in DEF) P[k0] = saved && saved[k0] !== undefined && typeof saved[k0] === typeof DEF[k0] ? saved[k0] : DEF[k0];
+  P.dagStatus = Object.assign({}, DEF.dagStatus, saved && saved.dagStatus); P.dreamScope = Object.assign({}, DEF.dreamScope, saved && saved.dreamScope);
+  if (!(saved && (saved.left === "full" || saved.left === "rail"))) P.left = (CFG.layout && CFG.layout.left) || "full";
+  if (!(saved && (saved.right === "open" || saved.right === "closed"))) P.right = window.innerWidth < 1100 ? "closed" : ((CFG.layout && CFG.layout.right) || "open");   // 只在第一次載入時決定
+  if (!P.algo) P.algo = (D.config && D.config.completion_method) || "average";
+  function setP(k, v) { P[k] = v; save("prefs", P); }
+  save("prefs", P);
 
-  // ---------- 小型表單 modal ----------
+  // seen：自上次來訪的新增／變更
+  var CH = {}, seen = load("seen", null);
+  (function () { var cur = {}; D.tasks.forEach(function (t) { cur[t.id] = [t.status, t.pct, t.owner, t.start_date, t.end_date, t.approval, t.handoff_state].join("|"); });
+    if (seen && seen.tasks) for (var id in cur) if (seen.tasks[id] !== cur[id]) CH[id] = seen.tasks[id] ? "變更" : "新增";
+    save("seen", { last_seen_rev: D.rev, tasks: cur }); })();
+  var NOTES = load("notes", {});
+
+  // ---------- 暫存狀態（不存）----------
+  var S = { sel: { main: "T-103", timeline: "T-105", dag: "F1-3" }, shift: 3, newFeat: "", cmp: false, archNode: null, diff: null, resolution: {}, sddAns: "", planPrev: false,
+    h: { to: "person:同事 A", when: "確認後立即生效", role: "保留唯讀", note: "", stack: false, preview: false }, sent: false, drawer: false };
+  function route() { var r = (location.hash || "").replace(/^#\/?/, ""); return PG[r] ? r : (PG[P.page] ? P.page : "main"); }
+
+  // ---------- 表單 modal ----------
   function closeModal() { $over.innerHTML = ""; draw(); }
-  function form(title, fields, submit, extra) {
-    var h = '<div class="modal-bg"><div class="modal"><h3 style="margin-top:0">' + esc(title) + "</h3>" + (extra || "");
+  function form(title, fields, submit, btn, extra) {
+    var h = '<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><h2>' + esc(title) + "</h2>" + (extra || "");
     fields.forEach(function (f) {
       h += '<label class="f">' + esc(f.label) + "</label>";
       if (f.type === "select") h += '<select name="' + f.k + '">' + f.options.map(function (o) { var v = o.v !== undefined ? o.v : o, l = o.l !== undefined ? o.l : o; return '<option value="' + esc(v) + '"' + (String(v) === String(f.value) ? " selected" : "") + ">" + esc(l) + "</option>"; }).join("") + "</select>";
       else if (f.type === "textarea") h += '<textarea name="' + f.k + '">' + esc(f.value || "") + "</textarea>";
       else h += '<input name="' + f.k + '" type="' + (f.type || "text") + '" value="' + esc(f.value == null ? "" : f.value) + '"' + (f.ph ? ' placeholder="' + esc(f.ph) + '"' : "") + ' style="width:100%">';
     });
-    h += '<div class="row" style="margin-top:14px"><span class="sp"></span><button data-m="cancel">取消</button><button class="pri" data-m="ok">' + esc((extra && extra.btn) || "加入指令籃") + "</button></div></div></div>";
+    h += '<div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-m="cancel">取消</button><button class="btn pri" data-m="ok">' + esc(btn || "放進指令籃") + "</button></div></div></div>";
     $over.innerHTML = h;
-    var root = $over.firstChild;
+    var root = $over.firstChild, first = root.querySelector("input,select,textarea"); if (first) first.focus();
     root.addEventListener("click", function (e) {
       var m = e.target.getAttribute && e.target.getAttribute("data-m");
       if (e.target === root || m === "cancel") return closeModal();
       if (m === "ok") { var v = {}; fields.forEach(function (f) { var el = root.querySelector('[name="' + f.k + '"]'); v[f.k] = el ? el.value : ""; }); if (submit(v) !== false) closeModal(); }
     });
+    root.addEventListener("keydown", function (e) { if (e.key === "Escape") closeModal(); });
   }
-
-  // ---------- 任務 modal ----------
   function taskModal(id) {
-    var t = tv(task(id)), o = task(id), deps = o.deps || [];
-    var others = D.tasks.filter(function (x) { return x.id !== id; });
-    var h = '<div class="modal-bg"><div class="modal"><div class="row sb"><h3 style="margin:0">' + esc(id) + " " + esc(o.title) + "</h3><button class=ghost data-m=cancel>✕</button></div>" +
-      '<div class="row small mute" style="margin:4px 0 8px">' + stChip(o.status) + chip(o.stage) + chip((o.start_date ? md(o.start_date) : "—") + " ~ " + (o.end_date ? md(o.end_date) : "—")) + (o.owner ? chip(o.owner) : "") + (o.approval !== "none" ? chip("核准：" + o.approval, o.approval === "pending" ? "warn" : "ok") : "") + (o.handoff_state !== "none" ? chip("交接 " + o.handoff_state + (o.handoff_to ? "→" + o.handoff_to : "")) : "") + "</div>" +
-      (o.note ? '<div class="small mute">' + esc(o.note) + "</div>" : "") +
-      '<div class="small">前置：' + (deps.length ? deps.map(function (d) { return chip(d) + ' <button class="sm ghost" data-rm="' + d + '" title="移除前置">✕</button>'; }).join(" ") : "無") + "</div>" +
-      '<div class="grid" style="grid-template-columns:1fr 1fr;gap:6px 10px">' +
-      fld("status", "狀態", "select", t.status, Object.keys(STATUS).map(function (k) { return { v: k, l: STATUS[k] }; })) + fld("pct", "進度 %", "number", t.pct) +
-      fld("stage", "階段", "select", t.stage, STAGES) + fld("owner", "負責人", "text", t.owner || "") +
-      fld("start_date", "開始", "date", t.start_date || "") + fld("end_date", "結束", "date", t.end_date || "") +
-      fld("approval", "核准", "select", t.approval, ["none", "pending", "approved"]) + fld("title", "標題", "text", t.title) + "</div>" +
-      '<div class="row" style="margin-top:12px"><button class=pri data-m=save>儲存修改</button>' +
-      '<select data-sel=dep><option value="">＋前置任務…</option>' + others.map(function (x) { return '<option value="' + x.id + '">' + x.id + " " + esc(x.title) + "</option>"; }).join("") + "</select>" +
-      "</div>" +
-      '<div class="row" style="margin-top:8px">延後 <input data-days type="number" value="1" style="width:60px"> 工作天 <button data-m=shift>延後（連動後續）</button><button data-m=early>提前</button><span class=sp></span>' +
-      (o.handoff_state === "pending" ? '<button data-m=confirm>確認交接</button>' : "") + '<button data-m=remove style="color:var(--bad)">刪除</button></div></div></div>';
-    $over.innerHTML = h;
-    var root = $over.firstChild;
+    var o = task(id), deps = o.deps || [], others = D.tasks.filter(function (x) { return x.id !== id; });
     function fld(k, label, type, val, opts) {
-      var c = '<div><label class="f">' + label + "</label>";
-      if (type === "select") c += '<select name="' + k + '" style="width:100%">' + opts.map(function (x) { var v = x.v || x, l = x.l || x; return '<option value="' + v + '"' + (v === val ? " selected" : "") + ">" + l + "</option>"; }).join("") + "</select>";
-      else c += '<input name="' + k + '" type="' + type + '" value="' + esc(val) + '" style="width:100%">';
+      var c = '<div class="fld"><label for="f_' + k + '">' + label + "</label>";
+      if (type === "select") c += '<select id="f_' + k + '" name="' + k + '">' + opts.map(function (x) { var v = x.v || x, l = x.l || x; return '<option value="' + v + '"' + (v === val ? " selected" : "") + ">" + l + "</option>"; }).join("") + "</select>";
+      else c += '<input id="f_' + k + '" name="' + k + '" type="' + type + '" value="' + esc(val) + '">';
       return c + "</div>";
     }
+    var h = '<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="編輯 ' + id + '"><div class="row"><h2>' + esc(id) + " " + esc(o.title) + '</h2><span class="sp"></span><button class="btn sm" data-m="cancel" aria-label="關閉">✕</button></div>' +
+      '<div class="small mute">只會把修改放進指令籃，不會改這裡的資料。</div>' +
+      '<div class="row sm13">前置：' + (deps.length ? deps.map(function (d) { return chip(d) + '<button class="btn sm" data-rm="' + d + '" aria-label="移除前置 ' + d + '">✕</button>'; }).join(" ") : "無") + "</div>" +
+      '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 12px">' +
+      fld("status", "狀態", "select", o.status, SORDER.map(function (k) { return { v: k, l: STATUS[k] }; })) + fld("pct", "進度 %", "number", o.pct) +
+      fld("stage", "階段", "select", o.stage, STAGES) + fld("owner", "負責人", "text", o.owner || "") +
+      fld("start_date", "開始", "date", o.start_date || "") + fld("end_date", "結束", "date", o.end_date || "") +
+      fld("approval", "核准", "select", o.approval, ["none", "pending", "approved"]) + fld("title", "標題", "text", o.title) + "</div>" +
+      '<div class="row" style="margin-top:8px"><button class="btn pri" data-m="save">儲存修改</button><label class="sr-only" for="f_dep">加前置任務</label><select id="f_dep" data-sel="dep"><option value="">＋前置任務…</option>' + others.map(function (x) { return '<option value="' + x.id + '">' + x.id + " " + esc(x.title) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="row">延後 <input data-days aria-label="工作天" type="number" value="1" style="width:72px"> 工作天 <button class="btn sm" data-m="shift">延後（連動後續）</button><button class="btn sm" data-m="early">提前</button><span class="sp"></span>' +
+      (o.handoff_state === "pending" ? '<button class="btn sm" data-m="confirm">確認交接</button>' : "") + '<button class="btn sm" data-m="remove">刪除</button></div></div></div>';
+    $over.innerHTML = h;
+    var root = $over.firstChild;
     root.addEventListener("change", function (e) { if (e.target.getAttribute("data-sel") === "dep" && e.target.value) { add({ op: "dep.add", task: id, after: e.target.value }, id + " 前置 + " + e.target.value); closeModal(); } });
+    root.addEventListener("keydown", function (e) { if (e.key === "Escape") closeModal(); });
     root.addEventListener("click", function (e) {
       var m = e.target.getAttribute && e.target.getAttribute("data-m"), rm = e.target.getAttribute && e.target.getAttribute("data-rm");
       if (e.target === root || m === "cancel") return closeModal();
@@ -89,6 +128,7 @@
         add(op, id + "：" + parts.join("、")); closeModal();
       }
     });
+    var f0 = root.querySelector("select,input"); if (f0) f0.focus();
   }
   function newTaskModal() {
     form("新增任務", [{ k: "title", label: "標題" }, { k: "stage", label: "階段", type: "select", options: STAGES, value: "開發" }, { k: "owner", label: "負責人" }, { k: "start_date", label: "開始", type: "date" }, { k: "end_date", label: "結束", type: "date" }, { k: "after", label: "前置任務（逗號分隔，可留空）", ph: "T-105,T-106" }], function (v) {
@@ -99,242 +139,577 @@
     });
   }
 
-  // ---------- 頁面：總覽 ----------
-  function pgMain() {
-    var k = D.report.kpi, h = '<div class="grid g4">' +
-      kpi(k.completion + "%", "整體完成度（" + (k.method === "average" ? "平均" : k.method) + "）") + kpi(k.done + " / " + k.total, "完成任務 · " + k.review + " 件審查中") +
-      kpi(k.expected_finish || "—", "預計完成日" + (k.on_track ? "（準時）" : "（落後）")) + kpi(k.risks, "風險提醒") + "</div>";
-    h += '<div class="card" style="margin-top:12px"><h3>各階段進度</h3><div class="grid g4">' + D.report.stages.map(function (s) { return "<div><div class='row sb small'><span>" + esc(s.stage) + "</span><span>" + s.pct + "%（" + s.n + "）</span></div>" + bar(s.pct, s.pct === 100 ? "ok" : "") + "</div>"; }).join("") + "</div></div>";
-    if (D.report.risks.length) h += '<div class="card" style="margin-top:12px"><h3>風險</h3>' + D.report.risks.map(function (r) { return '<div class="small">⚠ <b>' + esc(r.title) + "</b> — " + esc(r.detail) + "</div>"; }).join("") + "</div>";
-    h += '<div class="row" style="margin:14px 0 8px"><h3 style="margin:0">看板</h3><span class=sp></span><button ' + A("newtask") + ">＋ 新增任務</button></div><div class=kanban>";
-    Object.keys(STATUS).forEach(function (st) {
-      var L = D.tasks.map(tv).filter(function (t) { return t.status === st; });
-      h += '<div class=col><h4>' + STATUS[st] + "（" + L.length + "）</h4>" + L.map(function (t) {
-        return '<div class="task' + (t._pend ? " pend" : "") + '" ' + A("task", t.id) + '><div class=id>' + t.id + " · " + esc(t.stage) + (t.approval === "pending" ? " · 等核准" : "") + '</div><div class=t>' + esc(t.title) + "</div>" + bar(t.pct, t.pct === 100 ? "ok" : "") +
-          '<div class="row small mute" style="margin-top:4px">' + (t.owner ? esc(t.owner) : "未指派") + '<span class=sp></span>' + (t.end_date ? md(t.end_date) : "") + (t._pend ? " ✎" : "") + "</div></div>";
+  // ---------- 左欄控制項（四種）----------
+  function selectCtl(label, act, val, opts) { return '<label class="fld">' + esc(label) + '<select ' + A(act) + ">" + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(val) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select></label>"; }
+  function segCtl(label, act, val, opts) { return '<div class="fld" role="group" aria-label="' + esc(label) + '">' + esc(label) + '<div class="seg">' + opts.map(function (o) { return '<button class="btn' + (String(o[0]) === String(val) ? " on" : "") + '" aria-pressed="' + (String(o[0]) === String(val)) + '" ' + A(act, o[0]) + ">" + esc(o[1]) + "</button>"; }).join("") + "</div></div>"; }
+  function switchCtl(label, act, on, sub, p) { return '<button class="switch" role="switch" aria-checked="' + !!on + '" ' + A(act, p) + "><span>" + esc(label) + (sub ? "<small>" + esc(sub) + "</small>" : "") + '</span><span class="tg"></span></button>'; }
+  function chkCtl(label, act, on, p) { return '<label class="chk"><input type="checkbox" ' + (on ? "checked " : "") + A(act, p) + "> " + esc(label) + "</label>"; }
+  function setH(t) { return '<div class="set-h" style="margin:0">' + esc(t) + "</div>"; }
+
+  // ---------- 共用：任務詳情（右欄）----------
+  function waitDays(t) { return t.approval_at ? Math.max(0, dnum(D.today) - dnum(t.approval_at)) : 0; }
+  function tags(t, big) {
+    return (t.approval === "pending" ? '<div class="' + (big ? "warnbar" : "tag w") + '">等你核准 · 已等 ' + waitDays(t) + " 天</div>" : "") +
+      (t.handoff_state === "pending" ? '<div class="' + (big ? "infobar" : "tag i") + '">已交接給「' + esc(t.handoff_to) + "」· 待確認</div>" : "");
+  }
+  function noteBox(id) { return '<label class="fld">私人備註（只存在這個瀏覽器，不會送給 Claude）<textarea data-note="' + esc(id) + '" aria-label="' + esc(id) + ' 的私人備註">' + esc(NOTES[id] || "") + "</textarea></label>"; }
+
+  // ---------- 頁面：①看板 ----------
+  function nextStatus(t) { var i = SORDER.indexOf(t.status); return t.status === "done" ? "review" : SORDER[i + 1]; }
+  function boardTasks() {
+    return D.tasks.filter(function (t) { return (P.stage === "all" || t.stage === P.stage) && (P.owner === "all" || (P.owner === "you" ? /你/.test(t.owner || "") : /claude/i.test(t.owner || ""))); });
+  }
+  var BOARD = {
+    head: function () { var n = boardTasks().length; return { title: "任務看板", sub: "每張卡片是一個任務。點卡片會在右邊顯示詳情；卡片進到 Review 後，要你核准才會移到完成。卡片的「交接」在右邊詳情裡，可以把任務交給同事或 Claude agent。", act: '<span class="small mute">' + n + " 張卡片 · 依" + (P.group === "stage" ? "階段" : "狀態") + '分欄</span><button class="btn pri" ' + A("newtask") + ">＋ 新任務</button>" }; },
+    left: function () { return selectCtl("階段", "setStage", P.stage, [["all", "全部"]].concat(STAGES.map(function (s) { return [s, s]; }))) + selectCtl("負責人", "setOwner", P.owner, [["all", "全部"], ["you", "你"], ["claude", "Claude"]]) +
+      segCtl("分組方式", "setGroup", P.group, [["status", "依狀態"], ["stage", "依階段"]]) + switchCtl("顯示進度條", "togPct", P.showPct) + switchCtl("顯示 spec 名稱", "togSpec", P.showSpec); },
+    center: function () {
+      var L = boardTasks(), cols = P.group === "stage" ? STAGES.map(function (s) { return { k: s, name: s, dot: "dotc-" + STAGE_CHIP[s], f: function (t) { return t.stage === s; } }; }) :
+        SORDER.map(function (s) { return { k: s, name: STATUS[s], dot: "dot-" + s, f: function (t) { return t.status === s; } }; });
+      return '<div class="board">' + cols.map(function (c) {
+        var cards = L.filter(c.f);
+        return '<section class="bcol" aria-label="' + esc(c.name) + '"><div class="ch"><span class="dot ' + c.dot + '"></span>' + esc(c.name) + '<span class="n">' + cards.length + "</span></div>" +
+          (cards.map(function (t) {
+            return '<button class="kcard" aria-pressed="' + (S.sel.main === t.id) + '" ' + A("selTask", ["main", t.id]) + '><div class="row"><span class="id' + (CH[t.id] ? " newdot" : "") + '">' + t.id + "</span>" + chip(t.stage, STAGE_CHIP[t.stage]) + (CH[t.id] ? '<span class="small mute">' + CH[t.id] + "</span>" : "") + pendMark(t.id) + "</div>" +
+              '<div class="t">' + esc(t.title) + "</div>" + (P.showSpec && t.spec_id ? '<div class="id">spec · ' + esc(t.spec_id) + "</div>" : "") + tags(t) +
+              (P.showPct ? '<div class="pg"><div class="bar' + (t.pct === 100 ? " ok" : "") + '"><i style="width:' + t.pct + '%"></i></div>' + t.pct + "%</div>" : "") +
+              '<div class="ft"><b>' + esc(t.owner || "未指派") + "</b><span>" + md(t.end_date) + "</span></div></button>";
+          }).join("") || '<div class="small mute" style="padding:8px">沒有符合的卡片</div>') + "</section>";
       }).join("") + "</div>";
+    },
+    right: function () { var t = task(S.sel.main) || D.tasks[0]; return t ? taskPane(t, "board") : '<div class="small mute">沒有任務</div>'; }
+  };
+  function taskPane(t, mode) {
+    var h = '<div class="rt-h">' + (mode === "board" ? "選取的任務" : "選取的列") + '</div><div class="row"><span class="mono small mute">' + t.id + "</span>" + chip(t.stage, STAGE_CHIP[t.stage]) + pendMark(t.id) + "</div>" +
+      '<h2 class="serif" style="font-size:18px;line-height:1.4">' + esc(t.title) + "</h2>" + tags(t, true);
+    if (mode === "board") {
+      h += '<div class="kv"><div>狀態</div><div>' + stChip(t.status) + "</div><div>負責</div><div>" + esc(t.owner || "—") + "</div><div>到期</div><div>" + md(t.end_date) + "</div><div>進度</div><div>" + t.pct + "%</div><div>spec</div><div class=\"mono\">" + esc(t.spec_id || "—") + "</div><div>skill</div><div class=\"mono\">" + esc(t.skill || "—") + "</div></div>";
+      var op = t.approval === "pending" ? { op: "task.set", id: t.id, approval: "approved", expect: { approval: "pending" } } : { op: "task.set", id: t.id, status: nextStatus(t), expect: { status: t.status } };
+      h += opBox(op) + '<div class="row"><button class="btn pri" ' + A("addop", [op, t.approval === "pending" ? "核准 " + t.id : t.id + " → " + STATUS[nextStatus(t)]]) + ">" + (t.approval === "pending" ? "核准" : "移到「" + STATUS[nextStatus(t)] + "」") + '</button><a class="btn" href="#handoff" ' + A("gohand", "task") + ">交接</a></div>";
+    } else {
+      var deps = (t.deps || []).join("、") || "—";
+      h += '<div class="kv"><div>負責</div><div>' + esc(t.owner || "—") + "</div><div>前置</div><div>" + esc(deps) + "</div><div>開始</div><div>" + md(t.start_date) + "</div><div>結束</div><div>" + md(t.end_date) + "</div><div>工作天</div><div>" + t.workdays + "</div><div>完成</div><div>" + t.pct + "%</div></div>";
+      var so = { op: "task.shift", id: t.id, days: S.shift, expect: { end_date: t.end_date } };
+      h += '<div class="rt-h">順延</div>' + segCtl("天數", "setShift", S.shift, [[-1, "−1 天"], [1, "+1 天"], [3, "+3 天"]]) + opBox(so) +
+        '<div class="row"><button class="btn pri" ' + A("addop", [so, t.id + " " + (S.shift > 0 ? "延後 " : "提前 ") + Math.abs(S.shift) + " 工作天"]) + '>放進指令籃</button><a class="btn" href="#handoff" ' + A("gohand", "task") + ">交接</a></div>";
+    }
+    return h + '<div class="row"><button class="btn sm" ' + A("taskedit", t.id) + ">編輯欄位…</button></div>" + noteBox(t.id);
+  }
+
+  // ---------- 頁面：②時程 ----------
+  function tlWindow() {
+    var T = D.tasks.filter(function (t) { return t.start_date && t.end_date; }), today = dnum(D.today), a, b, d;
+    if (P.tlRange === "week") { d = new Date(today * 864e5).getUTCDay(); a = today - ((d + 6) % 7); b = a + 6; }
+    else if (P.tlRange === "month") { var x = new Date(today * 864e5); a = Math.round(Date.UTC(x.getUTCFullYear(), x.getUTCMonth(), 1) / 864e5); b = Math.round(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + 1, 0) / 864e5); }
+    else { a = Math.min.apply(null, T.map(function (t) { return dnum(t.start_date); }).concat([today])) - 1; b = Math.max.apply(null, T.map(function (t) { return dnum(t.end_date); }).concat([today])); }
+    return { a: a, b: b, n: b - a + 1, today: today, T: T };
+  }
+  var TIMELINE = {
+    head: function () { return { title: "時程：大表加 Gantt", sub: "左邊是任務大表，右邊每列一條時間條，階梯狀就是 waterfall。藍線是今天。", act: '<span class="legend"><span><i style="background:var(--accent)"></i>已完成部分</span><span><i style="background:var(--ring)"></i>尚未完成</span><span><i class="lg-done"></i>已完成任務</span></span><button class="btn pri" ' + A("newtask") + ">＋ 新任務</button>" }; },
+    left: function () { return selectCtl("時間範圍", "setRange", P.tlRange, [["all", "全部"], ["week", "本週"], ["month", "本月"]]) + switchCtl("標出前置任務", "togPrereq", P.tlPrereq) + switchCtl("只看我的", "togMine", P.tlMine); },
+    center: function () {
+      var w = tlWindow(), N = w.n, sel = task(S.sel.timeline), pre = P.tlPrereq && sel ? (sel.deps || []) : [];
+      function pc(day) { return (day - w.a) / N * 100; }
+      var rows = w.T.filter(function (t) { return (!P.tlMine || /你/.test(t.owner || "")) && dnum(t.end_date) >= w.a && dnum(t.start_date) <= w.b; });
+      var ticks = "";
+      for (var d = w.a; d <= w.b; d += 7) if (Math.abs(d - w.today) > 3) ticks += '<span style="left:' + (pc(d) + 0.5).toFixed(2) + '%">' + dstr(d) + "</span>";
+      if (w.today >= w.a && w.today <= w.b) ticks += '<span class="tdy" style="left:' + (pc(w.today) - 0.8).toFixed(2) + '%">' + dstr(w.today) + " 今天</span>";
+      var grid = "repeating-linear-gradient(90deg, var(--border) 0, var(--border) 1px, transparent 1px, transparent " + (7 / N * 100).toFixed(4) + "%)";
+      var h = '<div class="scrollx"><div class="tl" role="table" aria-label="任務時程"><div class="trow th" role="row"><div>ID</div><div>任務</div><div>階段</div><div>負責</div><div>前置</div><div>開始</div><div>結束</div><div>工作天</div><div>完成</div><div>交接</div><div class="gcell"><div class="gscale">' + ticks + "</div></div></div>";
+      h += rows.map(function (t) {
+        var s = Math.max(w.a, dnum(t.start_date)), e = Math.min(w.b, dnum(t.end_date)), done = t.pct === 100;
+        return '<div class="trow" role="row" aria-selected="' + (S.sel.timeline === t.id) + '" data-row="' + t.id + '"><div class="mono">' + t.id + (CH[t.id] ? '<span class="newdot"></span>' : "") + '</div><div><button class="rowbtn" aria-pressed="' + (S.sel.timeline === t.id) + '" ' + A("selTask", ["timeline", t.id]) + ">" + esc(t.title) + "</button></div><div>" + chip(t.stage, STAGE_CHIP[t.stage]) + "</div><div>" + esc(t.owner || "—") + "</div><div>" + esc((t.deps || []).join("、") || "—") + "</div><div>" + md(t.start_date) + "</div><div>" + md(t.end_date) + "</div><div>" + t.workdays + "</div><div>" + t.pct + '%</div><div class="hoc"><a href="#handoff" ' + A("gohand", "task") + ">交接</a></div>" +
+          '<div class="gcell" style="background:' + grid + '">' + '<div class="gb' + (done ? " done" : "") + (pre.indexOf(t.id) >= 0 ? " pre" : "") + '" style="left:' + pc(s).toFixed(3) + "%;width:" + ((e - s + 1) / N * 100).toFixed(3) + '%"><i style="width:' + t.pct + '%"></i></div>' +
+          (w.today >= w.a && w.today <= w.b ? '<div class="today" style="left:' + pc(w.today).toFixed(3) + '%"></div>' : "") + "</div></div>";
+      }).join("") + "</div></div>";
+      return h + '<p class="hint">這張表的資料來自資料庫的開始日、結束日和前置任務欄位，時間條由程式算出，不用手畫。每一列最右邊的「交接」會把這個任務、它的前置任務和排程一起交給別人。</p>';
+    },
+    right: function () { var t = task(S.sel.timeline) || D.tasks[0]; return t ? taskPane(t, "timeline") : ""; }
+  };
+
+  // ---------- 頁面：③需求 DAG ----------
+  var NW = 200, NH = 64, SEGN = 0;
+  function segSvg(kind, x1, y1, x2, y2, arrow, cls, label) {                   // 每一段一個小 svg；水平段高 8、垂直段寬 8，線畫在中間
+    var id = "m" + (++SEGN), L, T, W, H, ln, d, cut = arrow ? 8 : 0;
+    if (kind === "h") { L = Math.min(x1, x2); T = y1 - 4; W = Math.max(Math.abs(x2 - x1), 1); H = 8; d = x2 >= x1 ? 1 : -1; ln = [x1 - L, 4, x2 - L - d * cut, 4]; }
+    else { L = x1 - 4; T = Math.min(y1, y2); W = 8; H = Math.max(Math.abs(y2 - y1), 1); d = y2 >= y1 ? 1 : -1; ln = [4, y1 - T, 4, y2 - T - d * cut]; }
+    return '<svg class="seg-svg ' + (cls || "") + '" style="left:' + L + "px;top:" + T + "px;width:" + W + "px;height:" + H + 'px" viewBox="0 0 ' + W + " " + H + '"' + (label ? ' role="img" aria-label="' + esc(label) + '"' : ' aria-hidden="true"') + ">" +
+      (arrow ? '<defs><marker id="' + id + '" markerWidth="8" markerHeight="8" refX="0" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path class="ah" d="M0 0L8 4L0 8z"/></marker></defs>' : "") +
+      '<line x1="' + ln[0] + '" y1="' + ln[1] + '" x2="' + ln[2] + '" y2="' + ln[3] + '"' + (arrow ? ' marker-end="url(#' + id + ')"' : "") + "/></svg>";
+  }
+  function dagGraph() {
+    var ver = P.dagVer, cur = D.dag.versions.filter(function (v) { return v.current; })[0], snap = ver !== "current" && D.dag.snapshots && D.dag.snapshots[ver];
+    if (snap && cur && cur.tag !== ver) return { features: snap.features, edges: snap.edges, ver: ver, snap: true };
+    return { features: D.dag.features, edges: D.dag.edges, ver: cur ? cur.tag : "current", snap: false };
+  }
+  function fgroup(s) { return s === "draft" ? "review" : s; }
+  function dagCanvas(g) {
+    var nd = {}, W = 0, H = 0, crit = {}, cp = D.dag.critical_path.path || [], i;
+    for (i = 0; i + 1 < cp.length; i++) crit[cp[i] + ">" + cp[i + 1]] = 1;
+    g.features.forEach(function (f) { nd[f.id] = f; W = Math.max(W, f.layout.x + NW + 32); H = Math.max(H, f.layout.y + NH + 40); });
+    var ins = {}, outs = {}, gap = {}, svgs = "";
+    g.edges.forEach(function (e) { (outs[e[0]] = outs[e[0]] || []).push(e); (ins[e[1]] = ins[e[1]] || []).push(e); });
+    function port(list, e, key, byKey, top) { var L = list.slice().sort(function (a, b) { return nd[a[byKey]].layout.y - nd[b[byKey]].layout.y || (a[byKey] < b[byKey] ? -1 : 1); }); var k = L.length, idx = L.indexOf(e); return top + Math.round(NH * (idx + 1) / (k + 1)); }
+    g.edges.forEach(function (e) {
+      var a = nd[e[0]], b = nd[e[1]]; if (!a || !b) return;
+      var xs = a.layout.x + NW, xt = b.layout.x - 1, ys = port(outs[e[0]], e, 1, 1, a.layout.y), yt = port(ins[e[1]], e, 0, 0, b.layout.y);
+      var on = P.dagCrit && crit[e[0] + ">" + e[1]], dim = !P.dagStatus[fgroup(a.status)] || !P.dagStatus[fgroup(b.status)], cls = (on ? "crit " : "") + (dim ? "dim" : "");
+      var lab = "從 " + a.id + " " + a.title + " 到 " + b.id + " " + b.title, key = a.layout.layer;
+      if (ys === yt) svgs += segSvg("h", xs, ys, xt, yt, true, cls, lab);
+      else { gap[key] = gap[key] || 0; var xv = xs + 16 + 14 * gap[key]++; svgs += segSvg("h", xs, ys, xv, ys, false, cls) + segSvg("v", xv, ys, xv, yt, false, cls) + segSvg("h", xv, yt, xt, yt, true, cls, lab); }
+    });
+    var xs0 = [32, 328, 624, 920], labs = ["Feature", "延伸 (Feature-N)", "整合與依賴", "下游"];
+    var nodes = g.features.map(function (f) {
+      var fs = FST[f.status] || [f.status, "st-todo"], on = P.dagCrit && cp.indexOf(f.id) >= 0, dim = !P.dagStatus[fgroup(f.status)];
+      return '<button class="fnode ' + fs[1] + (on ? " crit" : "") + (dim ? " dim" : "") + '" style="left:' + f.layout.x + "px;top:" + f.layout.y + 'px" aria-pressed="' + (S.sel.dag === f.id) + '" ' + A("selFeat", f.id) + "><b>" + esc(f.id) + " " + esc(f.title) + "</b><span>" + fs[0] + (CH[f.id] ? " · 新" : "") + "</span></button>";
+    }).join("");
+    return '<div class="dagwrap"><div class="dagbox" style="width:' + Math.max(W, 1152) + "px;height:" + Math.max(H, 200) + 'px">' + svgs + nodes + xs0.map(function (x, j) { return '<span class="collab" style="left:' + x + 'px">' + labs[j] + "</span>"; }).join("") + "</div></div>";
+  }
+  function dagHistory() {
+    var C = D.dag.commits, n = C.length, h = '<div class="hist" style="height:' + (16 + 64 * n) + 'px">';
+    if (n > 1) h += '<div class="hline" style="top:' + (8 + 26 + 8) + "px;height:" + (64 * (n - 1)) + 'px"></div>';
+    C.forEach(function (c, i) {
+      h += '<div class="hrow" style="top:' + (8 + 64 * i) + 'px"><span class="hdot" aria-hidden="true"></span><div class="hl"><span class="hd">' + md(c.at) + '</span><span class="ht">' + esc(c.title) + (c.tag ? ' <span class="tagl">' + esc(c.tag) + "</span>" : "") + "</span>" + chip(c.who) + '<span class="hs">' + esc(c.note || c.stat) + "</span></div></div>";
     });
     return h + "</div>";
-    function kpi(v, l) { return '<div class="card kpi"><div class=v>' + esc(v) + '</div><div class=l>' + esc(l) + "</div></div>"; }
   }
-
-  // ---------- 頁面：時程 ----------
-  function dnum(s) { var p = s.split("-"); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5); }
-  function pgTimeline() {
-    var T = D.tasks.filter(function (t) { return t.start_date && t.end_date; });
-    if (!T.length) return '<div class=empty>沒有排定日期的任務</div>';
-    var mn = Math.min.apply(null, T.map(function (t) { return dnum(t.start_date); }).concat([dnum(D.today)])) - 2, mx = Math.max.apply(null, T.map(function (t) { return dnum(t.end_date); })) + 3, W = 26, n = mx - mn + 1;
-    var h = '<div class="gantt"><div style="min-width:' + (210 + n * W) + 'px"><div class=head><div class=lab style="height:34px;line-height:34px">任務</div><div style="display:flex">';
-    for (var i = 0; i < n; i++) { var dt = new Date((mn + i) * 864e5), wd = dt.getUTCDay(); h += '<div class="d' + (wd === 0 || wd === 6 ? " we" : "") + '" style="width:' + W + 'px">' + (dt.getUTCDate() === 1 || i === 0 ? (dt.getUTCMonth() + 1) + "月<br>" : "") + dt.getUTCDate() + "</div>"; }
-    h += "</div></div>";
-    STAGES.forEach(function (st) {
-      T.filter(function (t) { return t.stage === st; }).forEach(function (o) {
-        var t = tv(o), a = dnum(o.start_date) - mn, b = dnum(o.end_date) - mn + 1;
-        h += '<div class=g-row><div class=lab title="' + esc(o.title) + '">' + o.id + " " + esc(o.title) + '</div><div class=cells style="width:' + n * W + 'px"><div class="bar2 ' + o.status + '" style="left:' + a * W + "px;width:" + (b - a) * W + 'px" ' + A("task", o.id) + "><i style='width:" + t.pct + "%'></i></div>" +
-          '<div class=today-line style="left:' + (dnum(D.today) - mn) * W + 'px"></div></div></div>';
-      });
-    });
-    return '<div class="small mute" style="margin-bottom:8px">紅線＝今天（' + D.today + "）。點長條可修改或延後；延後會連動後續任務。</div>" + h + "</div></div>";
-  }
-
-  // ---------- 頁面：DAG ----------
-  var NW = 236, NH = 62;
-  function pgDag() {
-    var G = D.dag, F = G.features, crit = {}, cp = G.critical_path.path || [];
-    for (var i = 0; i + 1 < cp.length; i++) crit[cp[i] + ">" + cp[i + 1]] = 1;
-    var W = 0, H = 0, pos = {}; F.forEach(function (f) { pos[f.id] = f.layout; W = Math.max(W, f.layout.x + NW + 40); H = Math.max(H, f.layout.y + NH + 40); });
-    var svg = '<svg width="' + W + '" height="' + H + '">';
-    G.edges.forEach(function (e) {
-      var a = pos[e[0]], b = pos[e[1]]; if (!a || !b) return;
-      var x1 = a.x + NW, y1 = a.y + NH / 2, x2 = b.x, y2 = b.y + NH / 2, m = x1 + Math.max(12, (x2 - x1) / 2);
-      svg += '<path class="edge' + (crit[e[0] + ">" + e[1]] ? " crit" : "") + '" d="M' + x1 + " " + y1 + " H" + m + " V" + y2 + " H" + (x2 - 6) + '"/><path d="M' + (x2 - 7) + " " + (y2 - 4) + " L" + x2 + " " + y2 + " L" + (x2 - 7) + " " + (y2 + 4) + '" class="edge' + (crit[e[0] + ">" + e[1]] ? " crit" : "") + '"/>';
-    });
-    svg += "</svg>";
-    var nodes = F.map(function (f) { var on = cp.indexOf(f.id) >= 0; return '<div class="node ' + f.status + (on ? " crit" : "") + (S.dagSel === f.id ? " sel" : "") + '" style="left:' + f.layout.x + "px;top:" + f.layout.y + 'px" ' + A("dagsel", f.id) + '><div class=n>' + f.id + " · " + (STATUS[f.status] || f.status) + (f.blocked_by.length && f.status !== "done" ? " · 被擋" : "") + '</div><div class=t>' + esc(f.title) + "</div></div>"; }).join("");
-    var h = '<div class="row" style="margin-bottom:8px">' + chip("HEAD " + (G.head || "—")) + (G.dirty ? chip("有未 commit 的變更", "warn") : chip("已 commit", "ok")) + chip("關鍵路徑 " + cp.join(" → ") + "（權重 " + G.critical_path.weight + "）", "warn") +
-      '<span class=sp></span><button ' + A("addfeat") + ">＋ 需求</button><button " + A("dagcommit") + ">commit</button><button " + A("dagtag") + ">打 tag</button><button " + A("dagrestore") + ">還原版本</button></div>";
-    h += '<div class=dagwrap style="height:' + Math.min(H + 4, 520) + 'px">' + svg + nodes + '<div style="width:' + W + "px;height:" + H + 'px"></div></div>';
-    var sel = S.dagSel && byId(F, S.dagSel);
-    if (sel) {
-      h += '<div class="card" style="margin-top:12px"><div class="row sb"><h3 style="margin:0">' + sel.id + " " + esc(sel.title) + "</h3>" + stChip(sel.status) + "</div><div class='small mute'>" + esc(sel.summary || "") + "</div>" +
-        '<div class="row small" style="margin-top:8px">上游：' + (sel.up.length ? sel.up.map(function (u) { return chip(u) + '<button class="sm ghost" ' + A("unlink", [u, sel.id]) + ">✕</button>"; }).join("") : "無") + "　下游：" + (sel.down.length ? sel.down.map(function (u) { return chip(u); }).join("") : "無") + "　任務：" + (sel.tasks.length ? sel.tasks.map(function (u) { return '<a href="javascript:void 0" ' + A("task", u) + ">" + u + "</a>"; }).join("、") : "無") + "</div>" +
-        '<div class=row style="margin-top:8px"><button ' + A("featstatus", sel.id) + ">改狀態</button><button " + A("link", sel.id) + ">＋上游依賴</button><button " + A("sddstart", sel.id) + ">開 SDD 訪談</button><button " + A("featrm", sel.id) + ' style="color:var(--bad)">刪除</button></div></div>';
-    } else h += '<div class="small mute" style="margin-top:8px">點節點看細節與修改。</div>';
-    h += '<div class="grid g2" style="margin-top:12px"><div class=card><h3>版本</h3><table>' + G.versions.map(function (v) { return "<tr><td><b>" + esc(v.tag) + "</b>" + (v.current ? " " + chip("目前", "ok") : "") + "</td><td class=small>" + esc(v.at) + "</td><td class=small>" + v.nodes + " 節點 / " + v.edges + " 邊 · " + esc(v.stat) + "</td></tr>"; }).join("") + "</table></div>" +
-      "<div class=card><h3>commit 歷史</h3><table>" + G.commits.slice().reverse().map(function (c) { return "<tr><td class=mono>" + c.id + "</td><td>" + esc(c.title) + (c.tag ? " " + chip(c.tag, "acc") : "") + '<div class="small mute">' + esc(c.who) + " · " + esc(c.stat) + "</div></td></tr>"; }).join("") + "</table></div></div>";
-    return h;
-  }
-
-  // ---------- 頁面：SDD ----------
-  function pgSdd() {
-    var c = D.sdd.current;
-    if (!c) return '<div class=empty>目前沒有進行中的訪談。到「需求 DAG」選一個需求，按「開 SDD 訪談」。</div>';
-    var si = D.sdd.stages.indexOf(c.stage), h = '<div class="row">' + chip(c.id) + chip(c.feature.id + " " + c.feature.title, "acc") + chip(c.runner) + chip(c.status, c.status === "active" ? "ok" : "") + chip(c.workdir) + "</div>";
-    h += '<div class="steps" style="margin:10px 0">' + D.sdd.stages.map(function (s, i) { return "<span class='" + (i < si ? "past" : i === si ? "cur" : "") + "'>" + s + "</span>"; }).join("") + '<button class=sm ' + A("sddstage", [c.id, D.sdd.stages[Math.min(si + 1, D.sdd.stages.length - 1)]]) + ">進到下一階段</button></div>";
-    h += '<div class="grid g2"><div><div class=card><h3>問答（' + c.answered + " / " + c.q_total + "）</h3>" + c.questions.map(function (q) {
-      return '<div class="q ' + (q.status === "open" ? "open" : "") + '"><div class="row sb small"><b>Q' + q.seq + "</b>" + chip(q.skill) + chip(q.status, q.status === "answered" ? "ok" : q.status === "open" ? "acc" : "") + "</div><div>" + esc(q.question) + "</div>" +
-        (q.options && q.options.length ? '<div class="small mute">選項：' + q.options.map(esc).join(" ／ ") + "</div>" : "") +
-        (q.status === "answered" ? '<div class="small" style="margin-top:4px">→ ' + esc(q.answer) + "</div>" : q.status === "open" ? '<div class=row style="margin-top:6px"><button class=sm ' + A("answer", [c.id, q.seq, q.question, q.options || []]) + ">回答</button><button class=sm " + A("skipq", [c.id, q.seq]) + ">略過</button></div>" : "") + "</div>";
-    }).join("") + '<button class=sm ' + A("askq", c.id) + ">＋ 新問題</button></div>";
-    h += '<div class=card style="margin-top:12px"><h3>草稿預覽（plan.md）</h3><pre>' + esc(c.plan_preview || "（還沒有內容）") + "</pre></div></div>";
-    var kinds = { goal: "目標", decision: "已決定", open: "未決" };
-    h += "<div><div class=card><h3>決策紀錄</h3>" + ["goal", "decision", "open"].map(function (k) { var L = c.items.filter(function (i) { return i.kind === k && i.status === "active"; }); return "<div class='small mute' style='margin-top:6px'>" + kinds[k] + "（" + L.length + "）</div>" + (L.map(function (i) { return "<div>• " + esc(i.text) + "</div>"; }).join("") || "<div class='small mute'>—</div>"); }).join("") + "</div>";
-    h += '<div class=card style="margin-top:12px"><h3>子需求提案</h3>' + (c.proposals.length ? c.proposals.map(function (p) { return '<div class=item><div style="flex:1"><b>' + esc(p.temp_id) + " " + esc(p.title) + "</b> " + chip(p.status, p.status === "accepted" ? "ok" : p.status === "rejected" ? "bad" : "") + '<div class="small mute">' + esc(p.summary || "") + " · 上游 " + p.parent_ids.join("、") + "</div></div>" + (p.status === "proposed" ? "<button class=sm " + A("prop", [c.id, p.temp_id, "accept"]) + ">採用</button><button class=sm " + A("prop", [c.id, p.temp_id, "reject"]) + ">不要</button>" : "") + "</div>"; }).join("") : "<div class='small mute'>沒有提案</div>");
-    var pv = c.preview;
-    h += '<div class="small" style="margin-top:6px">已採用的提案會在結束時新增 ' + chip(pv.diff.nodes_added.length + " 節點") + chip(pv.diff.edges_added.length + " 邊") + (pv.cycle && pv.cycle.length ? chip("⚠ 會形成循環：" + pv.cycle.join("→"), "bad") : "") + '</div><div class=row style="margin-top:8px"><button class=pri ' + A("sddfinish", c.id) + ">結束訪談並寫入 DAG</button></div></div></div></div>";
-    return h;
-  }
-
-  // ---------- 頁面：規格與任務 ----------
-  function pgSpec() {
-    var h = '<div class="card"><div class="row sb"><h3 style="margin:0">規格</h3><button class=sm ' + A("op", [{ op: "spec.sync" }, "掃描 specs/ 同步規格"]) + ">同步規格檔</button></div><table><tr><th>id</th><th>種類</th><th>狀態</th><th>版本</th><th>hash</th><th>任務</th><th></th></tr>" +
-      D.specs.map(function (s) { return "<tr><td><b>" + esc(s.id) + "</b></td><td>" + s.kind + "</td><td>" + chip(s.status, s.status === "active" ? "ok" : "") + "</td><td>v" + s.version + "</td><td class=mono>" + esc(s.hash || "") + "</td><td class=small>" + (s.tasks.join("、") || "—") + "</td><td><button class=sm " + A("op", [{ op: "spec.expand", spec: s.id }, "請 Claude 展開 " + s.id + " 成任務草案"]) + ">展開任務</button></td></tr>"; }).join("") + "</table></div>";
-    var ed = D.expand_draft;
-    if (ed && ed.steps && ed.steps.length) h += '<div class="card" style="margin-top:12px"><div class="row sb"><h3 style="margin:0">任務草案：' + esc(ed.spec) + " → " + esc(ed.parent_task || "") + '</h3><button class="pri sm" ' + A("expandall") + ">全部加入籃子</button></div><div class='small mute'>" + esc(ed.note || "") + "</div><table>" + ed.steps.map(function (s, i) { return "<tr><td>" + (i + 1) + "</td><td>" + esc(s.title) + "</td><td>" + esc(s.stage) + "</td><td>" + s.workdays + " 天</td></tr>"; }).join("") + "</table></div>";
-    h += '<div class="grid g2" style="margin-top:12px"><div class=card><h3>設計建議</h3>' + (D.advice.map(function (a) { return '<div class=item><div style="flex:1"><div class="small mute">' + esc(a.source_skill) + " · " + (a.task_id || a.spec_id || "") + "</div>" + esc(a.body) + "</div>" + (a.approved ? chip("已採用", "ok") : "<button class=sm " + A("op", [{ op: "advice.adopt", id: a.id }, "採用建議 #" + a.id]) + ">採用</button>") + "</div>"; }).join("") || "<div class=small>沒有建議</div>") + "</div>";
-    h += "<div class=card><h3>訪談摘要（grill）</h3>" + (D.grill_summary.map(function (g) { return "<div class=small><b>" + esc(g.q) + "</b><br>" + esc(g.a) + "</div><hr style='border:0;border-top:1px solid var(--line)'>"; }).join("") || "<div class=small>—</div>") + "</div></div>";
-    return h;
-  }
-
-  // ---------- 頁面：架構 ----------
-  var KCOL = { self: "var(--acc)", infra: "var(--warn)", external: "var(--mute)" };
-  function pgArch() {
-    var R = D.arch, dg = R.diagrams, cur = byId(dg, S.archSel) || dg[0], h = "";
-    if (cur) {
-      h += '<div class="tabs">' + dg.map(function (d) { return "<button class='" + (d.id === cur.id ? "on" : "") + "' " + A("archsel", d.id) + ">" + esc(d.feature_id) + " v" + d.version + "</button>"; }).join("") + "</div>";
-      var pos = {}, W = 0, H = 0; cur.nodes.forEach(function (n) { pos[n.id] = { x: 24 + n.col * 240, y: Math.max(14, n.y - 70) }; W = Math.max(W, pos[n.id].x + 200); H = Math.max(H, pos[n.id].y + 70); });
-      var s = '<svg width="' + (W + 24) + '" height="' + (H + 16) + '" viewBox="0 0 ' + (W + 24) + " " + (H + 16) + '" style="max-width:100%;height:auto"><defs><marker id="ar" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0 0L8 4L0 8z" fill="currentColor"/></marker></defs>';
-      cur.edges.forEach(function (e) { var a = pos[e.src], b = pos[e.dst]; if (!a || !b) return; var vert = Math.abs(a.x - b.x) < 10, both = cur.edges.some(function (o) { return o.src === e.dst && o.dst === e.src; }), off = both ? (e.src < e.dst ? -14 : 14) : 0, x1 = vert ? a.x + 95 + off : a.x + 190, y1 = vert ? (a.y < b.y ? a.y + 52 : a.y) : a.y + 26, x2 = vert ? b.x + 95 + off : b.x, y2 = vert ? (a.y < b.y ? b.y : b.y + 52) : b.y + 26;
-        s += '<path d="M' + x1 + " " + y1 + " L" + x2 + " " + y2 + '" stroke="currentColor" fill="none" opacity=".6" marker-end="url(#ar)"' + (e.style === "dashed" ? ' stroke-dasharray="5 4"' : "") + "/>" + (e.label ? '<text x="' + ((x1 + x2) / 2 + (off ? off * 1.6 : 0)) + '" y="' + ((y1 + y2) / 2 - 4) + '" font-size="11" text-anchor="middle" fill="currentColor" opacity=".7">' + esc(e.label) + "</text>" : ""); });
-      cur.nodes.forEach(function (n) { var p = pos[n.id]; s += '<g><rect x="' + p.x + '" y="' + p.y + '" width="190" height="52" rx="8" fill="var(--panel)" stroke="' + KCOL[n.kind] + '" stroke-width="1.6"/><text x="' + (p.x + 10) + '" y="' + (p.y + 21) + '" font-size="13" font-weight="600" fill="currentColor">' + esc(n.name) + '</text><text x="' + (p.x + 10) + '" y="' + (p.y + 39) + '" font-size="11" fill="currentColor" opacity=".65">' + esc(n.descr || "") + "</text></g>"; });
-      h += '<div class=card style="overflow:auto;color:var(--ink)"><div class="row sb"><h3 style="margin:0">' + esc(cur.title) + '</h3><span>' + chip("自建", "acc") + chip("基礎設施", "warn") + chip("外部") + ' <button class=sm ' + A("op", [{ op: "arch.redraw", diagram: cur.id, skill: cur.skill || "diagram-design" }, "請 Claude 重畫 " + cur.id]) + ">重畫</button></span></div>" + s + "</svg></div>";
-      var V = { ok: ["符合", "ok"], ok_optimize: ["可優化", "ok"], adjust: ["需調整", "warn"], gap: ["有缺口", "bad"] };
-      h += '<div class=card style="margin-top:12px"><div class="row sb"><h3 style="margin:0">架構評估</h3><button class=sm ' + A("op", [{ op: "arch.reassess" }, "重新評估過期的項目"]) + ">重新評估過期項目</button></div>" + (cur.assessments.map(function (a) { return '<div class=item><div style="flex:1"><div class=row>' + chip(V[a.verdict][0], V[a.verdict][1]) + (a.stale ? chip("已過期", "warn") : "") + "<b>" + esc(a.feature_id) + " " + esc(a.ftitle || "") + "</b></div><div class='small'>" + esc(a.rationale) + "</div></div></div>"; }).join("") || "<div class=small>尚無評估</div>") + "</div>";
+  function dagStats(v) { return v.stat; }
+  var DAG = {
+    head: function () { return { title: "需求 DAG 與歷史圖", sub: "把需求拆成 Feature 與 Feature-N，看得到誰依賴誰；下方是需求怎麼一步步長出來的。", act: '<a class="btn pri" href="#sdd">在 SDD Session 新增需求</a>' }; },
+    left: function () {
+      var stat = [["done", "完成"], ["doing", "進行中"], ["review", "Review・草稿"], ["todo", "未開始"]];
+      return setH("狀態篩選") + stat.map(function (s) { return chkCtl(s[1], "togDagStatus", P.dagStatus[s[0]], s[0]); }).join("") + switchCtl("標出關鍵路徑", "togCrit", P.dagCrit) +
+        selectCtl("版本", "setVer", P.dagVer, [["current", "目前版本"]].concat(D.dag.versions.map(function (v) { return [v.tag, v.tag + (v.current ? "（目前）" : "")]; })));
+    },
+    center: function () {
+      var g = dagGraph(), G = D.dag, legend = '<span class="legend"><span><i class="lg-done"></i>完成</span><span><i class="lg-doing"></i>進行中</span><span><i class="lg-review"></i>Review・草稿</span><span><i class="lg-todo"></i>未開始</span></span>';
+      var h = '<section class="sec" aria-label="需求 DAG"><div class="sh"><h2>需求 DAG</h2>' + (D.sample ? chip("範例資料") : "") + chip("HEAD " + (G.head || "—")) + (G.dirty ? chip("有未 commit 的變更", "amber") : chip("已 commit", "green")) + "</div>" +
+        (g.snap ? '<div class="infobar">正在看 ' + esc(g.ver) + "（唯讀）</div>" : "") +
+        '<div class="row">' + legend + '<span class="sp"></span><button class="btn sm" ' + A("addfeat") + '>＋ 新 Feature</button><button class="btn sm" ' + A("autolayout") + '>自動排版</button><button class="btn sm' + (P.dagCrit ? " on" : "") + '" aria-pressed="' + P.dagCrit + '" ' + A("togCrit") + ">標出關鍵路徑</button></div>" + dagCanvas(g) +
+        '<p class="hint">箭頭由 A 指向 B：B 由 A 延伸，或 B 要等 A 完成。一個節點可以有多個上游，例如 F1-3 要等三個節點。' + (P.dagCrit ? " 關鍵路徑：" + G.critical_path.path.join(" → ") + "（權重 " + G.critical_path.weight + "）" : "") + "</p></section>";
+      h += '<div class="grid"><section class="sec" style="flex:3 1 420px" aria-label="歷史圖"><div class="sh"><h2>歷史圖</h2>' + chip("需求怎麼長成現在這樣") + '</div><div class="legend"><span><i style="background:var(--accent);border-radius:50%"></i>一次改動（commit）</span><span><span class="tagl">v0.1</span> 版本（tag）</span></div>' + dagHistory() + "</section>";
+      h += '<section class="sec" style="flex:1 1 260px" aria-label="版本快照"><div class="sh"><h2>版本快照</h2></div>' + G.versions.map(function (v, i) {
+        return '<div class="vcard' + (v.current ? " cur" : "") + '"><div class="row"><b>' + esc(v.tag) + "</b><span class=\"small mute\">" + md(v.at) + "</span>" + (v.current ? chip("目前", "terra") : "") + '</div><div class="small">' + esc(dagStats(v)) + "</div>" +
+          (v.current ? "" : '<div><button class="btn sm" ' + A("restore", v.tag) + ">還原到 " + esc(v.tag) + "</button></div>") + "</div>";
+      }).join("") + (G.versions.length > 1 ? '<div class="row"><button class="btn sm' + (S.cmp ? " on" : "") + '" aria-pressed="' + S.cmp + '" ' + A("togCmp") + ">比較 " + esc(G.versions[1].tag) + " ↔ " + esc(G.versions[0].tag) + "</button></div>" : "") + (S.cmp ? cmpBox() : "") +
+        '<p class="hint">每次改動 DAG 都會存成一個版本，可回到任何一個時間點看需求長什麼樣子。「還原」會新增一個 commit，不改寫歷史。</p></section></div>';
+      return h;
+    },
+    right: function () {
+      var G = D.dag, g = dagGraph(), f = byId(G.features, S.sel.dag), cp = G.critical_path.path || [];
+      if (!f) return '<div class="rt-h">選取的 Feature</div><div class="small mute">點圖上的節點看詳情。</div>';
+      var fr = g.snap ? byId(g.features, f.id) : f;
+      var up = (g.snap ? g.edges.filter(function (e) { return e[1] === f.id; }).map(function (e) { return e[0]; }) : f.up), down = (g.snap ? g.edges.filter(function (e) { return e[0] === f.id; }).map(function (e) { return e[1]; }) : f.down);
+      function nm(id) { var x = byId(g.features, id) || byId(G.features, id); return x ? id + " " + x.title : id; }
+      var blocked = g.snap ? [] : f.blocked_by, bl = blocked.length && f.status !== "done" ? '<div class="warnbar">' + blocked.map(function (b) { var x = byId(G.features, b); return b + " 還在 " + (FST[x.status] || [x.status])[0]; }).join("、") + "，" + f.id + " 暫時不能開始。" + (cp.indexOf(f.id) >= 0 ? "關鍵路徑：" + cp.join(" → ") + "。" : "") + "</div>" : "";
+      var fo = { op: "feature.add", title: S.newFeat || "（新子需求）", parents: [f.id] };
+      var h = '<div class="rt-h">選取的 Feature</div><div class="row"><h2 class="serif" style="font-size:18px;line-height:1.4">' + esc(f.id + " " + (fr ? fr.title : f.title)) + "</h2>" + fChip(fr ? fr.status : f.status) + pendMark(f.id) + "</div>" + (f.summary && !g.snap ? '<div class="sm13">' + esc(f.summary) + "</div>" : "") +
+        '<div class="kv"><div>上游</div><div>' + (up.length ? up.map(function (u) { var x = byId(g.features, u); return esc(nm(u)) + " " + (x ? fChip(x.status) : ""); }).join("<br>") : "—") + "</div><div>下游</div><div>" + (down.length ? down.map(function (u) { return esc(nm(u)); }).join("<br>") : "—") + "</div>" +
+        (g.snap ? "" : "<div>規格</div><div class=\"mono\">" + esc(f.spec_id || "—") + (f.tasks.length ? " · 任務 " + f.tasks.join("、") : "") + "</div><div>決定</div><div>已決定 " + f.decided_n + " · 未決 " + f.open_n + "</div>") + "</div>" + bl;
+      if (g.snap) return h + '<div class="small mute">正在看舊版（唯讀）。切回「目前版本」才能操作。</div>';
+      h += '<label class="fld">子需求標題<input type="text" data-bind="newFeat" value="' + esc(S.newFeat) + '" placeholder="例如：重送策略"></label>' + opBox(fo) +
+        '<div class="row"><button class="btn pri" ' + A("extend", f.id) + ">＋ 延伸子需求</button><a class=\"btn\" href=\"#sdd\">在 SDD Session 打開</a><a class=\"btn\" href=\"#handoff\" " + A("gohand", "task") + ">交接</a></div>" +
+        '<div class="row"><button class="btn sm" ' + A("featstatus", f.id) + ">改狀態</button><button class=\"btn sm\" " + A("link", f.id) + ">＋上游依賴</button><button class=\"btn sm\" " + A("sddstart", f.id) + ">開 SDD 訪談</button><button class=\"btn sm\" " + A("featrm", f.id) + ">刪除</button></div>";
+      return h + noteBox(f.id);
     }
-    var pend = R.infra_updates.filter(function (u) { return u.status === "pending"; });
-    h += '<div class="grid g2" style="margin-top:12px"><div class=card><div class="row sb"><h3 style="margin:0">基礎設施</h3><button class=sm ' + A("infrasync") + ">同步目錄檔</button></div>" + (R.last_sync ? "<div class='small mute'>上次同步：" + esc(R.last_sync.at) + "　" + esc(R.last_sync.summary) + "</div>" : "") + "<table>" + R.infra.map(function (i) { var u = pend.filter(function (x) { return x.component_id === i.id; })[0]; return "<tr><td>" + esc(i.name) + "</td><td>" + esc(i.version) + (u ? " → " + chip(u.new_version, "warn") : "") + "</td></tr>"; }).join("") + "</table>" +
-      (pend.length ? '<div class=small style="margin-top:8px"><b>待套用更新（' + pend.length + "）</b></div>" + pend.map(function (u) { return '<div class=item><div style="flex:1">' + esc(u.name) + " → " + esc(u.new_version) + '<div class="small mute">' + esc(u.change_note || "") + "</div></div><button class=sm " + A("op", [{ op: "infra.apply", ids: [u.id] }, "套用 " + u.name + " " + u.new_version]) + ">套用</button><button class=sm " + A("op", [{ op: "infra.dismiss", ids: [u.id] }, "略過 " + u.name + " " + u.new_version]) + ">略過</button></div>"; }).join("") + "<button class=sm " + A("op", [{ op: "infra.apply" }, "套用全部基礎設施更新"]) + ">全部套用</button>" : "") + "</div>";
-    h += "<div class=card><h3>技能與參考資產</h3>" + (R.assets.map(function (a) { return '<div class=item><div style="flex:1"><b>' + esc(a.name) + "</b> " + chip(a.kind) + '<div class="small mute">' + esc(a.path) + "</div></div><label class=small><input type=checkbox " + (a.mounted ? "checked " : "") + A("asset", [a.id, a.mounted, a.name]) + "> 掛載</label></div>"; }).join("") || "<div class=small>—</div>") + "</div></div>";
-    return h;
+  };
+  function cmpBox() {
+    var V = D.dag.versions, a = D.dag.snapshots[V[1].tag], b = D.dag.snapshots[V[0].tag];
+    if (!a || !b) return "";
+    var ia = {}, ib = {}; a.features.forEach(function (f) { ia[f.id] = 1; }); b.features.forEach(function (f) { ib[f.id] = 1; });
+    var add = b.features.filter(function (f) { return !ia[f.id]; }).map(function (f) { return f.id; }), del = a.features.filter(function (f) { return !ib[f.id]; }).map(function (f) { return f.id; });
+    var ea = {}, eb = {}; a.edges.forEach(function (e) { ea[e.join(">")] = 1; }); b.edges.forEach(function (e) { eb[e.join(">")] = 1; });
+    var eadd = Object.keys(eb).filter(function (k) { return !ea[k]; }), edel = Object.keys(ea).filter(function (k) { return !eb[k]; });
+    return '<div class="inner small"><b>' + esc(V[1].tag) + " → " + esc(V[0].tag) + "</b><br>新增節點：" + (add.join("、") || "無") + "<br>移除節點：" + (del.join("、") || "無") + "<br>新增依賴：" + (eadd.join("、") || "無") + "<br>移除依賴：" + (edel.join("、") || "無") + "</div>";
   }
 
-  // ---------- 頁面：Dreaming ----------
-  function pgDream() {
-    var R = D.dream, h = '<div class="grid g2">' + R.jobs.map(function (j) {
-      return "<div class=card><div class='row sb'><h3 style='margin:0'>" + esc(j.name) + "</h3>" + chip(j.enabled ? "啟用中" : "停用", j.enabled ? "ok" : "") + "</div><div class='small mute'>" + esc(j.cron) + (j.next ? " · 下次 " + esc(j.next) : "") + "</div>" +
-        (j.last ? "<div class=small style='margin-top:6px'>上次：" + esc(j.last.started_at) + " " + chip(j.last.status, j.last.status === "success" ? "ok" : "bad") + " " + esc(JSON.stringify(j.last.stats || {})) + "</div>" : "") +
-        "<div class=row style='margin-top:8px'><button class=sm " + A("op", [{ op: "dream.run", job: j.id }, "請 Claude 跑 " + j.id]) + ">現在執行</button><button class=sm " + A("op", [{ op: "dream.job", id: j.id, enabled: j.enabled ? 0 : 1, expect: { enabled: j.enabled } }, (j.enabled ? "停用 " : "啟用 ") + j.id]) + ">" + (j.enabled ? "停用" : "啟用") + "</button></div></div>";
-    }).join("") + "</div>";
-    h += '<div class="card" style="margin-top:12px"><div class="row sb"><h3 style="margin:0">待審核（' + R.pending_reviews + "）</h3><button class=sm " + A("op", [{ op: "dream.sync" }, "掃描 dreaming/ 資料夾同步"]) + ">同步資料夾</button></div>" +
-      (R.reviews.filter(function (r) { return r.status === "pending"; }).map(function (r) { return '<div class=item><div style="flex:1"><div class=row><b>' + esc(r.page_path) + "</b>" + chip(r.kind === "new" ? "新頁" : "更新") + chip("信心 " + r.confidence, r.confidence === "high" ? "ok" : r.confidence === "low" ? "bad" : "warn") + (r.conflict ? chip("與舊內容衝突", "bad") : "") + '</div><div class="small">' + esc(r.summary || "") + "</div></div><button class=sm " + A("approve", [r.id, r.conflict, r.page_path]) + ">核准</button><button class=sm " + A("reject", [r.id, r.page_path]) + ">退回</button></div>"; }).join("") || "<div class='small mute'>沒有待審核項目</div>") + "</div>";
-    var d = R.domain;
-    h += '<div class="grid g2" style="margin-top:12px"><div class=card><h3>領域知識</h3>' + (d ? "<div class=row><b>" + esc(d.name) + "</b> v" + d.version + chip(d.status, d.status === "approved" ? "ok" : "warn") + "</div>" + (R.domain_bullets.length ? "<ul class=small>" + R.domain_bullets.map(function (b) { return "<li>" + esc(b) + "</li>"; }).join("") + "</ul>" : "") + (d.status === "draft" ? "<button class=sm " + A("op", [{ op: "domain.approve", id: d.id }, "核准領域知識 v" + d.version]) + ">核准</button>" : "") : "<div class=small>尚無</div>") + "</div>";
-    h += "<div class=card><h3>Wiki 頁面</h3><table>" + R.wiki_pages.map(function (w) { return "<tr><td>" + esc(w.title || w.path) + '</td><td class="small mute">' + esc(w.path) + "</td><td>v" + w.version + "</td></tr>"; }).join("") + "</table></div></div>";
-    h += '<div class="card" style="margin-top:12px"><h3>筆記（' + R.notes.length + "）</h3><table>" + R.notes.map(function (n) { return "<tr><td>" + esc(n.day) + "</td><td>" + esc(n.title) + "</td><td>" + chip(n.source_kind) + "</td><td class=small>" + Object.keys(n.counts || {}).map(function (k) { return k + " " + n.counts[k]; }).join("、") + "</td><td>" + chip(n.status, n.status === "merged" ? "ok" : "") + "</td></tr>"; }).join("") + "</table></div>";
-    return h;
+  // ---------- 頁面：④SDD ----------
+  var SDD = {
+    head: function () { var c = D.sdd.current; return { title: "SDD Session", sub: "先選要注入的技能，再和 Claude 一問一答把需求問清楚；整理好的需求會直接對應到 DAG 的節點。", act: c ? '<button class="btn pri" ' + A("addop", [{ op: "sdd.finish", session: c.id }, "結束訪談 " + c.id]) + ">結束並寫入 DAG</button>" : "" }; },
+    left: function () {
+      var c = D.sdd.current; if (!c) return '<div class="small mute">目前沒有進行中的訪談。</div>';
+      var desc = { "grill-me": "一次只問一題，追問到需求沒有模糊地帶為止。", "ryan-coding-skills": "把訪談結果寫成 plan.md，再接系統設計與開發。", "plan-system-design": "設計階段才用：深模組、Outbox、冪等等情境對照。", "elephant-goldfish-doc-reviewer": "規格寫完後，用全新 context 的審查員挑問題。", "code-sanity-security-check": "驗證階段才用：需求涵蓋率與 security review。" };
+      return setH("注入技能") + '<div class="hint">選好的技能會在這個 session 開始時載入，依階段自動輪流啟用。</div>' + c.skills.map(function (s) {
+        return '<div class="skillcard"><div class="row"><span class="n">' + esc(s.skill) + "</span>" + chip(s.injected ? "已注入" : "未注入", s.injected ? "green" : "gray") + '</div><div class="small mute">' + esc(s.phase || "") + '</div><div class="d">' + esc(desc[s.skill] || "") + '</div><button class="btn sm" ' + A("addop", [{ op: "sdd.skill", session: c.id, skill: s.skill, injected: s.injected ? 0 : 1 }, (s.injected ? "移除 " : "注入 ") + s.skill]) + ">" + (s.injected ? "移除" : "注入") + "</button></div>";
+      }).join("") + '<button class="btn sm" ' + A("skilllib") + ">＋ 從技能庫加入</button>" +
+        '<div class="settings" style="margin-top:4px">' + setH("帶入上下文") + '<div class="col sm13"><div>DAG ' + chip("上游", "blue") + " " + esc(c.upstream.join("、") || "—") + "</div><div>規格 " + chip("規格", "blue") + " <span class=\"mono small\">" + esc(c.specs.join(" · ") || "—") + "</span></div><div>參考 " + chip("參考", "blue") + " 公司 infra reference（系統架構頁）</div>" + (c.domain ? "<div>知識 " + chip("domain", "blue") + " " + esc(c.domain) + "</div>" : "") + "</div></div>";
+    },
+    center: function () {
+      var c = D.sdd.current; if (!c) return '<section class="sec"><div class="empty">目前沒有進行中的訪談。到「需求 DAG」選一個需求，按「開 SDD 訪談」。</div></section>';
+      var si = D.sdd.stages.indexOf(c.stage), SN = { requirement: "需求", spec: "規格", design: "設計", tasks: "任務", impl: "實作", verify: "驗證" };
+      var h = '<section class="sec" aria-label="Session 資訊"><div class="row"><span>綁定需求 <b class="mono">' + esc(c.feature_id) + "</b> " + esc(c.feature ? c.feature.title : "") + (c.task ? " · 任務 <b class=\"mono\">" + esc(c.task.id) + "</b>" : "") + "</span><span>工作資料夾 <b class=\"mono\">" + esc(c.workdir || "—") + "</b></span><span>執行位置：" + (c.runner === "cowork" ? "Cowork" : esc(c.runner)) + "</span><span>Session <b class=\"mono\">" + esc(c.id) + "</b></span>" + chip(c.status === "active" ? "進行中" : c.status, c.status === "active" ? "blue" : "gray") + '<span class="sp"></span><a href="#handoff" ' + A("gohand", "task") + ">交接這個 session</a></div></section>";
+      h += '<section class="sec" aria-label="Session 對話"><div class="sh"><h2>Session 對話</h2>' + chip((SN[c.stage] || c.stage) + "階段 · " + c.answered + " / " + c.q_total + " 題已確認", "blue") + "</div>";
+      h += '<div class="stages" aria-label="階段">' + D.sdd.stages.map(function (s, i) { return (i ? "<i>›</i>" : "") + "<span" + (i === si ? ' class="cur" aria-current="step"' : "") + ">" + (SN[s] || s) + "</span>"; }).join("") + (si < D.sdd.stages.length - 1 ? '<button class="btn sm" ' + A("addop", [{ op: "sdd.stage", session: c.id, stage: D.sdd.stages[si + 1] }, "階段 → " + SN[D.sdd.stages[si + 1]]]) + ">進到下一階段</button>" : "") + "</div>";
+      var open = null;
+      c.questions.forEach(function (q) {
+        h += '<div class="bubble"><div class="row">' + chip("Claude") + chip(q.skill, "green") + '<span class="small mute">第 ' + q.seq + " 題 / 共 " + c.q_total + " 題</span></div><div>" + esc(q.question) + "</div>" +
+          (q.status === "open" ? '<div class="opts">' + (q.options || []).map(function (o) { return '<button class="btn sm" ' + A("pickopt", o) + ">" + esc(o) + "</button>"; }).join("") + "</div>" : "") + "</div>";
+        if (q.status === "answered") h += '<div class="bubble me"><div class="small mute">你</div><div>' + esc(q.answer) + "</div></div>";
+        if (q.status === "skipped") h += '<div class="bubble me"><div class="small mute">你略過了這題</div></div>';
+        if (q.status === "open" && !open) open = q;
+      });
+      h += '<div class="row"><label class="sr-only" for="sddans">你的回答</label><input id="sddans" type="text" style="flex:1 1 240px" data-bind="sddAns" value="' + esc(S.sddAns) + '" placeholder="輸入你的回答，或按上面的選項"' + (open ? "" : " disabled") + '><button class="btn pri" ' + A("sddsend", open ? [c.id, open.seq] : null) + (open ? "" : " disabled") + ">送出</button><button class=\"btn\" " + A("sddskip", open ? [c.id, open.seq] : null) + (open ? "" : " disabled") + ">跳過這題</button><button class=\"btn sm\" " + A("askq", c.id) + ">＋ 新問題</button></div>" +
+        '<div class="hint">平常的一問一答在 Cowork 聊天進行；這裡按「送出」只是把回答放進指令籃（sdd.answer）。</div></section>';
+      return h;
+    },
+    right: function () {
+      var c = D.sdd.current; if (!c) return "";
+      var goal = c.items.filter(function (i) { return i.kind === "goal"; }), dec = c.items.filter(function (i) { return i.kind === "decision"; }), op = c.items.filter(function (i) { return i.kind === "open"; });
+      var pv = c.preview, accepted = c.proposals.filter(function (p) { return p.status === "accepted"; }).length;
+      var h = '<div class="rt-sec"><div class="row"><h2>需求整理</h2>' + chip("即時更新", "green") + "</div>" + (goal.length ? '<div class="sm13"><b>目標</b>：' + esc(goal[0].text) + "</div>" : "") +
+        '<div class="sm13"><b>已決定 (' + dec.length + ')</b></div>' + (dec.map(function (i) { return '<div class="ck ok">' + esc(i.text) + "</div>"; }).join("") || '<div class="hint">還沒有</div>') +
+        '<div class="sm13"><b>還沒問清楚 (' + op.length + ')</b></div>' + (op.map(function (i) { return '<div class="ck">' + esc(i.text) + "</div>"; }).join("") || '<div class="hint">都問清楚了</div>') + "</div>";
+      h += '<div class="rt-sec"><h2>拆成子需求，寫進 DAG</h2><div class="tree"><div class="mono small"><b>' + esc(c.feature_id) + "</b> " + esc(c.feature ? c.feature.title : "") + '</div><div class="ch">' + (c.proposals.map(function (p) {
+        return '<div><span class="mono small"><b>' + esc(p.temp_id) + "</b></span> " + esc(p.title) + " " + chip(p.status === "proposed" ? "新" : p.status === "accepted" ? "已採用" : "不要", p.status === "accepted" ? "green" : p.status === "rejected" ? "pink" : "blue") +
+          (p.status === "proposed" ? '<div class="row" style="margin-top:4px"><button class="btn sm" ' + A("addop", [{ op: "sdd.proposal", session: c.id, temp_id: p.temp_id, decision: "accept" }, "採用 " + p.temp_id]) + ">採用</button><button class=\"btn sm\" " + A("addop", [{ op: "sdd.proposal", session: c.id, temp_id: p.temp_id, decision: "reject" }, "不要 " + p.temp_id]) + ">不要</button></div>" : "") + "</div>";
+      }).join("") || '<div class="hint">還沒有提案</div>') + "</div></div>" +
+        '<div class="small mute">預覽（記憶體內計算，不寫入）：已採用的提案會新增 ' + pv.diff.nodes_added.length + " 個節點、" + pv.diff.edges_added.length + " 條依賴" + (pv.cycle && pv.cycle.length ? "；⚠ 會形成循環：" + esc(pv.cycle.join("→")) : "") + "（目前已採用 " + accepted + " 個）</div>" +
+        '<div class="row"><a class="btn" href="#dag">預覽 DAG 變化</a><button class="btn pri" ' + A("addop", [{ op: "sdd.finish", session: c.id }, "結束訪談 " + c.id]) + ">寫入 DAG</button></div><div class=\"hint\">寫入後 DAG 會多一個版本，歷史圖上看得到這次是哪個 session 加的。</div></div>";
+      h += '<div class="rt-sec"><h2>產出檔案</h2><div class="row"><span class="mono small">plan.md</span>' + chip("草稿", "amber") + '<span class="hint">每答一題更新</span></div>' + (c.specs.length ? c.specs.map(function (s) { return '<div class="row"><span class="mono small">openspec/' + esc(s) + "/spec.md</span>" + chip("草稿", "amber") + "</div>"; }).join("") : "") +
+        '<div class="row"><button class="btn sm' + (S.planPrev ? " on" : "") + '" aria-pressed="' + S.planPrev + '" ' + A("togPlan") + ">預覽 plan.md</button><button class=\"btn sm\" " + A("addop", [{ op: "sdd.stage", session: c.id, stage: "spec" }, "進入規格階段"]) + ">進入規格階段</button></div>" + (S.planPrev ? '<pre class="code" style="max-height:260px;overflow:auto">' + esc(c.plan_preview || "（還沒有內容）") + "</pre>" : "") + "</div>";
+      return '<div class="rt-h">需求整理</div>' + h;
+    }
+  };
+
+  // ---------- 頁面：⑤需求與設計 ----------
+  var SPEC = {
+    head: function () { return { title: "需求與設計", sub: "先用 grill 訪談釐清需求，寫成 OpenSpec 規格，再展開成看板上的任務。", act: '<button class="btn sm" ' + A("addop", [{ op: "spec.sync" }, "掃描 specs/ 同步規格"]) + ">同步規格檔</button>" }; },
+    left: function () { return selectCtl("規格狀態", "setSpecStatus", P.specStatus, [["all", "全部"], ["active", "已核准"], ["draft", "草稿"]]) + switchCtl("只看有變更的", "togSpecChanged", P.specChanged, "與上次交接相比，內容 hash 有變的規格"); },
+    center: function () {
+      var specs = D.specs.filter(function (s) { return s.kind !== "plan" && (P.specStatus === "all" || s.status === P.specStatus) && (!P.specChanged || s.changed); });
+      var qa = D.grill_summary, ed = D.expand_draft, fin = D.finished_sessions.length;
+      var h = '<div class="grid"><section class="sec" aria-label="需求訪談"><div class="sh"><h2><span class="num">1</span>需求訪談 (grill)</h2>' + chip(fin ? "已完成" : "進行中", fin ? "green" : "blue") + "</div>" +
+        (qa.length ? qa.map(function (g) { return '<div class="inner sm13"><b>' + esc(g.q) + "</b><br>答：" + esc(g.a) + "</div>"; }).join("") : '<div class="hint">還沒有問答</div>') + '<div class="hint"><span class="mono">plan.md</span> 由訪談自動整理' + (task("T-101") ? "，任務 T-101" : "") + "</div></section>";
+      h += '<section class="sec" aria-label="規格"><div class="sh"><h2><span class="num">2</span>規格 (OpenSpec)</h2></div>' + (specs.map(function (s) {
+        return '<div class="li"><div style="flex:1"><div class="row"><b class="mono sm13">' + esc(s.id) + "</b>" + chip(s.status === "active" ? "已核准" : s.status === "draft" ? "草稿" : s.status, s.status === "active" ? "green" : "amber") + (s.changed ? chip("有變更", "terra") : "") + '</div><div class="small mute">v' + s.version + " · " + esc(s.hash || "") + (s.tasks.length ? " · " + esc(s.tasks.join(", ")) : "") + '</div></div><button class="btn sm" ' + A("addop", [{ op: "spec.expand", spec: s.id }, "請 Claude 展開 " + s.id + " 成任務草案"]) + ">展開任務</button></div>";
+      }).join("") || '<div class="hint">沒有符合的規格</div>') + '<div class="inner small">每個變更的流程：提案、規格差異、任務清單、實作、封存。</div><div class="hint">規格檔放在專案資料夾，資料庫只記路徑與狀態。</div></section>';
+      h += '<section class="sec" aria-label="展開成任務"><div class="sh"><h2><span class="num">3</span>展開成任務</h2></div>' + (ed && ed.steps && ed.steps.length ? '<div class="sm13">來源規格 <b class="mono">' + esc(ed.spec) + "</b>" + (ed.parent_task ? " → " + esc(ed.parent_task) : "") + '</div><ol class="stepl">' + ed.steps.map(function (s) { return "<li>" + esc(s.title) + ' <span class="mute">· ' + esc(s.stage) + " · " + s.workdays + " 天</span></li>"; }).join("") + '</ol><button class="btn pri" ' + A("expandall") + ">展開 Refactor，建立 " + ed.steps.length + " 個子任務</button><div class=\"hint\">" + esc(ed.note || "") + "</div>" : '<div class="hint">還沒有展開草案。在規格列按「展開任務」，請 Claude 產生。</div>') + "</section></div>";
+      return h;
+    },
+    right: function () {
+      var adv = D.advice, h = '<div class="rt-h">系統設計建議</div><div class="row">' + chip("由 plan-system-design 技能產生", "amber") + '</div><div class="hint">建議是草稿，你核准後才會寫進任務</div>';
+      h += adv.map(function (a) { return '<div class="inner sm13"><b>' + esc(a.body.split("：")[0]) + "</b>" + (a.task_id ? " (" + esc(a.task_id) + ")" : "") + "<br>" + esc(a.body.split("：").slice(1).join("：") || a.body) +
+        '<div style="margin-top:6px">' + (a.approved ? chip("已採用", "green") : '<button class="btn sm warnb" ' + A("addop", [{ op: "advice.adopt", id: a.id }, "採納建議 #" + a.id]) + ">套用到任務</button>") + "</div></div>"; }).join("") || '<div class="hint">沒有建議</div>';
+      h += '<div class="rt-sec"><h2>產出檔案</h2>' + D.specs.map(function (s) { return '<div class="row"><span class="mono small" style="word-break:break-all">' + esc(s.path) + "</span>" + chip(s.kind === "plan" ? "草稿，衍生檔" : s.status === "active" ? "已核准" : "草稿", s.status === "active" ? "green" : "amber") + "</div>"; }).join("") + "</div>";
+      return h;
+    }
+  };
+
+  // ---------- 頁面：⑥系統架構 ----------
+  var AW = 148, AH = 64;
+  function archCanvas(d) {
+    var pos = {}, W = 0, H = 0, svgs = "", lbls = "", cls0 = "";
+    d.nodes.forEach(function (n) { pos[n.id] = { x: 24 + 200 * n.col, y: n.y - 32, cy: n.y }; W = Math.max(W, pos[n.id].x + AW + 24); H = Math.max(H, n.y + 32 + 48); });
+    var nm = {}; d.nodes.forEach(function (n) { nm[n.id] = n.id + " " + n.name; });
+    var elbow = {}; d.edges.forEach(function (e) { var a = pos[e.src], b = pos[e.dst]; if (a && b && a.x !== b.x && a.y !== b.y) (elbow[e.src] = elbow[e.src] || []).push(e); });
+    var cnt = {};
+    d.edges.forEach(function (e) {
+      var a = pos[e.src], b = pos[e.dst]; if (!a || !b) return;
+      var cls = e.style === "dashed" ? "dash" : "", lab = "從 " + nm[e.src] + " 到 " + nm[e.dst] + (e.label ? "（" + e.label + "）" : "");
+      if (a.x === b.x) {                                                     // 同欄：垂直
+        var down = a.y < b.y, pair = d.edges.some(function (o) { return o.src === e.dst && o.dst === e.src; }), xl = a.x + Math.round(AW * (pair ? (down ? 1 / 3 : 2 / 3) : 1 / 2));
+        var y1 = down ? a.y + AH : a.y, y2 = down ? b.y - 1 : b.y + AH + 1;
+        svgs += segSvg("v", xl, y1, xl, y2, true, cls, lab);
+        if (e.label) lbls += '<span class="albl" style="top:' + Math.round((y1 + y2) / 2 - 8) + "px;left:" + (pair && down ? xl - 8 : xl + 8) + "px" + (pair && down ? ";transform:translateX(-100%)" : "") + '">' + esc(e.label) + "</span>";
+      } else if (a.y === b.y && b.x > a.x) {                                 // 同列：水平直線
+        var xs = a.x + AW, xt = b.x - 1; svgs += segSvg("h", xs, a.cy, xt, a.cy, true, cls, lab);
+        if (e.label) lbls += '<span class="albl" style="top:' + (a.cy - 24) + "px;left:" + Math.round((xs + xt) / 2) + 'px;transform:translateX(-50%)">' + esc(e.label) + "</span>";
+      } else {                                                               // 其他：水平 → 垂直 → 水平
+        var L = (elbow[e.src] || []).slice().sort(function (p, q) { return pos[p.dst].cy - pos[q.dst].cy; }), idx = L.indexOf(e), k = L.length;
+        var ys = a.y + Math.round(AH * (idx + 1) / (k + 1)), xs2 = a.x + AW, xt2 = b.x - 1, yt = b.cy; cnt[e.src] = (cnt[e.src] || 0); var xv = xs2 + 26 + 14 * cnt[e.src]++;
+        svgs += segSvg("h", xs2, ys, xv, ys, false, cls) + segSvg("v", xv, ys, xv, yt, false, cls) + segSvg("h", xv, yt, xt2, yt, true, cls, lab);
+        if (e.label) lbls += '<span class="albl" style="top:' + (yt - 24) + "px;left:" + (xv + 6) + 'px">' + esc(e.label) + "</span>";
+      }
+    });
+    var nodes = d.nodes.map(function (n) { var p = pos[n.id]; return '<button class="anode k-' + n.kind + '" style="left:' + p.x + "px;top:" + p.y + 'px" aria-pressed="' + (S.archNode === n.id) + '" ' + A("archnode", n.id) + "><b>" + esc(n.id + " " + n.name) + "</b><span>" + esc(n.descr || "") + "</span></button>"; }).join("");
+    var cols = ["自建：訂單服務", "公司 infra", "自建：通知服務", "公司 infra", "外部"], ct = "";
+    for (var c = 0; c <= Math.max.apply(null, d.nodes.map(function (n) { return n.col; })); c++) ct += '<span class="collab" style="left:' + (24 + 200 * c) + 'px">' + (cols[c] || "") + "</span>";
+    return '<div class="scrollx dagwrap"><div class="archbox" style="width:' + Math.max(W, 996) + "px;height:" + Math.max(H, 300) + 'px">' + svgs + lbls + nodes + ct + "</div></div>";
   }
-
-  // ---------- 頁面：交接 ----------
-  function pgHandoff() {
-    var H = D.handoff, sc = H.scenarios[S.handScn] || H.scenarios.task;
-    if (!S.handChecked || S.handChecked.scn !== S.handScn) S.handChecked = { scn: S.handScn, ids: sc.items.map(function (i) { return i.id; }) };
-    var h = '<div class="tabs">' + Object.keys(H.scenarios).map(function (k) { return "<button class='" + (k === S.handScn ? "on" : "") + "' " + A("scn", k) + ">" + esc(H.scenarios[k].label) + "</button>"; }).join("") + "</div>";
-    h += '<div class="grid g2"><div class=card><h3>' + esc(sc.title) + '</h3><div class="small mute">' + esc(sc.sub) + "</div><div style='margin-top:8px'>" +
-      sc.items.map(function (i) { return '<label class=item><input type=checkbox ' + (S.handChecked.ids.indexOf(i.id) >= 0 ? "checked " : "") + A("hchk", i.id) + '><div style="flex:1"><b>' + esc(i.title) + "</b> " + chip(i.chip) + '<div class="small mute">' + esc(i.desc) + "</div></div></label>"; }).join("") + "</div></div>";
-    h += '<div><div class=card><h3>預覽（對方會看到）</h3>' + sc.preview.map(function (p) { return "<div>" + esc(p) + "</div>"; }).join("") + '</div><div class=card style="margin-top:12px"><h3>送出</h3><label class=f>收件人</label><select id=hto style="width:100%">' + H.receivers.map(function (r) { return '<option value="' + esc(r.id) + '">' + esc(r.label) + "</option>"; }).join("") + '</select><label class=f>附註</label><input id=hmsg style="width:100%" placeholder="給對方的一句話"><label class="f"><input type=checkbox id=hstack> 前一個還沒被確認，仍要連續送出（stack）</label><div class=row style="margin-top:10px"><button class=pri ' + A("hsend") + ">加入籃子（請 Claude 產生封包）</button></div></div></div></div>";
-    var pending = D.tasks.filter(function (t) { return t.handoff_state === "pending"; });
-    h += '<div class="grid g2" style="margin-top:12px"><div class=card><h3>等待確認的交接</h3>' + (pending.map(function (t) { return '<div class=item><div style="flex:1"><b>' + t.id + "</b> " + esc(t.title) + '<div class="small mute">→ ' + esc(t.handoff_to) + '</div></div><button class=sm ' + A("op", [{ op: "handoff.confirm", id: t.id }, t.id + " 確認交接"]) + ">確認</button></div>"; }).join("") || "<div class='small mute'>沒有</div>") + "</div>";
-    h += "<div class=card><h3>封包紀錄</h3>" + (H.log.length ? "<table>" + H.log.slice(-10).reverse().map(function (e) { return "<tr><td class=mono>" + esc(e.id) + "</td><td>" + chip(e.dir === "out" ? "送出" : "收到", e.dir === "out" ? "acc" : "ok") + "</td><td class=small>" + esc(e.to || e.from) + "</td><td class=mono>" + esc((e.commit || "").slice(0, 8)) + "</td></tr>"; }).join("") + "</table>" : "<div class='small mute'>還沒有封包。第一次送出後會出現在這裡。</div>") + "</div></div>";
-    return h;
+  function pendInfra() { return D.arch.infra_updates.filter(function (u) { return u.status === "pending"; }); }
+  var VERD = { ok: ["符合", "green"], ok_optimize: ["符合，可再優化", "amber"], adjust: ["需要調整", "amber"], gap: ["缺口", "pink"] };
+  function impact() {
+    var pend = pendInfra(), ids = pend.map(function (u) { return u.component_id; }), d = D.arch.diagrams[0]; if (!d || !ids.length) return "";
+    var nodes = d.nodes.filter(function (n) { return ids.indexOf(n.infra_id) >= 0; }).map(function (n) { return n.id + " " + n.name; });
+    var ass = d.assessments.filter(function (a) { return a.infra_ids.some(function (i) { return ids.indexOf(i) >= 0; }); }).map(function (a) { return a.feature_id; });
+    return "套用後會影響：架構圖的 " + (nodes.join("、") || "—") + "，以及 " + (ass.join("、") || "—") + " 的評估結果。";
   }
+  var ARCH = {
+    head: function () { return { title: "系統架構", sub: "上傳技能就能畫圖；掛上評估技能和公司 infra reference，需求會被對應到架構，缺口也會標出來。", act: '<a class="btn" href="#dag">回到需求 DAG</a>' }; },
+    left: function () {
+      var R = D.arch, sk = R.assets.filter(function (a) { return a.kind === "skill"; }), rf = R.assets.filter(function (a) { return a.kind === "reference"; }), np = pendInfra().length;
+      function asset(a) { return '<div class="skillcard"><div class="row"><span class="n">' + esc(a.name) + "</span>" + (a.name.indexOf("infra") >= 0 && np ? chip(np + " 項有更新", "amber") : chip(a.mounted ? "已掛載" : "未掛載", a.mounted ? "green" : "gray")) + '</div><div class="d">' + esc(a.note || "") + '</div><button class="btn sm" ' + A("addop", [{ op: "asset.set", id: a.id, mounted: a.mounted ? 0 : 1, expect: { mounted: a.mounted } }, (a.mounted ? "卸載 " : "掛載 ") + a.name]) + ">" + (a.mounted ? "卸載" : "掛載") + "</button></div>"; }
+      return setH("畫圖技能") + sk.map(asset).join("") + '<div class="dashbox">上傳自己的技能（.skill 或 SKILL.md），之後就能用它畫圖。<br><input type="file" aria-label="上傳畫圖技能" ' + A("upload", "skill") + "></div>" +
+        '<div class="settings" style="margin-top:4px">' + setH("評估技能與參考") + rf.map(asset).join("") + '<div class="dashbox">上傳參考文件（PDF、MD、drawio），評估時會一起讀。<br><input type="file" aria-label="上傳參考文件" ' + A("upload", "reference") + "></div></div>";
+    },
+    center: function () {
+      var R = D.arch, d = R.diagrams[0], h = "";
+      if (d) {
+        h += '<section class="sec" aria-label="架構圖"><div class="sh"><h2>' + esc(d.title) + "</h2>" + chip("由 " + (d.skill || "diagram-design") + " 繪製", "blue") + "</div>" +
+          '<div class="tools"><button class="btn sm on" aria-pressed="true">選取</button><button class="btn sm" ' + A("addnode", d.id) + ">方塊</button><button class=\"btn sm\" " + A("addedge", d.id) + ">箭頭</button><button class=\"btn sm\" " + A("textnode", d.id) + ">文字</button>" +
+          '<label class="sr-only" for="redraw">用技能重繪</label><select id="redraw"><option>用技能重繪</option><option>diagram-design</option><option>tmic-handover-flow-drawing</option></select><button class="btn sm" ' + A("redraw", d.id) + '>重繪</button><span class="sp"></span><button class="btn sm" ' + A("needclaude", "匯出 PNG") + '>匯出 PNG</button><button class="btn pri" ' + A("needclaude", "存成設計文件") + ">存成設計文件</button></div>" +
+          '<div class="legend"><span><i class="k-self" style="border:1px solid"></i>自建</span><span><i class="k-infra" style="border:1px solid"></i>公司 infra</span><span><i class="k-external" style="border:1px solid"></i>外部</span><span>虛線＝失敗重送</span></div>' + archCanvas(d) +
+          '<p class="hint">每個方塊和箭頭都可以點選、改字（放進指令籃）。圖會跟著右邊的需求評估一起存進專案資料夾。</p></section>';
+      } else h += '<section class="sec"><div class="empty">還沒有架構圖。</div></section>';
+      var pend = pendInfra(), imp = impact(), L = R.last_sync;
+      h += '<section class="sec" aria-label="公司 infra reference"><div class="sh"><h2>公司 infra reference</h2>' + chip(L ? "最後同步 " + md(L.at) + " " + L.at.slice(11, 16) : "尚未同步") + '</div><div class="hint">評估時讀的是這份清單。公司 infra 改了，就在這裡同步，再重新評估受影響的需求。</div><div class="scrollx"><table style="min-width:720px"><tr><th>元件</th><th>提供者</th><th>版本</th><th>更新日</th><th>這次變動</th><th>狀態</th></tr>' +
+        R.infra.map(function (i) {
+          var u = pend.filter(function (x) { return x.component_id === i.id; })[0];
+          return "<tr><td><b>" + esc(i.name) + "</b></td><td>" + esc(i.provider || "—") + "</td><td>" + esc(u ? u.new_version : i.version) + "</td><td>" + md(u ? u.new_updated_on : i.updated_on) + "</td><td>" + esc(u ? u.change_note : "—") + "</td><td>" + (u ? chip("有更新", "amber") + ' <button class="btn sm" ' + A("diff", u.component_id) + ">查看差異</button>" : chip("已同步", "green")) + "</td></tr>";
+        }).join("") + "</table></div>" + (imp ? '<div class="warnbar">' + esc(imp) + "</div>" : "") +
+        '<div class="row"><button class="btn" ' + A("infrasync") + '>從 infra 目錄同步</button><button class="btn pri" ' + A("addop", [{ op: "infra.apply" }, "套用全部 infra 更新"]) + (pend.length ? "" : " disabled") + '>套用更新到 reference</button><a href="#handoff" ' + A("gohand", "dreaming") + ">交接 infra reference</a></div></section>";
+      return h;
+    },
+    right: function () {
+      var R = D.arch, d = R.diagrams[0], h = "";
+      if (S.diff) {
+        var u = pendInfra().filter(function (x) { return x.component_id === S.diff; })[0], c = byId(R.infra, S.diff);
+        if (u && c) h += '<div class="rev"><div class="rt-h">' + esc(c.name) + " 差異</div><div class=\"sm13\">" + esc(c.version) + " → " + esc(u.new_version) + "</div><div class=\"sm13\"><b>這次變動</b><br>" + esc(u.change_note || "—") + "</div><div class=\"sm13\"><b>會影響的方塊與需求</b><br>" + esc(impact()) + '</div><button class="btn sm" ' + A("diff", null) + ">關閉差異</button></div>";
+      }
+      h += '<div class="rt-h">需求對應評估</div><div class="row">' + chip("plan-system-design", "amber") + '</div><div class="hint">逐一檢查 DAG 的需求，在架構圖上有沒有對應的元件、公司 infra 能不能支撐。</div>';
+      if (S.archNode && d) { var n = byId(d.nodes, S.archNode); if (n) h += '<div class="inner sm13"><b>' + esc(n.id + " " + n.name) + "</b> " + chip({ self: "自建", infra: "公司 infra", external: "外部" }[n.kind], { self: "blue", infra: "amber", external: "gray" }[n.kind]) + '<br>' + esc(n.descr || "") + '<div class="row" style="margin-top:6px"><button class="btn sm" ' + A("textnode", [d.id, n.id]) + ">改文字</button><button class=\"btn sm\" " + A("addop", [{ op: "arch.node.remove", diagram: d.id, id: n.id }, "刪除方塊 " + n.name]) + ">刪除方塊</button><button class=\"btn sm\" " + A("archnode", n.id) + ">取消選取</button></div></div>"; }
+      var ass = d ? d.assessments : [];
+      h += ass.map(function (a) {
+        var v = VERD[a.verdict] || [a.verdict, "gray"], hit = S.archNode && a.node_ids.indexOf(S.archNode) >= 0;
+        return '<div class="rev"' + (hit ? ' style="border-color:var(--accent)"' : "") + '><div class="row"><b class="sm13">' + esc(a.feature_id + " " + (a.ftitle || "")) + "</b>" + chip(v[0], v[1]) + (a.stale ? chip("已過期", "terra") : "") + '</div><div class="small mute">對應 ' + esc(a.node_ids.map(function (i) { var n = d && byId(d.nodes, i); return i + (n ? " " + n.name : ""); }).join("、") || "—") + '</div><div class="sm13">' + esc(a.rationale) + "</div></div>";
+      }).join("") || '<div class="hint">尚無評估</div>';
+      return h + '<div class="row"><button class="btn" ' + A("addop", [{ op: "arch.reassess" }, "重新評估過期的需求"]) + '>重新評估</button><button class="btn pri" ' + A("needclaude", "產生評估報告") + '>產生評估報告</button></div><div class="row"><button class="btn sm" ' + A("redraw", d ? d.id : "") + ">依結果更新架構圖</button></div>";
+    }
+  };
 
-  // ---------- 頁面：報告 ----------
-  function pgReport() {
-    var R = D.report, k = R.kpi;
-    var h = '<div class="row" style="margin-bottom:10px">' + chip("截至 " + R.as_of) + chip("完成度 " + k.completion + "%", "acc") + chip("預計 " + (k.expected_finish || "—"), k.on_track ? "ok" : "bad") + '<span class=sp></span><button ' + A("op", [{ op: "report.refresh" }, "重新產生報告"]) + ">重新產生報告</button><button " + A("op", [{ op: "view.refresh" }, "重建畫面"]) + ">重建畫面</button></div>";
-    h += '<div class="grid g2"><div class=card><h3>風險</h3>' + (R.risks.map(function (r) { return '<div class=item><div style="flex:1"><b>' + esc(r.title) + '</b><div class="small mute">' + esc(r.detail) + "</div></div>" + chip(r.rule) + "</div>"; }).join("") || "<div class=small>沒有</div>") + "</div>";
-    h += "<div class=card><h3>提醒</h3>" + (R.reminders.map(function (r) { return "<div class=small>• " + esc(r.text) + "</div>"; }).join("") || "<div class=small>沒有</div>") + "<h3 style='margin-top:12px'>下一步</h3>" + R.next.map(function (n) { return "<div class=small>→ " + esc(n) + "</div>"; }).join("") + "</div></div>";
-    h += '<div class="card" style="margin-top:12px"><h3>最近的變更紀錄</h3>' + (D.events.length ? "<table>" + D.events.slice(0, 15).map(function (e) { return "<tr><td class=small>" + esc(e.at) + "</td><td>" + esc(e.entity) + "</td><td class=small>" + esc(e.note || e.kind) + "</td><td class=small>" + esc(e.who) + "</td></tr>"; }).join("") + "</table>" : "<div class=small>還沒有變更</div>") + "</div>";
-    return h;
+  // ---------- 頁面：⑦Dreaming ----------
+  var DREAM = {
+    head: function () { return { title: "Dreaming", sub: "定期把專案與資料夾裡的對話整理成筆記，再整理成 LLM wiki，經過 review，最後得到一份濃縮的 domain knowledge。", act: '<a href="#handoff" ' + A("gohand", "dreaming") + ">交接 Dreaming</a><button class=\"btn pri\" " + A("runall") + ">立即執行全部</button>" }; },
+    left: function () {
+      var R = D.dream;
+      return R.jobs.map(function (j) { return switchCtl(j.id === "D1" ? "Dreaming 1：抽取筆記" : j.id === "D2" ? "Dreaming 2：整理 LLM wiki" : j.name, "togJob", j.enabled, "下次 " + j.next.replace("（台北時間）", ""), j.id); }).join("") +
+        '<div class="fld" role="group" aria-label="讀取範圍">讀取範圍' + chkCtl("Project「" + D.project + "」的對話", "togScope", P.dreamScope.project, "project") + chkCtl("working folder 的對話", "togScope", P.dreamScope.folder, "folder") + chkCtl("dreaming/inbox/", "togScope", P.dreamScope.inbox, "inbox") + "</div>" + '<div class="hint">這裡只是快速開關；完整設定在中欄的排程卡片。</div>';
+    },
+    center: function () {
+      var R = D.dream, d1 = byId(R.jobs, "D1"), pend = R.pending_reviews, dom = R.domain;
+      var h = '<section class="sec" aria-label="流程"><div class="sh"><h2>流程</h2>' + (D.sample ? chip("範例資料") : "") + '</div><div class="flow"><div class="step"><b><span class="num">1</span>來源對話</b>Project 與 working folder 的對話' + (d1 && d1.last ? chip("上次讀 " + (d1.last.stats.read || 0) + " 段", "blue") : "") + '</div><span class="arrow">›</span><div class="step"><b><span class="num">2</span>Dreaming 1：抽取筆記</b>' + esc(d1 ? d1.cron : "") + "，把對話裡的決策、概念、經驗抽成筆記<span class=\"mono\">dreaming/notes/</span></div><span class=\"arrow\">›</span><div class=\"step\"><b><span class=\"num\">3</span>Dreaming 2：整理 LLM wiki</b>" + esc((byId(R.jobs, "D2") || {}).cron || "") + "，把筆記合併成 wiki 頁<span class=\"mono\">dreaming/wiki/</span></div><span class=\"arrow\">›</span><div class=\"step\"><b><span class=\"num\">4</span>Review</b>你核准後才併入，不會自己改掉舊內容" + chip("待審 " + pend + " 項", "amber") + '</div><span class="arrow">›</span><div class="step"><b><span class="num">5</span>Domain knowledge</b>濃縮過的領域知識，可給其他 session 使用<span class="mono">' + esc(dom ? dom.path : "domain/") + "</span></div></div></section>";
+      h += '<div class="grid">' + R.jobs.map(function (j) {
+        var sc = j.scope || {}, lr = j.last, st = lr ? lr.stats || {} : {}, stx = Object.keys(st).map(function (k) { return ({ read: "讀", notes: "產出筆記", updated: "更新頁", review: "待 review" }[k] || k) + " " + st[k]; }).join("，");
+        return '<section class="sec" aria-label="' + esc(j.name) + '"><div class="sh"><h2>' + esc(j.id === "D1" ? "Dreaming 1：抽取筆記" : j.id === "D2" ? "Dreaming 2：整理 LLM wiki" : j.name) + "</h2>" + chip(j.cron, "blue") + chip(j.enabled ? "已啟用" : "已停用", j.enabled ? "green" : "gray") + '</div><div class="kv" style="grid-template-columns:76px 1fr"><div>下次執行</div><div>' + esc(j.next) + "</div><div>上次執行</div><div>" + (lr ? md(lr.started_at) + " " + lr.started_at.slice(11, 16) + " · " + (lr.status === "success" ? "成功" : "失敗") + (stx ? " · " + esc(stx) : "") : "尚無") + "</div><div>讀取範圍</div><div>" + esc((sc.read || []).join("；") || "—") + "</div><div>輸出</div><div class=\"mono\">" + esc(j.out_dir || "—") + "</div>" + (sc.extract ? "<div>抽取內容</div><div>" + esc(Array.isArray(sc.extract) ? sc.extract.join("、") : sc.extract) + "</div>" : "") + '</div><div class="row"><button class="btn sm" ' + A("addop", [{ op: "dream.run", job: j.id }, "請 Claude 跑 " + j.id]) + ">立即執行</button><button class=\"btn sm\" " + A("jobedit", j.id) + ">編輯排程</button><a href=\"#handoff\" " + A("gohand", "schedule") + ">交接這個排程</a></div></section>";
+      }).join("") + "</div>";
+      h += '<section class="sec" aria-label="筆記收件匣"><div class="sh"><h2>筆記收件匣</h2></div><div class="scrollx"><table style="min-width:640px"><tr><th>日期</th><th>筆記</th><th>來源</th><th>抽出</th><th>狀態</th></tr>' + R.notes.map(function (n) {
+        var cn = { decision: "決策", concept: "概念", experience: "經驗", fact: "事實" };
+        return "<tr><td>" + md(n.day) + "</td><td><b>" + esc(n.title) + '</b><div class="mono small mute">' + esc(n.path.replace(/^dreaming\//, "")) + "</div></td><td>" + esc(n.source_ref || n.source_kind) + "</td><td>" + esc(Object.keys(n.counts || {}).map(function (k) { return (cn[k] || k) + " " + n.counts[k]; }).join(" · ")) + "</td><td>" + chip(n.status === "merged" ? "已併入 wiki" : n.status === "dropped" ? "已丟棄" : "待併入", n.status === "merged" ? "green" : "amber") + "</td></tr>";
+      }).join("") + '</table></div><div class="hint">筆記是 Markdown 檔，直接放在 working folder，你也可以自己打開或修改。</div></section>';
+      h += '<section class="sec" aria-label="domain knowledge"><div class="sh"><h2>濃縮的 domain knowledge</h2>' + (dom ? chip(dom.name, "blue") + chip("v" + dom.version + " · " + (dom.status === "approved" ? "已核准" : "草稿") + " " + R.wiki_pages.length + " 頁", dom.status === "approved" ? "green" : "amber") : "") + '</div><div class="grid">' + '<div>' + (R.domain_bullets.length ? '<ul class="stepl">' + R.domain_bullets.map(function (b) { return "<li>" + esc(b) + "</li>"; }).join("") + "</ul>" : '<div class="hint">尚無</div>') + "</div>" +
+        (dom ? '<div class="inner sm13" style="align-self:flex-start"><div>涵蓋來源 ' + ((dom.covers || {}).notes || "—") + " 則筆記 · " + ((dom.covers || {}).pages || R.wiki_pages.length) + " 頁 wiki</div><div>上次核准 " + md(dom.approved_at) + '</div><div>輸出位置 <span class="mono">' + esc(dom.path) + "</span></div>" +
+          '<div class="row" style="margin-top:8px"><button class="btn pri" ' + A("needclaude", "輸出 domain-knowledge.md") + ">輸出 domain-knowledge.md</button>" + (dom.status === "draft" ? '<button class="btn" ' + A("addop", [{ op: "domain.approve", id: dom.id }, "核准 domain v" + dom.version]) + ">核准</button>" : "") + '<a href="#handoff" ' + A("gohand", "dreaming") + ">交接這份知識</a></div></div>" : "") + "</div></section>";
+      return h;
+    },
+    right: function () {
+      var R = D.dream, pend = R.reviews.filter(function (r) { return r.status === "pending"; });
+      var h = '<div class="rt-h">Review</div><div class="row">' + chip("待審 " + pend.length + " 項", "amber") + '<button class="btn sm" ' + A("addop", [{ op: "dream.sync" }, "掃描 dreaming/ 資料夾同步"]) + ">同步資料夾</button></div>";
+      return h + (pend.map(function (r) {
+        var conf = { high: ["高", "green"], mid: ["中", "amber"], low: ["低", "pink"] }[r.confidence];
+        return '<div class="rev"><div class="row">' + chip(r.kind === "new" ? "新增頁" : "更新頁", r.kind === "new" ? "blue" : "amber") + chip("信心 " + conf[0], conf[1]) + '</div><div class="mono small" style="word-break:break-all">' + esc(r.page_path) + '</div><div class="small mute">來源 ' + r.source_notes.length + " 則筆記" + (r.conflict ? " · 與舊內容有衝突" : "") + '</div><div class="sm13">' + esc(r.summary || "") + "</div>" +
+          (r.diff ? '<div class="col">' + String(r.diff).split("\n").map(function (l) { return '<div class="' + (l.charAt(0) === "−" || l.charAt(0) === "-" ? "diffm" : "diffp") + '">' + esc(l) + "</div>"; }).join("") + "</div>" : "") +
+          (r.conflict ? '<label class="fld">處理方式<select ' + A("setRes", r.id) + '><option value="">請選擇…</option>' + [["keep_new", "保留新的"], ["keep_old", "保留舊的"], ["merged_manually", "我已手動合併"]].map(function (o) { return '<option value="' + o[0] + '"' + (S.resolution[r.id] === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" : "") +
+          '<div class="row"><button class="btn pri" ' + A("approve", [r.id, r.conflict, r.page_path]) + ">核准</button><button class=\"btn\" " + A("reject", [r.id, r.page_path]) + ">退回</button><button class=\"btn\" " + A("needclaude", "直接改 " + r.proposed_path + " 再核准") + ">編輯</button></div></div>";
+      }).join("") || '<div class="hint">沒有待審項目</div>');
+    }
+  };
+
+  // ---------- 頁面：⑧交接 ----------
+  function stagedIds(scn, sc) { var all = load("handoff:stage", {}); return all[scn] || sc.items.map(function (i) { return i.id; }); }
+  function setStaged(scn, ids) { var all = load("handoff:stage", {}); all[scn] = ids; save("handoff:stage", all); }
+  var HAND = {
+    head: function () { return { title: "交接 Handoff", sub: "把任務卡片、排程或 Dreaming 交給同事或 Claude agent。系統先自動整理一份交接包，你確認後送出，對方確認接手才算完成。", act: "" }; },
+    left: function () { return setH("入口切換") + ["task", "schedule", "dreaming"].filter(function (k) { return D.handoff.scenarios[k]; }).map(function (k) { return '<button class="btn' + (P.hScn === k ? " on" : "") + '" style="justify-content:flex-start;width:100%" aria-pressed="' + (P.hScn === k) + '" ' + A("setScn", k) + ">" + esc(D.handoff.scenarios[k].label) + "</button>"; }).join(""); },
+    center: function () {
+      var H = D.handoff, scn = H.scenarios[P.hScn] ? P.hScn : "task", sc = H.scenarios[scn]; if (!sc) return '<section class="sec"><div class="empty">沒有可交接的項目。</div></section>';
+      var ids = stagedIds(scn, sc), rs = H.remote_status || {}, rc = rs.code || {}, pending = D.tasks.filter(function (t) { return t.handoff_state === "pending"; });
+      var h = '<section class="sec" aria-label="交接包"><div class="sh"><h2>' + esc(sc.title) + "</h2>" + (D.sample ? chip("範例資料") : "") + '</div><div class="small mute">' + esc(sc.sub) + '</div><div class="rt-h">交接包內容（點一下可以加入或移除）</div><div class="col">' +
+        sc.items.map(function (i) { var on = ids.indexOf(i.id) >= 0; return '<button class="item' + (on ? "" : " off") + '" aria-pressed="' + on + '" ' + A("hitem", [scn, i.id]) + '><span class="bx" aria-hidden="true">' + (on ? "✓" : "") + '</span><span class="tx"><b>' + esc(i.title) + "</b><span>" + esc(i.desc) + "</span></span>" + chip(i.chip) + "</button>"; }).join("") +
+        '</div><div class="rt-h">自動產生的交接說明（預覽）</div><div class="preview">' + esc(sc.preview.join("\n")) + "</div></section>";
+      h += '<section class="sec" aria-label="狀態"><div class="sh"><h2>提交狀態</h2>' + chip("ahead " + (rc.ahead || 0) + " · behind " + (rc.behind || 0) + (rc.acked ? " · 上次 ack " + rc.acked : " · 尚無 ack")) + "</div>" +
+        (H.outbox_unacked.length ? H.outbox_unacked.map(function (o) { return '<div class="inner"><div class="row"><b class="mono small">' + esc(o.file) + '</b><span class="sp"></span><button class="btn sm" ' + A("copypk", o.file) + ">複製封包</button></div></div>"; }).join("") : '<div class="hint">還沒有待貼給對方的封包。按右邊「送出交接」會放進 handoff.commit，由 Claude 產生封包後會出現在這裡。</div>') +
+        (pending.length ? '<div class="rt-h">等待確認的交接</div>' + pending.map(function (t) { return '<div class="li"><div style="flex:1"><b class="mono sm13">' + t.id + "</b> " + esc(t.title) + '<div class="small mute">→ ' + esc(t.handoff_to) + '</div></div><button class="btn sm" ' + A("addop", [{ op: "handoff.confirm", id: t.id }, t.id + " 確認交接"]) + ">已確認</button></div>"; }).join("") : "") +
+        (H.log.length ? '<div class="rt-h">封包紀錄</div><div class="scrollx"><table><tr><th>id</th><th>方向</th><th>對象</th><th>commit</th></tr>' + H.log.slice(-8).reverse().map(function (e) { return '<tr><td class="mono">' + esc(e.id) + "</td><td>" + chip(e.dir === "out" ? "送出" : "收到", e.dir === "out" ? "blue" : "green") + "</td><td>" + esc(e.to || e.from) + '</td><td class="mono">' + esc((e.commit || "").slice(0, 8)) + "</td></tr>"; }).join("") + "</table></div>" : "") + "</section>";
+      h += '<section class="sec" aria-label="三個入口"><div class="sh"><h2>三個入口</h2></div><div class="grid"><div class="inner sm13"><b>看板上的任務卡片</b><br>右欄詳情裡有「交接」，已交接的卡片會顯示「待確認」。<br><a href="#main">前往看板</a></div><div class="inner sm13"><b>時程頁的每一列</b><br>最右邊的「交接」會連同前置任務和排程一起打包。<br><a href="#timeline">前往時程</a></div><div class="inner sm13"><b>Dreaming 的排程與知識庫</b><br>排程卡片和 domain knowledge 都有「交接」，排程與審核權責一起轉移。<br><a href="#dreaming">前往 Dreaming</a></div></div></section>';
+      return h;
+    },
+    right: function () {
+      var H = D.handoff, scn = H.scenarios[P.hScn] ? P.hScn : "task", sc = H.scenarios[scn]; if (!sc) return "";
+      var ids = stagedIds(scn, sc), rs = H.remote_status || {}, ahead = (rs[S.h.to] || {}).ahead || 0;
+      var op = { op: "handoff.commit", to: S.h.to, scenario: scn, task_id: sc.task_id, feature: sc.feature, items: ids, message: S.h.note || sc.title };
+      if (ahead && S.h.stack) op.stack = true;
+      function sel(label, key, opts) { return '<label class="fld">' + label + '<select data-bind="h.' + key + '">' + opts.map(function (o) { var v = o[0] || o, l = o[1] || o; return '<option value="' + esc(v) + '"' + (S.h[key] === v ? " selected" : "") + ">" + esc(l) + "</option>"; }).join("") + "</select></label>"; }
+      var h = '<div class="rt-h">交接給誰</div>' + sel("接收方", "to", H.receivers.map(function (r) { return [r.id, r.label]; })) + sel("生效時間", "when", ["確認後立即生效", "明天 09:00", "指定日期"]) + sel("交接後我的角色", "role", ["保留唯讀", "繼續協作", "完全移出"]) +
+        '<label class="fld">給對方的備註<textarea data-bind="h.note" placeholder="例如：先看決策，再看風險">' + esc(S.h.note) + "</textarea></label>" +
+        (ahead ? '<label class="chk"><input type="checkbox" data-bind="h.stack" ' + (S.h.stack ? "checked" : "") + '> 前一個還沒被確認，仍要連續送出（stack）</label>' : "") +
+        '<div class="row"><button class="btn' + (S.h.preview ? " on" : "") + '" aria-pressed="' + S.h.preview + '" ' + A("hprev") + '>預覽交接單</button><button class="btn pri" ' + A("hsend", op) + ">送出交接</button></div>" + (S.h.preview ? opBox(op) : "");
+      if (S.sent) h += '<div class="okbar" role="status">已送出，等待對方確認</div><ol class="stepl"><li>已送出交接單（已放進指令籃）</li><li>對方確認接手</li><li>責任與排程轉移完成</li></ol>';
+      return h + '<div class="hint">對方確認之前，負責人還是你；確認後，通知、排程失敗訊息和審核都改送給新的負責人。</div>';
+    }
+  };
+
+  // ---------- 頁面：⑨報告 ----------
+  var REPORT = {
+    head: function () { return { title: "專案報告", sub: "截至 " + D.report.as_of + "，由資料庫的任務資料自動產生。", act: '<button class="btn" ' + A("addop", [{ op: "report.refresh" }, "重新產生報告（dist/report.md）"]) + ">輸出 Markdown</button><button class=\"btn\" " + A("addop", [{ op: "view.refresh" }, "重建畫面"]) + ">重建畫面</button>" }; },
+    left: function () { return segCtl("完成率算法", "setAlgo", P.algo, [["average", "簡單平均"], ["weighted", "依工作天加權"]]) + '<div class="hint">兩種結果都已算好放在資料裡，切換只改顯示，不改設定。</div>' + switchCtl("顯示其他提醒", "togRem", P.showRem); },
+    center: function () {
+      var R = D.report, k = R.kpi, w = P.algo === "weighted", comp = w ? k.completion_weighted : k.completion_average;
+      var h = '<div class="row" style="align-items:stretch">' + [[comp + "%", "整體完成率（" + k.total + " 個任務的" + (w ? "工作天加權" : "平均") + "）"], [k.done + " / " + k.total, "已完成任務（" + k.review + " 個在 Review）"], [k.expected_finish ? md(k.expected_finish) : "—", "預計完工（" + (k.on_track ? "目前照計畫" : "有延誤") + "）"], [k.risks + " 項", "風險（見右欄風險與卡點）"]].map(function (x) { return '<div class="kpi"><div class="v">' + esc(x[0]) + '</div><div class="l">' + esc(x[1]) + "</div></div>"; }).join("") + "</div>";
+      h += '<section class="sec" aria-label="各階段完成比例"><div class="sh"><h2>各階段完成比例</h2></div>' + R.stages.map(function (s) { var p = w ? s.pct_weighted : s.pct_average; return '<div class="srow"><span class="nm">' + esc(s.stage) + '</span><div class="bar big' + (p === 100 ? " ok" : "") + '"><i style="width:' + p + '%"></i></div><span class="pc">' + p + '%</span></div>'; }).join("") + '<div class="hint">完成率是 ' + k.total + " 個任務各自完成%的" + (w ? "工作天加權平均" : "簡單平均") + "；階段比例是該階段任務用同一算法算出的結果。</div></section>";
+      h += '<section class="sec" aria-label="系統設計建議摘要"><div class="sh"><h2>系統設計建議摘要</h2></div>' + (R.advice.map(function (a) { return '<div class="sm13"><b>' + esc(a.body.split("：")[0]) + "：</b>" + esc(a.body.split("：").slice(1).join("：")) + (a.task_id ? " (" + esc(a.task_id) + ")" : "") + (a.approved ? " " + chip("已採用", "green") : "") + "</div>"; }).join("") || '<div class="hint">沒有建議</div>') + "</section>";
+      h += '<section class="sec" aria-label="最近的變更紀錄"><div class="sh"><h2>最近的變更紀錄</h2></div>' + (D.events.length ? '<div class="scrollx"><table>' + D.events.map(function (e) { return '<tr><td class="small">' + esc(e.at) + "</td><td class=\"mono\">" + esc(e.entity) + "</td><td class=\"small\">" + esc(e.note || e.kind) + "</td><td class=\"small\">" + esc(e.who) + "</td></tr>"; }).join("") + "</table></div>" : '<div class="hint">還沒有變更</div>') + "</section>";
+      return h;
+    },
+    right: function () {
+      var R = D.report, h = '<div class="rt-h">風險與卡點</div>' + (R.risks.map(function (r) { return '<div class="riskc"><b>' + esc(r.title) + "</b>" + esc(r.detail) + "</div>"; }).join("") || '<div class="hint">沒有</div>');
+      if (P.showRem) h += '<div class="rt-h">其他提醒（不計入風險數）</div>' + (R.reminders.map(function (r) { return '<div class="inner sm13">' + esc(r.text) + "</div>"; }).join("") || '<div class="hint">沒有</div>');
+      return h + '<div class="rt-h">下一步</div><ol class="stepl">' + R.next.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ol>";
+    }
+  };
+
+  var PG = { main: BOARD, timeline: TIMELINE, dag: DAG, sdd: SDD, spec: SPEC, arch: ARCH, dreaming: DREAM, handoff: HAND, report: REPORT };
+  var NAVBADGE = function () { return { main: D.tasks.filter(function (t) { return t.approval === "pending"; }).length, arch: pendInfra().length, dreaming: D.dream.pending_reviews, report: D.report.kpi.risks }; };
+
+  // ---------- 外殼 ----------
+  function focusOn() { return P.left === "rail" && P.right === "closed"; }
+  function headerHtml() {
+    var n = B.count(), full = P.left === "full", open = P.right === "open";
+    return '<button class="btn hd" aria-expanded="' + full + '" aria-controls="left" ' + A("togLeft") + ">" + icon(full ? ARROW_L : ARROW_R, 2, "ico18") + (full ? "收合選項" : "展開選項") + "</button>" +
+      '<span class="name">' + esc(D.project) + "</span>" + (D.sample ? chip("範例資料") : "") + '<span class="sp"></span><span class="meta">本機 SQLite · ' + esc(D.db_name) + '</span><span class="meta">rev ' + D.rev + " · " + esc(D.generated_at.slice(5, 16).replace("-", "/")) + " · 唯讀快照</span>" +
+      (PERSIST ? "" : '<span class="nosave" role="status">本次不保存</span>') +
+      '<button class="btn hd" aria-expanded="' + S.drawer + '" aria-controls="drawer" ' + A("drawer") + ">指令籃" + (n ? ' <span class="badge" aria-label="' + n + ' 個操作">' + n + "</span>" : "") + "</button>" +
+      '<button class="btn hd' + (focusOn() ? " on" : "") + '" aria-pressed="' + focusOn() + '" ' + A("focus") + ">專注模式</button>" +
+      '<button class="btn hd" aria-expanded="' + open + '" aria-controls="right" ' + A("togRight") + ">" + (open ? "收起詳情" : "展開詳情") + icon(open ? ARROW_R : ARROW_L, 2, "ico18") + "</button>";
   }
-
-  var RENDER = { main: pgMain, timeline: pgTimeline, dag: pgDag, sdd: pgSdd, spec: pgSpec, arch: pgArch, dreaming: pgDream, handoff: pgHandoff, report: pgReport };
-  function route() { var r = (location.hash || "").replace(/^#\/?/, ""); return RENDER[r] ? r : "main"; }
-  function counts() { return { main: D.tasks.filter(function (t) { return t.approval === "pending"; }).length, dreaming: D.dream.pending_reviews, arch: D.arch.infra_updates.filter(function (u) { return u.status === "pending"; }).length, report: D.report.kpi.risks }; }
-
+  function navHtml(r) {
+    var bd = NAVBADGE();
+    return '<nav class="nav" aria-label="頁面"><div class="nav-h">頁面</div>' + PAGES.map(function (p) {
+      return '<a href="#' + p[0] + '"' + (p[0] === r ? ' aria-current="page"' : "") + (P.left === "rail" ? ' title="' + p[1] + '" aria-label="' + p[1] + '"' : "") + ">" + icon(p[2]) + '<span class="navtxt">' + p[1] + "</span>" + (bd[p[0]] && P.left === "full" ? ' <span class="chip chip-terra" style="margin-left:auto">' + bd[p[0]] + "</span>" : "") + "</a>";
+    }).join("") + "</nav>";
+  }
+  var lastRev = null;
   function draw() {
-    var r = route(), c = counts(), keep = $page.parentNode.scrollTop;
-    $nav.innerHTML = '<h1>' + esc(D.project) + '</h1><div class=sub>' + esc(D.db_name) + " · rev " + D.rev + "</div>" + PAGES.map(function (p) { return '<a href="#' + p[0] + '" class="' + (p[0] === r ? "on" : "") + '">' + p[1] + (c[p[0]] ? '<span class=badge>' + c[p[0]] + "</span>" : "") + "</a>"; }).join("");
-    var cur = PAGES.filter(function (p) { return p[0] === r; })[0][1];
-    $page.innerHTML = '<div class=top><h2>' + cur + '</h2>' + (D.sample ? chip("範例資料", "warn") : "") + chip("今天 " + D.today) + chip("快照 " + D.generated_at) + '<span class=sp></span></div>' + RENDER[r]();
-    $page.parentNode.scrollTop = keep;
-    var n = B.count(), fab = document.getElementById("fab");
-    fab.textContent = "指令籃 " + (n ? "· " + n : ""); fab.className = "fab " + (n ? "pri" : ""); drawDrawer();
+    var r = route(), pg = PG[r], sc = [$left.scrollTop, $center.scrollTop, $right.scrollTop], act = document.activeElement, fid = act && act.getAttribute && act.getAttribute("data-act") ? act.getAttribute("data-act") + "|" + (act.getAttribute("data-p") || "") : null, was = act && act.id;
+    var hd = pg.head();
+    $top.innerHTML = headerHtml();
+    $left.className = "left" + (P.left === "rail" ? " rail" : "");
+    var lf = pg.left();
+    $left.innerHTML = navHtml(r) + (P.left === "full" && lf ? '<div class="settings"><div class="set-h" style="margin:0">檢視設定</div>' + lf + "</div>" : "");
+    $center.innerHTML = '<div class="head"><div class="t"><h1>' + esc(hd.title) + '</h1><p class="sub">' + esc(hd.sub) + '</p></div><div class="act">' + (hd.act || "") + "</div></div>" + pg.center();
+    $right.className = "right" + (P.right === "open" ? "" : " closed");
+    $right.innerHTML = P.right === "open" ? pg.right() + '<div class="rt-note">畫面只負責看。改資料的按鈕只會放進指令籃，貼給 Claude 才會套用。</div>' : "";
+    $left.scrollTop = sc[0]; $center.scrollTop = sc[1]; $right.scrollTop = sc[2];
+    if (fid) { var els = document.querySelectorAll("[data-act]"); for (var i = 0; i < els.length; i++) if (els[i].getAttribute("data-act") + "|" + (els[i].getAttribute("data-p") || "") === fid) { els[i].focus(); break; } }
+    else if (was) { var e2 = document.getElementById(was); if (e2) e2.focus(); }
+    document.title = hd.title + " · " + D.project;
+    drawDrawer();
   }
-
   function drawDrawer() {
-    var el = document.getElementById("drawer"); if (!S.drawer) { el.style.display = "none"; return; }
-    el.style.display = "flex";
+    if (!S.drawer) { $drawer.style.display = "none"; $drawer.innerHTML = ""; return; }
+    $drawer.style.display = "flex";
     var ops = B.ops(), txt = ops.length ? B.prompt() : "";
-    el.innerHTML = '<header><b>指令籃</b>' + chip(ops.length + " 個操作") + '<span class=sp></span><button class="ghost" ' + A("drawer") + ">✕</button></header><div class=body>" +
-      (B.swept ? "<div class='chip ok'>偵測到上一批已套用，籃子已清空</div>" : "") +
-      (ops.length ? ops.map(function (o, i) { return '<div class=item><div style="flex:1"><span class=mono>' + esc(o.op) + '</span><div class=small>' + esc(o._label || "") + '</div></div><button class="sm ghost" ' + A("rmop", i) + ">✕</button></div>"; }).join("") : "<div class=empty>空的。在畫面上做修改，操作會先放在這裡。</div>") +
-      (ops.length ? '<label class=f>備註</label><input id=bnote value="' + esc(B.state.note) + '" style="width:100%"><label class=f>衝突時（資料庫已被改過）</label><select id=bconf><option value="skip"' + (B.state.on_conflict === "skip" ? " selected" : "") + ">跳過該項並回報（建議）</option><option value=warn" + (B.state.on_conflict === "warn" ? " selected" : "") + ">仍套用並警告</option><option value=abort" + (B.state.on_conflict === "abort" ? " selected" : "") + ">整批中止</option></select><label class=f>貼給 Cowork 的內容（也可手動全選複製）</label><textarea id=bout readonly style='min-height:150px' class=mono>" + esc(txt) + "</textarea>" : "") + "</div>" +
-      (ops.length ? "<footer class=row><button class=pri " + A("copyprompt") + ">複製給 Cowork</button><button " + A("copyjson") + ">只複製 JSON</button><span class=sp></span><button " + A("clearb") + ">清空</button></footer>" : "") +
-      '<div class="small mute" style="padding:0 14px 10px">畫面是唯讀快照（rev ' + D.rev + "）。套用後請 Claude 重建畫面。</div>";
-    var ta = el.querySelector("#bout"); if (ta) ta.addEventListener("focus", function () { ta.select(); });
+    $drawer.innerHTML = '<header><h2>指令籃</h2>' + chip(ops.length + " 個操作") + (ops.length ? chip("約 " + Math.ceil(txt.length / 1024) + " KB") : "") + '<span class="sp"></span><button class="btn sm" ' + A("drawer") + ' aria-label="關閉指令籃">✕</button></header><div class="dbody">' +
+      (B.swept ? '<div class="okbar">偵測到上一批已套用，指令籃已清空</div>' : "") + (ops.length > 0 && txt.length > 20480 ? '<div class="warnbar">內容超過 20KB，建議拆成兩批送出。</div>' : "") +
+      (ops.length ? ops.map(function (o, i) { return '<div class="li"><div style="flex:1"><div class="sm13">' + esc(o._label || o.op) + '</div><div class="mono small mute">' + esc(o.op) + '</div></div><button class="btn sm" ' + A("rmop", i) + ' aria-label="移除這個操作">✕</button></div>'; }).join("") : '<div class="empty">空的。在畫面上按主按鈕，操作會先放在這裡。</div>') +
+      (ops.length ? '<label class="fld">備註<input type="text" id="bnote" value="' + esc(B.state.note) + '"></label><label class="fld">衝突時（資料庫已被改過）<select id="bconf"><option value="skip"' + (B.state.on_conflict === "skip" ? " selected" : "") + ">略過該項並回報（建議）</option><option value=\"warn\"" + (B.state.on_conflict === "warn" ? " selected" : "") + ">仍套用並警告</option><option value=\"abort\"" + (B.state.on_conflict === "abort" ? " selected" : "") + ">整批中止</option></select></label><label class=\"fld\">貼給 Cowork 的內容（也可手動全選複製）<textarea id=\"bout\" readonly style=\"min-height:150px\" class=\"mono\">" + esc(txt) + "</textarea></label>" : "") + "</div>" +
+      (ops.length ? "<footer><button class=\"btn pri\" " + A("copyprompt") + ">複製給 Cowork</button><button class=\"btn\" " + A("copyjson") + ">只複製 JSON</button><button class=\"btn\" " + A("clearb") + ">清空</button></footer>" : "") +
+      '<div class="hint" style="padding:0 16px 12px">畫面是唯讀快照（rev ' + D.rev + "）。套用後請 Claude 重建畫面。</div>";
+    var ta = $drawer.querySelector("#bout"); if (ta) ta.addEventListener("focus", function () { ta.select(); });
   }
 
   // ---------- 事件 ----------
+  function selectItem(page, id, extra) { S.sel[page] = id; if (P.right !== "open") setP("right", "open"); if (extra) extra(); }
+  function doCopy(t) { B.copy(t, function (ok) { if (ok) toast("已複製"); else { toast("無法自動複製，請在文字框全選複製"); var ta = document.getElementById("bout"); if (ta) { ta.value = t; ta.focus(); ta.select(); } } }); }
   var ACT = {
-    task: function (p) { taskModal(p); }, newtask: newTaskModal, drawer: function () { S.drawer = !S.drawer; },
-    op: function (p) { add(p[0], p[1]); },
-    dagsel: function (p) { S.dagSel = S.dagSel === p ? null : p; }, archsel: function (p) { S.archSel = p; }, scn: function (p) { S.handScn = p; },
-    hchk: function (p, el) { var L = S.handChecked.ids, i = L.indexOf(p); if (el.checked && i < 0) L.push(p); if (!el.checked && i >= 0) L.splice(i, 1); },
-    rmop: function (p) { B.removeAt(p); },
-    clearb: function () { B.clear(); },
+    // 外殼
+    togLeft: function () { setP("left", P.left === "full" ? "rail" : "full"); },
+    togRight: function () { setP("right", P.right === "open" ? "closed" : "open"); },
+    focus: function () { if (focusOn()) { setP("left", "full"); setP("right", "open"); } else { setP("left", "rail"); setP("right", "closed"); } },
+    drawer: function () { S.drawer = !S.drawer; },
+    // 看板／時程（檢視設定）
+    setStage: function (p, el) { setP("stage", el.value); }, setOwner: function (p, el) { setP("owner", el.value); }, setGroup: function (p) { setP("group", p); },
+    togPct: function () { setP("showPct", !P.showPct); }, togSpec: function () { setP("showSpec", !P.showSpec); },
+    setRange: function (p, el) { setP("tlRange", el.value); }, togPrereq: function () { setP("tlPrereq", !P.tlPrereq); }, togMine: function () { setP("tlMine", !P.tlMine); },
+    setShift: function (p) { S.shift = p; },
+    selTask: function (p) { selectItem(p[0], p[1]); },
+    taskedit: function (p) { taskModal(p); }, newtask: newTaskModal,
+    addop: function (p) { add(p[0], p[1]); },
+    gohand: function (p) { setP("hScn", D.handoff.scenarios[p] ? p : "task"); },
+    // DAG
+    togDagStatus: function (p, el) { var o = Object.assign({}, P.dagStatus); o[p] = el.checked; setP("dagStatus", o); }, togCrit: function () { setP("dagCrit", !P.dagCrit); },
+    setVer: function (p, el) { setP("dagVer", el.value); }, selFeat: function (p) { selectItem("dag", p); }, togCmp: function () { S.cmp = !S.cmp; },
+    autolayout: function () { toast("座標由程式依層級與上游重心自動排列"); },
+    restore: function (p) { add({ op: "dag.restore", to: p }, "還原到 " + p); },
+    extend: function (p) { add({ op: "feature.add", title: S.newFeat || "（新子需求）", parents: [p] }, "延伸子需求：" + (S.newFeat || "（新子需求）")); S.newFeat = ""; },
     unlink: function (p) { add({ op: "feature.unlink", src: p[0], dst: p[1] }, "移除依賴 " + p[0] + " → " + p[1]); },
-    link: function (p) { form("新增上游依賴 → " + p, [{ k: "src", label: "上游需求", type: "select", options: D.dag.features.filter(function (f) { return f.id !== p && f.up.indexOf(f.id) < 0; }).map(function (f) { return { v: f.id, l: f.id + " " + f.title }; }) }], function (v) { add({ op: "feature.link", src: v.src, dst: p }, "新增依賴 " + v.src + " → " + p); }); },
+    link: function (p) { form("新增上游依賴 → " + p, [{ k: "src", label: "上游需求", type: "select", options: D.dag.features.filter(function (f) { return f.id !== p; }).map(function (f) { return { v: f.id, l: f.id + " " + f.title }; }) }], function (v) { add({ op: "feature.link", src: v.src, dst: p }, "新增依賴 " + v.src + " → " + p); }); },
     featstatus: function (p) { var f = byId(D.dag.features, p); form(p + " 狀態", [{ k: "status", label: "狀態", type: "select", options: ["todo", "draft", "doing", "review", "done"], value: f.status }], function (v) { if (v.status === f.status) return; add({ op: "feature.set", id: p, status: v.status, expect: { status: f.status } }, p + " 狀態 " + f.status + " → " + v.status); }); },
     featrm: function (p) { add({ op: "feature.remove", id: p }, "刪除需求 " + p); },
-    addfeat: function () { form("新增需求", [{ k: "title", label: "標題" }, { k: "summary", label: "說明", type: "textarea" }, { k: "parents", label: "上游（逗號分隔，可留空）", ph: "F1-3" }], function (v) { if (!v.title) { toast("請填標題"); return false; } var o = { op: "feature.add", title: v.title }; if (v.summary) o.summary = v.summary; var ps = v.parents.split(/[,，\s]+/).filter(Boolean); if (ps.length) o.parents = ps; add(o, "新增需求 " + v.title); }); },
-    dagcommit: function () { form("dag commit", [{ k: "title", label: "commit 說明" }], function (v) { if (!v.title) return false; add({ op: "dag.commit", title: v.title }, "DAG commit：" + v.title); }); },
-    dagtag: function () { form("打 tag", [{ k: "name", label: "tag 名稱", ph: "v0.4" }], function (v) { if (!v.name) return false; add({ op: "dag.tag", name: v.name }, "標記 " + v.name); }); },
-    dagrestore: function () { form("還原版本（會產生新的 commit）", [{ k: "to", label: "還原到", type: "select", options: D.dag.commits.map(function (c) { return { v: c.tag || c.id, l: (c.tag ? c.tag + " · " : "") + c.id + " " + c.title }; }) }], function (v) { add({ op: "dag.restore", to: v.to }, "還原到 " + v.to); }); },
+    addfeat: function () { form("新增 Feature", [{ k: "title", label: "標題" }, { k: "summary", label: "說明", type: "textarea" }, { k: "parents", label: "上游（逗號分隔，可留空）", ph: "F1-3" }], function (v) { if (!v.title) { toast("請填標題"); return false; } var o = { op: "feature.add", title: v.title }; if (v.summary) o.summary = v.summary; var ps = v.parents.split(/[,，\s]+/).filter(Boolean); if (ps.length) o.parents = ps; add(o, "新增需求 " + v.title); }); },
     sddstart: function (p) { add({ op: "sdd.start", feature: p }, "開始 " + p + " 的 SDD 訪談"); },
-    sddstage: function (p) { add({ op: "sdd.stage", session: p[0], stage: p[1] }, "階段 → " + p[1]); },
-    answer: function (p) { var opts = p[3]; form("回答 Q" + p[1], [opts.length ? { k: "a", label: p[2], type: "select", options: opts.concat(["（自己寫）"]) } : { k: "a", label: p[2], type: "textarea" }, { k: "t", label: "補充 / 自訂答案", type: "textarea" }], function (v) { var a = (v.t || (v.a !== "（自己寫）" ? v.a : "")).trim(); if (!a) { toast("請填答案"); return false; } add({ op: "sdd.answer", session: p[0], seq: p[1], answer: a }, "Q" + p[1] + " → " + a); }); },
-    skipq: function (p) { add({ op: "sdd.skip", session: p[0], seq: p[1] }, "略過 Q" + p[1]); },
+    // SDD
+    pickopt: function (p) { S.sddAns = p; var i = document.getElementById("sddans"); if (i) { i.value = p; i.focus(); } },
+    sddsend: function (p) { if (!p) return; var a = (document.getElementById("sddans").value || "").trim(); if (!a) return toast("請先輸入或選一個答案"); add({ op: "sdd.answer", session: p[0], seq: p[1], answer: a }, "Q" + p[1] + " → " + a); S.sddAns = ""; },
+    sddskip: function (p) { if (p) add({ op: "sdd.skip", session: p[0], seq: p[1] }, "略過 Q" + p[1]); },
     askq: function (p) { form("新問題", [{ k: "q", label: "問題", type: "textarea" }], function (v) { if (!v.q) return false; add({ op: "sdd.ask", session: p, question: v.q }, "新問題：" + v.q); }); },
-    prop: function (p) { add({ op: "sdd.proposal", session: p[0], temp_id: p[1], decision: p[2] }, (p[2] === "accept" ? "採用 " : "不要 ") + p[1]); },
-    sddfinish: function (p) { add({ op: "sdd.finish", session: p }, "結束訪談 " + p); },
-    expandall: function () { var ed = D.expand_draft; ed.steps.forEach(function (s) { var o = { op: "task.add", title: s.title, stage: s.stage, spec_id: ed.spec, note: "預估 " + s.workdays + " 工作天" }; if (ed.parent_task) o.parent_id = ed.parent_task; B.addOp(o, "新增任務：" + s.title); }); toast("已加入 " + ed.steps.length + " 個任務"); },
-    infrasync: function () { form("同步基礎設施目錄", [{ k: "file", label: "目錄檔路徑", value: "arch/reference/infra-catalog-next.json" }], function (v) { add({ op: "infra.sync", file: v.file }, "同步 " + v.file); }); },
-    asset: function (p, el) { add({ op: "asset.set", id: p[0], mounted: el.checked ? 1 : 0, expect: { mounted: p[1] } }, (el.checked ? "掛載 " : "卸載 ") + p[2]); },
-    approve: function (p) { if (!p[1]) return add({ op: "review.approve", id: p[0] }, "核准 " + p[2]); form("核准（有衝突）", [{ k: "resolution", label: "怎麼處理衝突", type: "select", options: [{ v: "keep_new", l: "用新的" }, { v: "keep_old", l: "保留舊的" }, { v: "merged_manually", l: "我已手動合併" }] }], function (v) { add({ op: "review.approve", id: p[0], resolution: v.resolution }, "核准 " + p[2] + "（" + v.resolution + "）"); }); },
+    skilllib: function () { var c = D.sdd.current; form("從技能庫加入", [{ k: "skill", label: "技能名稱", ph: "elephant-goldfish-doc-reviewer" }], function (v) { if (!v.skill) return false; add({ op: "sdd.skill", session: c.id, skill: v.skill, injected: 1 }, "注入 " + v.skill); }); },
+    togPlan: function () { S.planPrev = !S.planPrev; },
+    // 規格
+    setSpecStatus: function (p, el) { setP("specStatus", el.value); }, togSpecChanged: function () { setP("specChanged", !P.specChanged); },
+    expandall: function () { var ed = D.expand_draft; ed.steps.forEach(function (s) { var o = { op: "task.add", title: s.title, stage: s.stage, spec_id: ed.spec, note: "預估 " + s.workdays + " 工作天" }; if (ed.parent_task) o.parent_id = ed.parent_task; B.addOp(o, "新增任務：" + s.title); }); toast("已放進 " + ed.steps.length + " 個任務"); },
+    // 架構
+    archnode: function (p) { S.archNode = S.archNode === p ? null : p; if (S.archNode && P.right !== "open") setP("right", "open"); },
+    diff: function (p) { S.diff = p; if (p && P.right !== "open") setP("right", "open"); },
+    addnode: function (p) { form("新增方塊", [{ k: "id", label: "編號" }, { k: "name", label: "名稱" }, { k: "descr", label: "說明" }, { k: "kind", label: "類型", type: "select", options: [{ v: "self", l: "自建" }, { v: "infra", l: "公司 infra" }, { v: "external", l: "外部" }] }, { k: "col", label: "欄（0 起）", type: "number", value: 0 }, { k: "y", label: "中心 y", type: "number", value: 300 }], function (v) { if (!v.id || !v.name) { toast("請填編號與名稱"); return false; } add({ op: "arch.node.add", diagram: p, id: v.id, name: v.name, descr: v.descr, kind: v.kind, col: +v.col, y: +v.y }, "新增方塊 " + v.name); }); },
+    addedge: function (p) { var d = D.arch.diagrams[0], o = d.nodes.map(function (n) { return { v: n.id, l: n.id + " " + n.name }; }); form("新增箭頭", [{ k: "src", label: "從", type: "select", options: o }, { k: "dst", label: "到", type: "select", options: o }, { k: "label", label: "標籤（可留空）" }, { k: "style", label: "線型", type: "select", options: [{ v: "solid", l: "實線" }, { v: "dashed", l: "虛線" }] }], function (v) { if (v.src === v.dst) { toast("起點與終點相同"); return false; } add({ op: "arch.edge.add", diagram: p, src: v.src, dst: v.dst, label: v.label || null, style: v.style }, "新增箭頭 " + v.src + " → " + v.dst); }); },
+    textnode: function (p) { var d = D.arch.diagrams[0], did = Array.isArray(p) ? p[0] : p, nid = Array.isArray(p) ? p[1] : S.archNode; if (!nid) return toast("先點選一個方塊"); var n = byId(d.nodes, nid); form("改方塊文字 " + nid, [{ k: "name", label: "名稱", value: n.name }, { k: "descr", label: "說明", value: n.descr || "" }], function (v) { add({ op: "arch.node.set", diagram: did, id: nid, name: v.name, descr: v.descr }, "改文字 " + nid); }); },
+    redraw: function (p) { var d = D.arch.diagrams[0], sk = document.getElementById("redraw"), s = sk && sk.value !== "用技能重繪" ? sk.value : (d && d.skill) || "diagram-design"; add({ op: "arch.redraw", diagram: p || d.id, skill: s }, "請 Claude 用 " + s + " 重畫架構圖"); },
+    upload: function (p, el) { toast("無法在唯讀畫面上傳。把檔案放進 arch/" + (p === "skill" ? "skills" : "reference") + "/，再請 Claude 登記"); el.value = ""; },
+    infrasync: function () { form("同步 infra 目錄", [{ k: "file", label: "目錄檔路徑", value: "arch/reference/infra-catalog-next.json" }], function (v) { add({ op: "infra.sync", file: v.file }, "同步 " + v.file); }); },
+    needclaude: function (p) { toast("「" + p + "」要由 Claude 在 Cowork 執行：請直接在聊天裡說"); },
+    // Dreaming
+    togJob: function (p) { var j = byId(D.dream.jobs, p); add({ op: "dream.job", id: p, enabled: j.enabled ? 0 : 1, expect: { enabled: j.enabled } }, (j.enabled ? "停用 " : "啟用 ") + p); },
+    togScope: function (p, el) { var o = Object.assign({}, P.dreamScope); o[p] = el.checked; setP("dreamScope", o); },
+    runall: function () { D.dream.jobs.forEach(function (j) { B.addOp({ op: "dream.run", job: j.id }, "請 Claude 跑 " + j.id); }); toast("已放進 " + D.dream.jobs.length + " 個執行請求"); },
+    jobedit: function (p) { var j = byId(D.dream.jobs, p); form("編輯排程 " + p, [{ k: "cron", label: "排程（顯示用）", value: j.cron }], function (v) { if (v.cron === j.cron) return; add({ op: "dream.job", id: p, cron: v.cron, expect: { cron: j.cron } }, p + " 排程 → " + v.cron); }); },
+    setRes: function (p, el) { S.resolution[p] = el.value; },
+    approve: function (p) { if (p[1]) { var r = S.resolution[p[0]]; if (!r) return toast("這項與舊內容衝突，請先選處理方式"); return add({ op: "review.approve", id: p[0], resolution: r }, "核准 " + p[2] + "（" + r + "）"); } add({ op: "review.approve", id: p[0] }, "核准 " + p[2]); },
     reject: function (p) { form("退回 " + p[1], [{ k: "reason", label: "原因（可留空）" }], function (v) { var o = { op: "review.reject", id: p[0] }; if (v.reason) o.reason = v.reason; add(o, "退回 " + p[1]); }); },
-    hsend: function () { var sc = D.handoff.scenarios[S.handScn], to = document.getElementById("hto").value; add({ op: "handoff.commit", to: to, scenario: S.handScn, task_id: sc.task_id, feature: sc.feature, items: S.handChecked.ids.slice(), message: document.getElementById("hmsg").value || sc.title, stack: document.getElementById("hstack").checked }, "交接給 " + to + "：" + sc.label); },
+    // 交接
+    setScn: function (p) { setP("hScn", p); S.sent = false; },
+    hitem: function (p) { var sc = D.handoff.scenarios[p[0]], ids = stagedIds(p[0], sc).slice(), i = ids.indexOf(p[1]); if (i >= 0) ids.splice(i, 1); else ids.push(p[1]); setStaged(p[0], ids); },
+    hprev: function () { S.h.preview = !S.h.preview; },
+    hsend: function (p) { add(p, "交接給 " + p.to + "：" + D.handoff.scenarios[P.hScn].label); S.sent = true; },
+    copypk: function (p) { var o = byId(D.handoff.outbox_unacked.map(function (x) { return { id: x.file, text: x.text }; }), p); if (o) doCopy(o.text); },
+    // 報告
+    setAlgo: function (p) { setP("algo", p); }, togRem: function () { setP("showRem", !P.showRem); },
+    // 指令籃
+    rmop: function (p) { B.removeAt(p); }, clearb: function () { B.clear(); },
     copyprompt: function () { doCopy(B.prompt()); }, copyjson: function () { doCopy(B.json()); }
   };
-  function doCopy(t) { B.copy(t, function (ok) { if (ok) toast("已複製"); else { toast("無法自動複製，請在下方文字框全選複製"); var ta = document.getElementById("bout"); if (ta) { ta.value = t; ta.focus(); ta.select(); } } }); }
-
+  function run(el) { var f = ACT[el.getAttribute("data-act")], p = el.getAttribute("data-p"); if (!f) return; f(p ? JSON.parse(p) : undefined, el); if (!$over.querySelector(".modal")) draw(); }
   document.addEventListener("click", function (e) {
+    var row = e.target.closest && e.target.closest(".trow[data-row]");
     var el = e.target; while (el && el !== document && !(el.getAttribute && el.getAttribute("data-act"))) el = el.parentNode;
-    if (!el || el === document || el.tagName === "INPUT" && el.type === "checkbox") return;
-    run(el);
+    if (el && el !== document) { if (el.tagName === "SELECT" || (el.tagName === "INPUT" && el.type !== "button")) return; if (el.tagName === "A") { run(el); return; } return run(el); }
+    if (row && !(e.target.closest && e.target.closest("a"))) { selectItem("timeline", row.getAttribute("data-row")); draw(); }
   });
   document.addEventListener("change", function (e) {
     var el = e.target;
-    if (el.id === "bnote") { B.setNote(el.value); return; }
-    if (el.id === "bconf") { B.setConflict(el.value); return; }
-    if (el.tagName === "INPUT" && el.type === "checkbox" && el.getAttribute("data-act")) run(el);
+    if (el.id === "bnote") return B.setNote(el.value);
+    if (el.id === "bconf") return B.setConflict(el.value);
+    if (el.getAttribute("data-note")) { NOTES[el.getAttribute("data-note")] = el.value; if (!el.value) delete NOTES[el.getAttribute("data-note")]; save("notes", NOTES); return; }
+    var bind = el.getAttribute("data-bind");
+    if (bind) { setBind(bind, el.type === "checkbox" ? el.checked : el.value); if (el.tagName === "SELECT" || el.type === "checkbox") draw(); return; }
+    if ((el.tagName === "SELECT" || el.tagName === "INPUT") && el.getAttribute("data-act")) run(el);
   });
-  function run(el) {
-    var f = ACT[el.getAttribute("data-act")], p = el.getAttribute("data-p"); if (!f) return;
-    f(p ? JSON.parse(p) : undefined, el); if (!$over.querySelector(".modal")) draw();
-  }
+  document.addEventListener("input", function (e) {
+    var el = e.target, bind = el.getAttribute && el.getAttribute("data-bind");
+    if (bind && el.type !== "checkbox" && el.tagName !== "SELECT") { setBind(bind, el.value); var pv = document.getElementById("oppreview"); if (pv && bind === "newFeat") { var f = byId(D.dag.features, S.sel.dag); pv.textContent = opJson({ op: "feature.add", title: S.newFeat || "（新子需求）", parents: [f.id] }); } }
+  });
+  function setBind(path, v) { var p = path.split("."), o = S; for (var i = 0; i < p.length - 1; i++) o = o[p[i]]; o[p[p.length - 1]] = v; }
+  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && S.drawer && !$over.firstChild) { S.drawer = false; draw(); } });
   B.on(function () { if (!$over.querySelector(".modal")) draw(); });
-  window.addEventListener("hashchange", function () { draw(); });
-  document.getElementById("fab").addEventListener("click", function () { S.drawer = !S.drawer; draw(); });
+  window.addEventListener("hashchange", function () { setP("page", route()); draw(); window.scrollTo(0, 0); $center.scrollTop = 0; });
   draw();
 })();

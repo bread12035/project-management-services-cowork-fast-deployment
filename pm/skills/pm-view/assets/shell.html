@@ -9,9 +9,15 @@ __CSS__
 </style>
 </head>
 <body>
-<div class="app"><nav id="nav"></nav><main><div id="page"></div></main></div>
-<button id="fab" class="fab">指令籃</button>
-<aside id="drawer" class="drawer" style="display:none"></aside>
+<div class="app" id="app">
+  <header class="top" id="top"></header>
+  <div class="body" id="body">
+    <aside class="left" id="left" aria-label="導覽與檢視設定"></aside>
+    <main class="center" id="center"></main>
+    <aside class="right" id="right" aria-label="詳情"></aside>
+  </div>
+</div>
+<aside id="drawer" class="drawer" style="display:none" aria-label="指令籃"></aside>
 <div id="over"></div>
 <script id="pm-data" type="application/json">__DATA__</script>
 <script>

@@ -8,12 +8,31 @@
   "dag_slice": "focus+descendants+upstream1",
   "sdd_refresh_every": 3,
   "stage_skills": {
-    "requirement": ["grill-me", "ryan-coding-skills"],
-    "spec": ["ryan-coding-skills", "elephant-goldfish-doc-reviewer"],
-    "design": ["plan-system-design"],
-    "tasks": ["ryan-coding-skills"],
-    "impl": ["ryan-coding-skills"],
-    "verify": ["code-sanity-security-check"]
+    "requirement": [
+      "grill-me",
+      "ryan-coding-skills"
+    ],
+    "spec": [
+      "ryan-coding-skills",
+      "elephant-goldfish-doc-reviewer"
+    ],
+    "design": [
+      "plan-system-design"
+    ],
+    "tasks": [
+      "ryan-coding-skills"
+    ],
+    "impl": [
+      "ryan-coding-skills"
+    ],
+    "verify": [
+      "code-sanity-security-check"
+    ]
   },
-  "side": "cowork"
+  "side": "cowork",
+  "theme": "ivory",
+  "layout": {
+    "left": "full",
+    "right": "open"
+  }
 }

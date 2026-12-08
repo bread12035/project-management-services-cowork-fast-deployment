@@ -14,6 +14,7 @@
 7. 資料庫不開 WAL；`.db` 不放在 OneDrive／Dropbox 同步資料夾。
 8. 做不到的事要明說並改用備案，不要假裝成功。
 9. 與使用者溝通用繁體中文；程式碼與識別字用英文。範例資料一律標「範例資料」。
+10. 畫面樣式與版面：依 PM-PoC-UI-Spec 第 1、2、4 章（暖紙 Ivory、header＋左欄＋中欄＋右欄；顏色只用 `:root` token；不用外部字型）。主題與左右欄預設值放 `pm/config.json` 的 `theme`／`layout`，細節見 `pm/skills/pm-view/references/layout-rules.md`。
 
 ## 2. 意圖 → skill
 

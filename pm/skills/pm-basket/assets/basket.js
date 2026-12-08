@@ -2,11 +2,12 @@
  * 規則：
  *  - 同一項目的重複操作會合併（task.set 欄位合併、task.shift 天數相加、link/unlink 互相抵銷）。
  *  - 每個 task.set 都帶 expect（畫面上看到的舊值），套用時若資料庫已變動會被跳過並回報衝突。
- *  - 籃子存在 localStorage（失敗時退回記憶體），重新整理不會消失；偵測到 batch 已套用就自動清空。
+ *  - 籃子存在 localStorage 的 pm:<project>:basket（失敗時退回記憶體），重新整理不會消失；偵測到 batch 已套用就自動清空。
  */
 (function (global) {
   "use strict";
   var mem = {};
+  var persistent = (function () { try { global.localStorage.setItem("__t", "1"); global.localStorage.removeItem("__t"); return true; } catch (e) { return false; } })();
   var store = {
     get: function (k) { try { var v = global.localStorage.getItem(k); return v === null ? (mem[k] || null) : v; } catch (e) { return mem[k] || null; } },
     set: function (k, v) { mem[k] = v; try { global.localStorage.setItem(k, v); } catch (e) { /* ignore */ } },
@@ -15,7 +16,7 @@
 
   function Basket(meta) {
     this.meta = meta || {};                       // {db_name, rev, applied_batches}
-    this.key = "pm-basket:" + (this.meta.db_name || "db");
+    this.key = "pm:" + (this.meta.project || this.meta.db_name || "db") + ":basket";   // 與 prefs／seen／notes 同一個前綴
     this.listeners = [];
     this.load();
     this.sweepApplied();
@@ -129,5 +130,7 @@
     done(ok);
   };
 
+  Basket.store = store;                       // 給畫面存 prefs／seen／notes（同一套 try/catch 與記憶體備援）
+  Basket.persistent = persistent;             // false＝localStorage 不可用，畫面要顯示「本次不保存」
   global.PMBasket = Basket;
 })(typeof window !== "undefined" ? window : globalThis);

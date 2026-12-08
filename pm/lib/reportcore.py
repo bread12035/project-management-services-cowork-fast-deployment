@@ -35,12 +35,15 @@ def compute(cx, cfg=None, today=None):
     for t in tasks:
         t["wd"] = workdays(t, hol)
 
-    def comp(ts):
+    def comp_m(ts, m):
         if not ts:
             return 0
-        if method == "weighted" and sum(t["wd"] for t in ts):
+        if m == "weighted" and sum(t["wd"] for t in ts):
             return sum(t["pct"] * t["wd"] for t in ts) / sum(t["wd"] for t in ts)
         return sum(t["pct"] for t in ts) / len(ts)
+
+    def comp(ts):
+        return comp_m(ts, method)
 
     undone = [t for t in tasks if t["status"] != "done"]
     expected = max((t["end_date"] for t in undone if t["end_date"]), default=None)
@@ -119,11 +122,14 @@ def compute(cx, cfg=None, today=None):
     advice = common.fetch(cx, "SELECT * FROM design_advice ORDER BY id")
     return {
         "as_of": today,
-        "kpi": {"completion": _rnd(comp(tasks)), "method": method, "total": len(tasks),
+        "kpi": {"completion": _rnd(comp(tasks)), "method": method,
+                "completion_average": _rnd(comp_m(tasks, "average")), "completion_weighted": _rnd(comp_m(tasks, "weighted")), "total": len(tasks),
                 "done": sum(1 for t in tasks if t["status"] == "done"), "review": sum(1 for t in tasks if t["status"] == "review"),
                 "expected_finish": expected, "on_track": not any(r["rule"] in ("overdue", "prereq_delay") for r in risks),
                 "risks": len(risks)},
-        "stages": [{"stage": s, "pct": _rnd(comp([t for t in tasks if t["stage"] == s])), "n": sum(1 for t in tasks if t["stage"] == s)} for s in STAGES],
+        "stages": [{"stage": s, "pct": _rnd(comp([t for t in tasks if t["stage"] == s])), "n": sum(1 for t in tasks if t["stage"] == s),
+                    "pct_average": _rnd(comp_m([t for t in tasks if t["stage"] == s], "average")),
+                    "pct_weighted": _rnd(comp_m([t for t in tasks if t["stage"] == s], "weighted"))} for s in STAGES],
         "risks": risks, "reminders": reminders, "advice": advice, "next": nxt,
     }
 

@@ -12,6 +12,10 @@
 | `arch` | `diagrams[]`（nodes、edges、assessments）、`infra[]`、`infra_updates[]`、`assets[]`、`last_sync` |
 | `dream` | `jobs[]`、`notes[]`、`reviews[]`、`domain`、`domain_bullets`、`wiki_pages[]`、`pending_reviews` |
 | `report` | `kpi`、`stages[]`、`risks[]`、`reminders[]`、`advice[]`、`next[]` |
+| `config` | `theme`、`layout{left,right}`、`completion_method`（來自 `pm/config.json`） |
+| `dag.snapshots{tag}` | 各版本的 `features[]`／`edges[]`，供「版本」下拉與比較 |
+| `report.kpi` | 另含 `completion_average`、`completion_weighted`；`stages[]` 另含 `pct_average`、`pct_weighted`（前端切換算法不用重算） |
+| `specs[].changed` | 內容 hash 與上次交接不同 |
 | `handoff` | `log[]`、`remotes`、`outbox_unacked[]`、`scenarios{task,schedule,dreaming}`、`receivers[]` |
 
 DAG 版面（層、x、y）由 Python 的 `dagcore.layout` 算好，前端只負責畫。

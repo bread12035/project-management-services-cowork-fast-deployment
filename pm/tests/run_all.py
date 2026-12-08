@@ -547,6 +547,61 @@ def test_t43_committed_db_is_clean():
         cx.close()
 
 
+# ================= T44：畫面版面規則（UI Spec v2）=================
+def test_t44_view_layout_rules():
+    css = (REPO / SK / "pm-view/assets/style.css").read_text(encoding="utf-8")
+    js = (REPO / SK / "pm-view/assets/app.js").read_text(encoding="utf-8")
+    shell = (REPO / SK / "pm-view/assets/shell.html").read_text(encoding="utf-8")
+    ok("@import" not in css and "http://" not in css and "https://" not in css and "url(" not in css, "不可引用外部字型或資源")
+    ok("<link" not in shell and "src=" not in shell, "shell 不可有外部 link／src")
+    root = re.search(r":root\s*\{(.*?)\}", css, re.S).group(1)
+    for tok, val in (("--bg", "#FAF9F5"), ("--panel", "#F5F3EC"), ("--text", "#141413"), ("--accent", "#B5502F"), ("--border", "#E4E0D4"), ("--ok", "#2F7D57")):
+        ok(re.search(rf"{tok}:\s*{val}", root, re.I), f"token {tok} 應為 {val}")
+    a, b = css.index("PALETTE-CLASSES START"), css.index("PALETTE-CLASSES END")
+    outside = css[:css.index(":root")] + css[css.index("}", css.index(":root")):a] + css[b:]
+    ok(not re.search(r"#[0-9a-fA-F]{3,8}\b|rgba?\(", outside), "色碼只能在 :root 與 PALETTE 區塊")
+    ok(not re.search(r"(?<![.\w])(alert|prompt|confirm)\(", js), "app.js 不可用 alert/prompt/confirm")
+    ok("prefers-reduced-motion" in css and "560px" in css, "要有 reduced-motion 與中欄 560px")
+    ok("pm:" in js and '"prefs"' in js and "closed" in js, "prefs 與右欄收合")
+
+
+def test_t44b_view_interaction():
+    try:
+        from playwright.sync_api import sync_playwright
+    except Exception:
+        print("   （略過：沒有 playwright）")
+        return
+    r = fresh()
+    rc, out, err = run("view", r)
+    eq(rc, 0, err)
+    url = (r / "dist" / "view.html").as_uri()
+    with sync_playwright() as p:
+        b = p.chromium.launch()
+        pg = b.new_page(viewport={"width": 1360, "height": 860})
+        errs = []
+        pg.on("pageerror", lambda e: errs.append(str(e)))
+        pg.goto(url + "#main")
+        ok(pg.evaluate("document.getElementById('right').children.length") > 0, "右欄預設展開")
+        pg.click("text=收起詳情")
+        eq(pg.evaluate("document.getElementById('right').children.length"), 0, "收起後右欄內容要移出 DOM")
+        pg.reload()
+        ok("closed" in pg.evaluate("document.getElementById('right').className"), "prefs 要在重新載入後保留")
+        pg.click(".kcard >> nth=0")
+        ok("closed" not in pg.evaluate("document.getElementById('right').className"), "選取卡片要自動展開右欄")
+        pg.click("text=專注模式")
+        eq(pg.evaluate("document.getElementById('left').className"), "left rail")
+        pg.click("text=專注模式")
+        rev0 = pg.evaluate("JSON.stringify(Object.keys(localStorage).filter(k=>k.endsWith(':basket')))")
+        eq(rev0, "[]", "只改檢視不能動指令籃")
+        pg.click(".right .btn.pri >> nth=0")
+        eq(pg.inner_text(".badge"), "1")
+        for pgname in ("timeline", "dag", "sdd", "spec", "arch", "dreaming", "handoff", "report"):
+            pg.goto(url + "#" + pgname)
+            ok(len(pg.inner_text("#center")) > 100, f"{pgname} 頁要有內容")
+        b.close()
+    eq(errs, [], "頁面不可有 JS 錯誤")
+
+
 def main():
     only = sys.argv[sys.argv.index("-k") + 1] if "-k" in sys.argv else None
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and (not only or only in n)]

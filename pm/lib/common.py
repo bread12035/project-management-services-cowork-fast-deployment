@@ -22,6 +22,27 @@ def config():
     return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
 
 
+IMPLEMENTED_THEMES = ("ivory",)
+
+
+def theme(cfg=None):
+    """畫面主題。本期只實作 ivory；其他值（paper、console）退回 ivory 並警告（stderr）。"""
+    t = (cfg if cfg is not None else config()).get("theme", "ivory")
+    if t not in IMPLEMENTED_THEMES:
+        import sys
+        print(f"[警告] theme={t!r} 本期未實作，改用 ivory", file=sys.stderr)
+        return "ivory"
+    return t
+
+
+def layout(cfg=None):
+    """左右欄第一次載入的預設狀態。"""
+    cfg = cfg if cfg is not None else config()
+    lay = cfg.get("layout") or {}
+    return {"left": lay.get("left") if lay.get("left") in ("full", "rail") else "full",
+            "right": lay.get("right") if lay.get("right") in ("open", "closed") else "open"}
+
+
 def db_path():
     return root() / config().get("db", "project_A.db")
 

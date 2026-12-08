@@ -72,10 +72,20 @@ def _dag(cx, tasks):
                              "nodes": len(d["nodes_added"]), "edges": len(d["edges_added"]),
                              "current": bool(head and c["id"] == head["id"])})
             last = c["snap"]
+    snaps = {}                                              # 版本快照（唯讀檢視用）：只放 id／標題／狀態與座標
+    for c in chain:
+        if c["tag"]:
+            sn = c["snap"]
+            sids = sorted([f["id"] for f in sn["features"]], key=common.natural)
+            sed = [tuple(e) for e in sn["edges"]]
+            slay = dagcore.layout(sids, sed)
+            snaps[c["tag"]] = {"commit": c["id"], "edges": [list(e) for e in sed],
+                               "features": [{"id": f["id"], "title": f["title"], "status": f["status"], "layout": slay[f["id"]]}
+                                            for f in sorted(sn["features"], key=lambda f: common.natural(f["id"]))]}
     for c in chain:
         c.pop("snapshot", None)
         c.pop("snap", None)
-    return {"features": nodes, "edges": [list(e) for e in edges], "commits": list(reversed(chain)), "versions": list(reversed(versions)),
+    return {"snapshots": snaps, "features": nodes, "edges": [list(e) for e in edges], "commits": list(reversed(chain)), "versions": list(reversed(versions)),
             "critical_path": {"weight": w, "path": path}, "head": head["id"] if head else None,
             "dirty": ops_dag.dirty(cx), "blocked": [n["id"] for n in nodes if n["blocked_by"]]}
 
@@ -252,15 +262,23 @@ def _handoff(cx, tasks, report, dag, dream):
                             {"id": "authority", "title": "審核權責", "desc": "之後新頁面由誰核准", "chip": "1 項", "kind": "notes"}],
                         "preview": [f"Dreaming 知識庫「{dom['name'] if dom else '—'}」交接。", f"{pages} 頁 wiki 已核准，{pend} 項待審。",
                                     "接手後兩條排程和審核權責一併轉移，舊筆記保留不刪。"], "task_id": None, "feature": None}
-    return {**st, "scenarios": scen,
+    rems = {}
+    for to, rem in (st["remotes"] or {}).items():
+        rems[to] = {"head": rem.get("head"), "acked": rem.get("acked"), "ahead": len(rem.get("chain", [])), "behind": 0}
+    return {**st, "remote_status": rems, "scenarios": scen,
             "receivers": [{"id": "person:同事 A", "label": "同事 A"}, {"id": "person:同事 B", "label": "同事 B"},
                           {"id": "code", "label": "Claude agent（本機 Claude Code）"}, {"id": "channel:team", "label": "團隊頻道"}]}
 
 
-def _specs(cx):
+def _specs(cx, remotes=None):
     rows = common.fetch(cx, "SELECT * FROM specs ORDER BY id")
+    sent = {}                                                # 與上次交接相比 hash 有沒有變（從未交接 = 視為有變更）
+    for rem in (remotes or {}).values():
+        for key, h in (rem.get("hashes") or {}).items():
+            sent[key] = h
     for s in rows:
         s["tasks"] = [r[0] for r in cx.execute("SELECT id FROM tasks WHERE spec_id=? ORDER BY id", (s["id"],))]
+        s["changed"] = sent.get("spec:" + s["id"]) != s["hash"]
     draft = {}
     p = common.root() / "specs" / "openspec" / "refactor-notify" / "expand-draft.json"
     if p.exists():
@@ -277,13 +295,15 @@ def build_data(cx):
     report = reportcore.compute(cx, cfg, base["today"])
     dag = _dag(cx, base["tasks"])
     dream = _dream(cx, base["today"])
-    specs, draft = _specs(cx)
+    hstate = _handoff_state()
+    specs, draft = _specs(cx, hstate["remotes"])
     done_sessions = common.fetch(cx, "SELECT id, feature_id, status FROM sdd_sessions WHERE status='finished' ORDER BY ended_at DESC")
     base.update({
         "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M"),
         "applied_batches": [r[0] for r in cx.execute("SELECT batch_id FROM applied_batches ORDER BY applied_at DESC, rowid DESC LIMIT 200")],
         "events": common.fetch(cx, "SELECT entity, at, who, kind, note FROM events ORDER BY id DESC LIMIT 12"),
-        "specs": specs, "advice": report["advice"], "expand_draft": draft,
+        "config": {"theme": common.theme(cfg), "layout": common.layout(cfg), "completion_method": cfg.get("completion_method", "average")},
+        "specs": specs, "advice": report["advice"], "expand_draft": draft, "expand_drafts": [draft] if draft else [],
         "grill_summary": [{"q": q["question"], "a": q["answer"]} for q in common.fetch(
             cx, "SELECT question, answer FROM sdd_questions WHERE status='answered' ORDER BY session_id, seq")],
         "finished_sessions": done_sessions,
