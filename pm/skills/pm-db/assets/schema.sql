@@ -1,26 +1,26 @@
--- project_A.db schema（Requirements v2.2 第 5.1–5.5 節合併）；schema_version = 2
+-- project_A.db schema (Requirements v3.0); schema_version = 3
 PRAGMA foreign_keys = ON;
 
--- ===== 5.1 核心表 =====
+-- ===== 1. Core tables =====
 CREATE TABLE meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
-);  -- rev（整數，每個 transaction +1）、project_name、schema_version（=2）
+);  -- rev (integer, +1 per real change), project_name, schema_version (=3), sample
 
 CREATE TABLE specs (
   id         TEXT PRIMARY KEY,
-  kind       TEXT NOT NULL CHECK (kind IN ('plan','openspec','design','other')),
+  kind       TEXT NOT NULL CHECK (kind IN ('plan','openspec','request','design','other')),
   path       TEXT NOT NULL,
   status     TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','active','done','superseded')),
   version    INTEGER NOT NULL DEFAULT 1,
   hash       TEXT,
   updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
-);  -- status：active = 畫面上的「已核准」
+);  -- status: active = "approved" in the UI
 
 CREATE TABLE tasks (
   id            TEXT PRIMARY KEY CHECK (id GLOB 'T-[0-9]*'),
   title         TEXT NOT NULL,
-  stage         TEXT NOT NULL CHECK (stage IN ('需求','設計','開發','Refactor','測試','驗證')),
+  stage         TEXT NOT NULL CHECK (stage IN ('Requirements','Design','Build','Refactor','Test','Verify')),
   status        TEXT NOT NULL DEFAULT 'backlog' CHECK (status IN ('backlog','todo','doing','review','done')),
   owner         TEXT,
   skill         TEXT,
@@ -46,22 +46,12 @@ CREATE TABLE task_deps (
   CHECK (task_id <> depends_on)
 );
 
-CREATE TABLE design_advice (
-  id           INTEGER PRIMARY KEY AUTOINCREMENT,
-  task_id      TEXT REFERENCES tasks(id) ON DELETE SET NULL,
-  spec_id      TEXT REFERENCES specs(id) ON DELETE SET NULL,
-  body         TEXT NOT NULL,
-  source_skill TEXT NOT NULL,
-  approved     INTEGER NOT NULL DEFAULT 0 CHECK (approved IN (0,1)),
-  created_at   TEXT NOT NULL DEFAULT (datetime('now','localtime'))
-);
-
 CREATE TABLE events (
   id       INTEGER PRIMARY KEY AUTOINCREMENT,
-  entity   TEXT,                       -- T-106、F1-3、D1、review:3 …
+  entity   TEXT,                       -- T-106, F1-3, REQ-1, review:3 ...
   at       TEXT NOT NULL DEFAULT (datetime('now','localtime')),
   who      TEXT NOT NULL,
-  kind     TEXT NOT NULL,              -- 與 op 名稱相同，如 task.set
+  kind     TEXT NOT NULL,              -- same as the op name, e.g. task.set
   note     TEXT,
   batch_id TEXT
 );
@@ -80,23 +70,40 @@ BEGIN
   UPDATE tasks SET updated_at = datetime('now','localtime') WHERE id = NEW.id;
 END;
 
--- ===== 5.2 需求 DAG 與歷史 =====
-CREATE TABLE features (
-  id         TEXT PRIMARY KEY CHECK (id GLOB 'F[0-9]*'),   -- F1、F1-3、F1-2-1
+-- ===== 2. Feature Map (feature-first; hierarchy + dependencies) =====
+CREATE TABLE requests (                                       -- one Request & Design workspace
+  id         TEXT PRIMARY KEY CHECK (id GLOB 'REQ-[0-9]*'),
   title      TEXT NOT NULL,
-  summary    TEXT,
-  status     TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo','draft','doing','review','done')),
-  spec_id    TEXT REFERENCES specs(id),
-  created_by TEXT,                                          -- manual 或 SDD session id
+  feature_id TEXT,                                            -- the feature this request is about (soft link)
+  status     TEXT NOT NULL DEFAULT 'intake'
+             CHECK (status IN ('intake','clarifying','spec','review','done','abandoned')),
+  spec_body  TEXT,                                            -- spec text written by the agent (before the traceability block)
+  spec_path  TEXT,                                            -- specs/requests/<id>/spec.md
+  spec_hash  TEXT,                                            -- hash of the last generated spec.md (manual edit guard)
+  runner     TEXT NOT NULL DEFAULT 'cowork' CHECK (runner IN ('cowork','code')),
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
   updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
 
-CREATE TABLE feature_edges (          -- 箭頭 src → dst：dst 由 src 延伸，或 dst 要等 src
-  src TEXT NOT NULL REFERENCES features(id) ON DELETE CASCADE,
-  dst TEXT NOT NULL REFERENCES features(id) ON DELETE CASCADE,
-  PRIMARY KEY (src, dst),
-  CHECK (src <> dst)
+CREATE TABLE features (
+  id         TEXT PRIMARY KEY CHECK (id GLOB 'F[0-9]*'),    -- F1, F1-3, F1-2-1
+  parent_id  TEXT REFERENCES features(id),                  -- hierarchy: epic -> feature -> sub-feature
+  title      TEXT NOT NULL,
+  summary    TEXT,
+  status     TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo','draft','doing','review','done')),
+  spec_id    TEXT REFERENCES specs(id),
+  request_id TEXT REFERENCES requests(id) ON DELETE SET NULL,
+  created_by TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  CHECK (parent_id IS NULL OR parent_id <> id)
+);
+
+CREATE TABLE feature_deps (                                   -- "feature depends on feature" (build order)
+  feature_id TEXT NOT NULL REFERENCES features(id) ON DELETE CASCADE,
+  depends_on TEXT NOT NULL REFERENCES features(id) ON DELETE CASCADE,
+  PRIMARY KEY (feature_id, depends_on),
+  CHECK (feature_id <> depends_on)
 );
 
 CREATE TABLE feature_tasks (
@@ -105,62 +112,46 @@ CREATE TABLE feature_tasks (
   PRIMARY KEY (feature_id, task_id)
 );
 
-CREATE TABLE dag_commits (
-  id            TEXT PRIMARY KEY CHECK (id GLOB 'C-[0-9]*'),
-  parent        TEXT REFERENCES dag_commits(id),            -- 只有第一個 commit 為 NULL；其餘必須接在最新的 commit 後
-  title         TEXT NOT NULL,
-  note          TEXT,
-  who           TEXT NOT NULL,
-  session_id    TEXT,
-  tag           TEXT,                                       -- 版本快照名稱，如 v0.3
-  snapshot      TEXT NOT NULL,                              -- 當下完整 DAG 的正規化 JSON
-  snapshot_hash TEXT NOT NULL,
-  at            TEXT NOT NULL DEFAULT (datetime('now','localtime'))
-);
-CREATE UNIQUE INDEX ux_dag_tag    ON dag_commits(tag) WHERE tag IS NOT NULL;
-CREATE UNIQUE INDEX ux_dag_parent ON dag_commits(parent) WHERE parent IS NOT NULL;   -- 一個 commit 只能有一個子 commit → 歷史是一條線
-CREATE UNIQUE INDEX ux_dag_root   ON dag_commits((parent IS NULL)) WHERE parent IS NULL;  -- 只能有一個起點
-
--- ===== 5.3 SDD Session =====
-CREATE TABLE sdd_sessions (
-  id         TEXT PRIMARY KEY,                               -- sdd-2026-12-07-a
-  feature_id TEXT REFERENCES features(id),
-  task_id    TEXT REFERENCES tasks(id),
-  status     TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','paused','finished','abandoned')),
-  stage      TEXT NOT NULL DEFAULT 'requirement'
-             CHECK (stage IN ('requirement','spec','design','tasks','impl','verify')),
-  workdir    TEXT,
-  runner     TEXT NOT NULL DEFAULT 'cowork' CHECK (runner IN ('cowork','code')),
-  q_total    INTEGER,                                        -- 預估題數
-  started_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
-  ended_at   TEXT
+CREATE TABLE design_advice (
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  task_id      TEXT REFERENCES tasks(id) ON DELETE SET NULL,
+  spec_id      TEXT REFERENCES specs(id) ON DELETE SET NULL,
+  request_id   TEXT REFERENCES requests(id) ON DELETE SET NULL,
+  body         TEXT NOT NULL,
+  source_skill TEXT NOT NULL,
+  approved     INTEGER NOT NULL DEFAULT 0 CHECK (approved IN (0,1)),
+  created_at   TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
 
-CREATE TABLE sdd_skills (
-  session_id TEXT NOT NULL REFERENCES sdd_sessions(id) ON DELETE CASCADE,
-  skill      TEXT NOT NULL,
-  injected   INTEGER NOT NULL DEFAULT 0 CHECK (injected IN (0,1)),
-  phase      TEXT,
-  PRIMARY KEY (session_id, skill)
+-- ===== 3. Request & Design (intake -> clarify -> spec -> review) =====
+CREATE TABLE request_sources (                                -- URD pasted in, or a conversation pasted in
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  request_id TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+  kind       TEXT NOT NULL CHECK (kind IN ('urd','conversation')),
+  title      TEXT NOT NULL,
+  body       TEXT NOT NULL,
+  path       TEXT,                                            -- backup file under specs/requests/<id>/backup/
+  hash       TEXT NOT NULL,
+  added_at   TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  UNIQUE (request_id, hash)
 );
 
-CREATE TABLE sdd_questions (
-  session_id  TEXT NOT NULL REFERENCES sdd_sessions(id) ON DELETE CASCADE,
+CREATE TABLE request_questions (                              -- Grill-me Q&A (also backed up as grill.md)
+  request_id  TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
   seq         INTEGER NOT NULL,
   skill       TEXT NOT NULL DEFAULT 'grill-me',
   question    TEXT NOT NULL,
-  options     TEXT,                                          -- JSON 陣列
+  options     TEXT,                                           -- JSON array
   answer      TEXT,
   status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','answered','skipped')),
   asked_at    TEXT NOT NULL DEFAULT (datetime('now','localtime')),
   answered_at TEXT,
-  PRIMARY KEY (session_id, seq)
+  PRIMARY KEY (request_id, seq)
 );
 
-CREATE TABLE sdd_items (                                     -- 需求整理：目標／已決定／還沒問清楚
+CREATE TABLE request_items (                                  -- distilled: goals / decisions / open questions
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  session_id TEXT NOT NULL REFERENCES sdd_sessions(id) ON DELETE CASCADE,
-  feature_id TEXT REFERENCES features(id),
+  request_id TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
   kind       TEXT NOT NULL CHECK (kind IN ('goal','decision','open')),
   text       TEXT NOT NULL,
   from_seq   INTEGER,
@@ -168,18 +159,50 @@ CREATE TABLE sdd_items (                                     -- 需求整理：�
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );
 
-CREATE TABLE sdd_proposals (                                 -- 準備寫進 DAG 的子需求草案
+CREATE TABLE request_proposals (                              -- features the request proposes to add to the Feature Map
   id         INTEGER PRIMARY KEY AUTOINCREMENT,
-  session_id TEXT NOT NULL REFERENCES sdd_sessions(id) ON DELETE CASCADE,
-  temp_id    TEXT NOT NULL,                                  -- 如 F1-3-1
+  request_id TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+  temp_id    TEXT NOT NULL,                                   -- e.g. F1-3
   title      TEXT NOT NULL,
   summary    TEXT,
-  parent_ids TEXT NOT NULL,                                  -- JSON 陣列：上游 feature
+  parent_id  TEXT,                                            -- existing or proposed feature id
+  depends_on TEXT NOT NULL DEFAULT '[]',                      -- JSON array of feature ids
   status     TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','accepted','rejected')),
-  UNIQUE (session_id, temp_id)
+  UNIQUE (request_id, temp_id)
 );
 
--- ===== 5.4 系統架構 =====
+CREATE TABLE request_skills (                                 -- which skill is used for which role in this request
+  request_id TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+  role       TEXT NOT NULL CHECK (role IN ('clarify','design','review')),
+  skill      TEXT NOT NULL,
+  PRIMARY KEY (request_id, role)
+);
+
+CREATE TABLE doc_reviews (                                    -- one run of the doc reviewer on the spec
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  request_id   TEXT NOT NULL REFERENCES requests(id) ON DELETE CASCADE,
+  skill        TEXT NOT NULL,                                 -- e.g. elephant-goldfish-doc-reviewer
+  status       TEXT NOT NULL DEFAULT 'requested' CHECK (status IN ('requested','done')),
+  doc_hash     TEXT,                                          -- spec hash when the review was requested
+  verdict      TEXT CHECK (verdict IS NULL OR verdict IN ('approve','revise','blocked')),
+  summary      TEXT,
+  report       TEXT,                                          -- review report (markdown)
+  report_path  TEXT,                                          -- specs/requests/<id>/reviews/review-<n>.md
+  requested_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  completed_at TEXT
+);
+
+CREATE TABLE review_findings (
+  id         INTEGER PRIMARY KEY AUTOINCREMENT,
+  review_id  INTEGER NOT NULL REFERENCES doc_reviews(id) ON DELETE CASCADE,
+  severity   TEXT NOT NULL CHECK (severity IN ('blocker','major','minor','nit')),
+  section    TEXT,
+  finding    TEXT NOT NULL,
+  suggestion TEXT,
+  status     TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','accepted','rejected','fixed'))
+);
+
+-- ===== 4. System architecture (drawn and assessed by the agent; not hand-edited) =====
 CREATE TABLE infra_components (
   id         TEXT PRIMARY KEY,
   name       TEXT NOT NULL,
@@ -189,7 +212,7 @@ CREATE TABLE infra_components (
   synced_at  TEXT
 );
 
-CREATE TABLE infra_updates (                                 -- 同步進來、尚未套用的變動 =「有更新」
+CREATE TABLE infra_updates (                                  -- synced but not yet applied = "has update"
   id             INTEGER PRIMARY KEY AUTOINCREMENT,
   component_id   TEXT NOT NULL REFERENCES infra_components(id) ON DELETE CASCADE,
   new_version    TEXT NOT NULL,
@@ -211,7 +234,7 @@ CREATE TABLE arch_diagrams (
   id         TEXT PRIMARY KEY,
   feature_id TEXT REFERENCES features(id) ON DELETE SET NULL,
   title      TEXT NOT NULL,
-  path       TEXT,                                           -- 技能繪製的獨立圖檔
+  path       TEXT,                                            -- standalone diagram file drawn by a drawing skill
   skill      TEXT,
   version    INTEGER NOT NULL DEFAULT 1,
   hash       TEXT,
@@ -221,7 +244,7 @@ CREATE TABLE arch_diagrams (
 
 CREATE TABLE arch_nodes (
   diagram_id TEXT NOT NULL REFERENCES arch_diagrams(id) ON DELETE CASCADE,
-  id         TEXT NOT NULL,                                  -- 圖上的編號 1、2、3…
+  id         TEXT NOT NULL,                                   -- number on the diagram: 1, 2, 3 ...
   name       TEXT NOT NULL,
   descr      TEXT,
   kind       TEXT NOT NULL CHECK (kind IN ('self','infra','external')),
@@ -242,100 +265,26 @@ CREATE TABLE arch_edges (
   FOREIGN KEY (diagram_id, dst) REFERENCES arch_nodes(diagram_id, id) ON DELETE CASCADE
 );
 
-CREATE TABLE arch_assessments (                              -- 需求對應評估
+CREATE TABLE arch_assessments (                               -- feature <-> architecture assessment
   id          INTEGER PRIMARY KEY AUTOINCREMENT,
   feature_id  TEXT NOT NULL REFERENCES features(id) ON DELETE CASCADE,
   diagram_id  TEXT NOT NULL REFERENCES arch_diagrams(id) ON DELETE CASCADE,
   verdict     TEXT NOT NULL CHECK (verdict IN ('ok','ok_optimize','adjust','gap')),
   rationale   TEXT NOT NULL,
-  node_ids    TEXT NOT NULL DEFAULT '[]',                    -- JSON：對應的圖上方塊
-  infra_ids   TEXT NOT NULL DEFAULT '[]',                    -- JSON：評估時依據的 infra 元件
+  node_ids    TEXT NOT NULL DEFAULT '[]',
+  infra_ids   TEXT NOT NULL DEFAULT '[]',
   skill       TEXT,
   assessed_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
   stale       INTEGER NOT NULL DEFAULT 0 CHECK (stale IN (0,1)),
   UNIQUE (feature_id, diagram_id)
 );
 
-CREATE TABLE arch_assets (                                   -- 使用者放進來的畫圖技能與參考文件
-  id      INTEGER PRIMARY KEY AUTOINCREMENT,
-  kind    TEXT NOT NULL CHECK (kind IN ('skill','reference')),
-  name    TEXT NOT NULL,
-  path    TEXT NOT NULL UNIQUE,
-  hash    TEXT,
-  mounted INTEGER NOT NULL DEFAULT 1 CHECK (mounted IN (0,1)),
-  note    TEXT
-);
-
--- ===== 5.5 Dreaming =====
-CREATE TABLE dream_jobs (
-  id          TEXT PRIMARY KEY CHECK (id IN ('D1','D2')),    -- D1 抽取筆記、D2 整理 wiki
-  name        TEXT NOT NULL,
-  cron        TEXT NOT NULL,                                 -- 顯示用，如「每天 02:00」
-  enabled     INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0,1)),
-  owner       TEXT,
-  scope       TEXT,                                          -- JSON：讀取範圍
-  out_dir     TEXT,
-  external_id TEXT                                           -- Cowork 排程任務的 id（若有建立）
-);
-
-CREATE TABLE dream_runs (
-  id          INTEGER PRIMARY KEY AUTOINCREMENT,
-  job_id      TEXT NOT NULL REFERENCES dream_jobs(id),
-  started_at  TEXT NOT NULL DEFAULT (datetime('now','localtime')),
-  finished_at TEXT,
-  status      TEXT NOT NULL DEFAULT 'running' CHECK (status IN ('running','success','failed')),
-  stats       TEXT,                                          -- JSON：讀幾段、產出幾則…
-  note        TEXT
-);
-
-CREATE TABLE notes (
-  id          INTEGER PRIMARY KEY AUTOINCREMENT,
-  path        TEXT NOT NULL UNIQUE,
-  title       TEXT NOT NULL,
-  day         TEXT,
-  source_kind TEXT NOT NULL CHECK (source_kind IN ('chat','folder','sdd','task','manual')),
-  source_ref  TEXT,
-  counts      TEXT,                                          -- JSON：{"decision":2,"concept":1}
-  status      TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','merged','dropped')),
-  hash        TEXT,
-  run_id      INTEGER REFERENCES dream_runs(id)
-);
-
-CREATE TABLE wiki_pages (
-  path       TEXT PRIMARY KEY,
-  title      TEXT NOT NULL,
-  status     TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved','stale')),
-  version    INTEGER NOT NULL DEFAULT 1,
-  hash       TEXT,
-  updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
-);
-
-CREATE TABLE wiki_reviews (
-  id            INTEGER PRIMARY KEY AUTOINCREMENT,
-  page_path     TEXT NOT NULL,
-  kind          TEXT NOT NULL CHECK (kind IN ('new','update')),
-  proposed_path TEXT NOT NULL,                               -- dreaming/review/ 內的提案檔
-  summary       TEXT,
-  diff          TEXT,
-  source_notes  TEXT NOT NULL DEFAULT '[]',                  -- JSON：note id 陣列
-  confidence    TEXT NOT NULL CHECK (confidence IN ('high','mid','low')),
-  conflict      INTEGER NOT NULL DEFAULT 0 CHECK (conflict IN (0,1)),
-  status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','approved','rejected')),
-  resolution    TEXT CHECK (resolution IS NULL OR resolution IN ('keep_new','keep_old','merged_manually')),
-  run_id        INTEGER REFERENCES dream_runs(id),
-  decided_at    TEXT,
-  decided_by    TEXT,
-  created_at    TEXT NOT NULL DEFAULT (datetime('now','localtime'))
-);
-
-CREATE TABLE domain_knowledge (
-  id          INTEGER PRIMARY KEY AUTOINCREMENT,
-  name        TEXT NOT NULL,
-  version     INTEGER NOT NULL,
-  path        TEXT NOT NULL,
-  status      TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','approved')),
-  covers      TEXT,                                          -- JSON：{"notes":18,"pages":9}
-  hash        TEXT,
-  approved_at TEXT,
-  UNIQUE (name, version)
+CREATE TABLE arch_assets (                                    -- drawing skills, system-design skills, reference docs
+  id       INTEGER PRIMARY KEY AUTOINCREMENT,
+  kind     TEXT NOT NULL CHECK (kind IN ('drawing_skill','design_skill','reference')),
+  name     TEXT NOT NULL,
+  path     TEXT NOT NULL UNIQUE,
+  hash     TEXT,
+  selected INTEGER NOT NULL DEFAULT 0 CHECK (selected IN (0,1)),   -- one selected per skill kind
+  note     TEXT
 );

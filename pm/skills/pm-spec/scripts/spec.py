@@ -1,8 +1,9 @@
 #!/usr/bin/env python3
-"""spec.py：規格檔同步與狀態。sync = spec.sync op；status 唯讀。
+"""spec.py: spec-file sync and status. sync = the spec.sync op; status is read-only.
 
-  sync [--path specs/openspec/notify-retry/spec.md ...]
+  sync [--path specs/requests/REQ-1/spec.md ...]
   status
+  expand SPEC      ask the agent to propose sub-tasks (spec.expand)
 """
 import sys
 from pathlib import Path
@@ -16,11 +17,14 @@ def main(argv=None):
     sub = ap.add_subparsers(dest="cmd", required=True)
     p = sub.add_parser("sync"); p.add_argument("--path", action="append"); p.add_argument("--actor", default="cli")
     sub.add_parser("status")
+    p = sub.add_parser("expand"); p.add_argument("spec"); p.add_argument("--actor", default="cli")
     a = ap.parse_args(argv)
     if a.cmd == "sync":
         o = {"op": "spec.sync"}
         if a.path: o["paths"] = a.path
         return common.cli_op(o, actor=a.actor)
+    if a.cmd == "expand":
+        return common.cli_op({"op": "spec.expand", "spec": a.spec}, actor=a.actor)
     cx = common.connect(); out = []
     for s in common.fetch(cx, "SELECT * FROM specs ORDER BY id"):
         p = common.abspath(s["path"]); cur = common.file_hash(p) if p.exists() else None

@@ -1,10 +1,10 @@
-"""報告指標（腳本算事實；建議由 agent 另外產生）。唯讀。"""
+"""Report metrics (scripts compute the facts; advice is produced separately by the agent). Read-only."""
 import json
 from datetime import date, timedelta
 
 import common
 
-STAGES = ["需求", "設計", "開發", "Refactor", "測試", "驗證"]
+STAGES = ["Requirements", "Design", "Build", "Refactor", "Test", "Verify"]
 
 
 def _rnd(x):
@@ -47,78 +47,85 @@ def compute(cx, cfg=None, today=None):
 
     undone = [t for t in tasks if t["status"] != "done"]
     expected = max((t["end_date"] for t in undone if t["end_date"]), default=None)
-    # ---- 風險（任務層級，計入 KPI）----
+    # ---- risks (task level, counted in the KPI) ----
     risks = []
     for t in undone:
         if t["end_date"] and date.fromisoformat(t["end_date"]) < t0:
-            risks.append({"rule": "overdue", "tasks": [t["id"]], "title": f"{t['id']} 已逾期 {(t0 - date.fromisoformat(t['end_date'])).days} 天",
-                          "detail": f"預計 {t['end_date']} 結束，目前 {t['pct']}%。"})
+            risks.append({"rule": "overdue", "tasks": [t["id"]], "title": f"{t['id']} is {(t0 - date.fromisoformat(t['end_date'])).days} days overdue",
+                          "detail": f"Planned to end {t['end_date']}, now at {t['pct']}%."})
         for d in deps.get(t["id"], []):
             p = by[d]
             if p["status"] != "done" and p["end_date"] and t["start_date"] and p["end_date"] >= t["start_date"]:
-                risks.append({"rule": "prereq_delay", "tasks": [t["id"], d], "title": f"{t['id']} 的前置 {d} 來不及",
-                              "detail": f"{d} 預計 {p['end_date']} 才結束，晚於 {t['id']} 的開始日 {t['start_date']}。"})
+                risks.append({"rule": "prereq_delay", "tasks": [t["id"], d], "title": f"Prerequisite {d} of {t['id']} will be late",
+                              "detail": f"{d} is planned to end {p['end_date']}, after {t['id']} starts on {t['start_date']}."})
         if t["end_date"] and 0 <= (date.fromisoformat(t["end_date"]) - t0).days <= 3 and t["pct"] < 50:
-            risks.append({"rule": "due_soon", "tasks": [t["id"]], "title": f"{t['id']} 3 天內到期但進度不到一半",
-                          "detail": f"{t['end_date']} 到期，目前 {t['pct']}%。"})
+            risks.append({"rule": "due_soon", "tasks": [t["id"]], "title": f"{t['id']} is due within 3 days but under 50% done",
+                          "detail": f"Due {t['end_date']}, now at {t['pct']}%."})
         if t["approval"] == "pending":
             wait = (t0 - date.fromisoformat(t["approval_at"])).days if t["approval_at"] else 0
             nxt = succ.get(t["id"], [])
-            blk = "、".join(f"{s}（{by[s]['stage']}）" for s in nxt)
-            risks.append({"rule": "approval_pending", "tasks": [t["id"]] + nxt, "title": f"{t['id']} 等核准已 {wait} 天",
-                          "detail": (f"沒有核准，{blk} 無法開始。" if nxt else "等你核准後才會移到完成。")})
+            blk = ", ".join(f"{s} ({by[s]['stage']})" for s in nxt)
+            risks.append({"rule": "approval_pending", "tasks": [t["id"]] + nxt, "title": f"{t['id']} has waited {wait} days for approval",
+                          "detail": (f"Without approval, {blk} cannot start." if nxt else "It moves to done only after you approve it.")})
         if not t["owner"]:
-            risks.append({"rule": "no_owner", "tasks": [t["id"]], "title": f"{t['id']} 沒有負責人", "detail": "請指定負責人。"})
+            risks.append({"rule": "no_owner", "tasks": [t["id"]], "title": f"{t['id']} has no owner", "detail": "Please assign an owner."})
     doing_by_spec = {}
     for t in tasks:
         if t["status"] == "doing" and t["spec_id"]:
             doing_by_spec.setdefault(t["spec_id"], []).append(t["id"])
     for spec, ids in doing_by_spec.items():
         if len(ids) > 1:
-            risks.append({"rule": "same_spec", "tasks": ids, "title": "、".join(ids) + " 同時改資料",
-                          "detail": f"{len(ids)} 個進行中的任務都依 {spec} 規格修改，可能互相衝突。"})
-    # ---- 提醒（跨模組訊號，不計入風險數）----
+            risks.append({"rule": "same_spec", "tasks": ids, "title": ", ".join(ids) + " change data at the same time",
+                          "detail": f"{len(ids)} tasks in progress all change things under the {spec} spec and may conflict."})
+    # ---- reminders (cross-module signals, not counted in the risk number) ----
     reminders = []
     feats = {r["id"]: r for r in common.fetch(cx, "SELECT * FROM features")}
-    ups = {}
-    for s, d in cx.execute("SELECT src, dst FROM feature_edges"):
-        ups.setdefault(d, []).append(s)
+    needs = {}
+    for f, d in cx.execute("SELECT feature_id, depends_on FROM feature_deps"):
+        needs.setdefault(f, []).append(d)
     ftasks = {}
     for f, t in cx.execute("SELECT feature_id, task_id FROM feature_tasks"):
         ftasks.setdefault(f, []).append(t)
     for fid, f in feats.items():
-        undone_up = [u for u in ups.get(fid, []) if feats[u]["status"] != "done"]
+        undone_up = [u for u in needs.get(fid, []) if feats[u]["status"] != "done"]
         if f["status"] in ("todo", "draft") and ftasks.get(fid) and undone_up:
-            reminders.append({"kind": "blocked", "text": f"{fid} {f['title']} 被未完成的上游擋住：" +
-                              "、".join(f"{u}（{feats[u]['status']}）" for u in undone_up)})
-        if f["status"] == "doing":
-            n = cx.execute("SELECT COUNT(*) FROM sdd_items WHERE feature_id=? AND kind='open' AND status='active'", (fid,)).fetchone()[0]
-            if n:
-                reminders.append({"kind": "open_questions", "text": f"{fid} 進行中，但還有 {n} 個未決問題"})
-    vmap = {"adjust": "需要調整", "gap": "缺口", "ok_optimize": None, "ok": None}
+            reminders.append({"kind": "blocked", "text": f"{fid} {f['title']} is blocked by unfinished features: " +
+                              ", ".join(f"{u} ({feats[u]['status']})" for u in undone_up)})
+    for r in cx.execute("SELECT * FROM requests WHERE status NOT IN ('done','abandoned') ORDER BY id").fetchall():
+        n = cx.execute("SELECT COUNT(*) FROM request_items WHERE request_id=? AND kind='open' AND status='active'", (r["id"],)).fetchone()[0]
+        if n and r["status"] in ("spec", "review"):
+            reminders.append({"kind": "open_questions", "text": f"{r['id']} {r['title']} is in {r['status']} but still has {n} open questions"})
+        bad = cx.execute("SELECT COUNT(*) FROM review_findings f JOIN doc_reviews d ON d.id=f.review_id "
+                         "WHERE d.request_id=? AND f.status IN ('open','accepted') AND f.severity IN ('blocker','major')", (r["id"],)).fetchone()[0]
+        if bad:
+            reminders.append({"kind": "review_findings", "text": f"{r['id']} has {bad} blocker/major review findings not yet fixed"})
+        if r["status"] == "review":
+            last = cx.execute("SELECT doc_hash, status FROM doc_reviews WHERE request_id=? ORDER BY id DESC LIMIT 1", (r["id"],)).fetchone()
+            if last and last["status"] == "done" and last["doc_hash"] != r["spec_hash"]:
+                reminders.append({"kind": "review_stale", "text": f"The spec of {r['id']} changed since its last review"})
+            if last and last["status"] == "requested":
+                reminders.append({"kind": "review_waiting", "text": f"A review of {r['id']} was requested and is waiting for the agent"})
+    vmap = {"adjust": "needs adjustment", "gap": "gap", "ok_optimize": None, "ok": None}
     for a in cx.execute("SELECT * FROM arch_assessments").fetchall():
         if vmap.get(a["verdict"]):
-            reminders.append({"kind": "arch", "text": f"{a['feature_id']} 架構評估：{vmap[a['verdict']]}（{a['rationale']}）"})
+            reminders.append({"kind": "arch", "text": f"{a['feature_id']} architecture assessment: {vmap[a['verdict']]} ({a['rationale']})"})
         if a["stale"]:
-            reminders.append({"kind": "arch_stale", "text": f"{a['feature_id']} 的架構評估已過期（infra 有變動），需重新評估"})
-    for r in cx.execute("SELECT * FROM wiki_reviews WHERE status='pending'").fetchall():
-        if r["created_at"] and (t0 - date.fromisoformat(r["created_at"][:10])).days > 7:
-            reminders.append({"kind": "review_old", "text": f"review #{r['id']} {r['page_path']} 已等超過 7 天"})
-    # ---- 下一步 ----
+            reminders.append({"kind": "arch_stale", "text": f"The architecture assessment of {a['feature_id']} is stale (infra changed); re-assess it"})
+    # ---- next steps ----
     nxt = []
     for t in undone:
         if t["approval"] == "pending":
             s = succ.get(t["id"], [])
-            nxt.append(f"核准 {t['id']} 的{t['title'].split('：')[0]}" + (f"（解除 {'、'.join(s)} 的阻塞）" if s else ""))
+            nxt.append(f"Approve {t['id']} {t['title']}" + (f" (unblocks {', '.join(s)})" if s else ""))
     for t in undone:
         if t["status"] in ("backlog", "todo") and deps.get(t["id"]):
             waiting = [d for d in deps[t["id"]] if by[d]["status"] != "done"]
             if waiting and t["start_date"] and date.fromisoformat(t["start_date"]) - t0 <= timedelta(days=14):
-                nxt.append(f"{'、'.join(waiting)} 完成後，讓 {t['owner'] or '負責人'} 開始 {t['id']} {t['title']}")
-    for s in cx.execute("SELECT * FROM specs WHERE kind='openspec' AND status='draft' ORDER BY id").fetchall():
+                nxt.append(f"When {', '.join(waiting)} is done, let {t['owner'] or 'the owner'} start {t['id']} {t['title']}")
+    for s in cx.execute("SELECT * FROM specs WHERE kind IN ('openspec','request') AND status='draft' ORDER BY id").fetchall():
         starts = [by[t]["start_date"] for t in by if by[t]["spec_id"] == s["id"] and by[t]["start_date"] and by[t]["status"] != "done"]
         if starts:
-            nxt.append(f"{min(starts)[5:].replace('-', '/')} 前審完 {s['id']} 規格")
+            nxt.append(f"Review the {s['id']} spec before {min(starts)[5:].replace('-', '/')}")
     advice = common.fetch(cx, "SELECT * FROM design_advice ORDER BY id")
     return {
         "as_of": today,
@@ -136,15 +143,15 @@ def compute(cx, cfg=None, today=None):
 
 def to_markdown(r):
     k = r["kpi"]
-    L = [f"# 專案報告（截至 {r['as_of']}）", "", "## 事實（腳本產生）", "",
-         f"- 整體完成率：**{k['completion']}%**（算法：{'簡單平均' if k['method'] == 'average' else '依工作天加權'}）",
-         f"- 已完成任務：{k['done']} / {k['total']}（{k['review']} 個在 Review）",
-         f"- 預計完工：{k['expected_finish'] or '—'}（{'目前照計畫' if k['on_track'] else '有延誤風險'}）",
-         f"- 風險：{k['risks']} 項", "", "### 各階段進度", ""]
-    L += [f"- {s['stage']}：{s['pct']}%（{s['n']} 個任務）" for s in r["stages"]]
-    L += ["", "### 風險與卡點", ""] + ([f"- **{x['title']}**：{x['detail']}" for x in r["risks"]] or ["- 無"])
-    L += ["", "### 其他提醒（不計入風險數）", ""] + ([f"- {x['text']}" for x in r["reminders"]] or ["- 無"])
-    L += ["", "### 下一步", ""] + ([f"- {x}" for x in r["next"]] or ["- 無"])
-    L += ["", "## 建議（agent 產生，草稿須經你採納）", ""]
-    L += [f"- #{a['id']} {'（已採納）' if a['approved'] else '（草稿）'}[{a['source_skill']}] {a['body']}" for a in r["advice"]] or ["- 無"]
+    L = [f"# Project report (as of {r['as_of']})", "", "## Facts (generated by the script)", "",
+         f"- Overall completion: **{k['completion']}%** (method: {'simple average' if k['method'] == 'average' else 'weighted by workdays'})",
+         f"- Done tasks: {k['done']} / {k['total']} ({k['review']} in Review)",
+         f"- Expected finish: {k['expected_finish'] or '-'} ({'on track' if k['on_track'] else 'at risk of delay'})",
+         f"- Risks: {k['risks']}", "", "### Progress by stage", ""]
+    L += [f"- {s['stage']}: {s['pct']}% ({s['n']} tasks)" for s in r["stages"]]
+    L += ["", "### Risks and blockers", ""] + ([f"- **{x['title']}**: {x['detail']}" for x in r["risks"]] or ["- None"])
+    L += ["", "### Other reminders (not counted as risks)", ""] + ([f"- {x['text']}" for x in r["reminders"]] or ["- None"])
+    L += ["", "### Next steps", ""] + ([f"- {x}" for x in r["next"]] or ["- None"])
+    L += ["", "## Advice (generated by the agent; drafts need your adoption)", ""]
+    L += [f"- #{a['id']} {'(adopted)' if a['approved'] else '(draft)'} [{a['source_skill']}] {a['body']}" for a in r["advice"]] or ["- None"]
     return "\n".join(L) + "\n"

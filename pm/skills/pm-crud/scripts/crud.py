@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""crud.py：任務 CRUD、套用 pm-changes/1 批次、文字捷徑解析、匯出交接項目。所有寫入都經 ops.apply_batch。
+"""crud.py: task CRUD, apply pm-changes/1 batches, text-shortcut parsing, export handoff items. Every write goes through ops.apply_batch.
 
   init [--sample]
   list [--status S] [--stage S] [--json]
   show T-106
   apply-batch [--file F | stdin] [--dry-run] [--on-conflict skip|warn|abort] [--actor NAME]
-  parse "T-105 延後 3 天"            文字捷徑 → ops JSON（只解析，不寫入）
-  task add|set|shift|remove ...      單一 op 的包裝
+  parse "T-105 delay 3 days"         text shortcut -> ops JSON (parse only, writes nothing)
+  task add|set|shift|remove ...      single-op wrappers
   dep add|remove TASK AFTER
-  snapshot --json                    給 build_view／report 用（唯讀）
-  export-items --to code --feature F1-3 | --task T-105 --kinds spec,dag,tasks,decisions --out FILE
+  snapshot --json                    for build_view / report (read-only)
+  export-items --to code --feature F1-3 | --task T-105 --kinds spec,features,tasks,decisions --out FILE
   backup
-退出碼：0 成功、1 驗證失敗、2 系統錯誤。
+Exit codes: 0 ok, 1 validation failure, 2 system error.
 """
 import argparse
 import json
@@ -23,11 +23,12 @@ LIB = Path(__file__).resolve().parents[3] / "lib"
 sys.path.insert(0, str(LIB))
 import common  # noqa: E402
 
-STATUS_WORDS = {"backlog": "backlog", "待辦": "todo", "todo": "todo", "進行中": "doing", "doing": "doing",
-                "review": "review", "審核": "review", "完成": "done", "done": "done"}
+STATUS_WORDS = {"backlog": "backlog", "todo": "todo", "doing": "doing", "in-progress": "doing", "review": "review",
+                "done": "done", "complete": "done"}
+FEATURE_STATUS_WORDS = {"todo": "todo", "draft": "draft", "doing": "doing", "review": "review", "done": "done"}
 
 
-# ---------- 文字捷徑（6.5）----------
+# ---------- text shortcuts (6.5) ----------
 def parse_text(text, today=None):
     year = (today or common.today())[:4]
 
@@ -40,66 +41,97 @@ def parse_text(text, today=None):
         if not s:
             continue
         m = None
-        if (m := re.fullmatch(r"(T-\d+)\s*(?:→|->|=>)\s*(\S+)", s)) and m.group(2).lower() in STATUS_WORDS:
+        if (m := re.fullmatch(r"(T-\d+)\s*(?:->|=>)\s*(\S+)", s)) and m.group(2).lower() in STATUS_WORDS:
             ops.append({"op": "task.set", "id": m.group(1), "status": STATUS_WORDS[m.group(2).lower()]})
-        elif m := re.fullmatch(r"(T-\d+)\s*完成", s):
+        elif (m := re.fullmatch(r"(F\d+(?:-\d+)*)\s*(?:->|=>)\s*(\S+)", s)) and m.group(2).lower() in FEATURE_STATUS_WORDS:
+            ops.append({"op": "feature.set", "id": m.group(1), "status": FEATURE_STATUS_WORDS[m.group(2).lower()]})
+        elif m := re.fullmatch(r"(T-\d+)\s+done", s, re.I):
             ops.append({"op": "task.set", "id": m.group(1), "status": "done"})
-        elif m := re.fullmatch(r"(T-\d+)\s*進度\s*(\d+)\s*%?", s):
+        elif m := re.fullmatch(r"(T-\d+)\s+progress\s+(\d+)\s*%?", s, re.I):
             ops.append({"op": "task.set", "id": m.group(1), "pct": int(m.group(2))})
-        elif m := re.fullmatch(r"(T-\d+)\s*負責\s*(.+)", s):
+        elif m := re.fullmatch(r"(T-\d+)\s+owner\s+(.+)", s, re.I):
             ops.append({"op": "task.set", "id": m.group(1), "owner": m.group(2).strip()})
-        elif m := re.fullmatch(r"(T-\d+)\s*(延後|提前)\s*(\d+)\s*天", s):
-            ops.append({"op": "task.shift", "id": m.group(1), "days": int(m.group(3)) * (1 if m.group(2) == "延後" else -1)})
-        elif m := re.fullmatch(r"(T-\d+)\s*時程\s*(\d{1,2}/\d{1,2})\s*[–\-~到]\s*(\d{1,2}/\d{1,2})", s):
+        elif m := re.fullmatch(r"(T-\d+)\s+(delay|advance)\s+(\d+)\s+days?", s, re.I):
+            ops.append({"op": "task.shift", "id": m.group(1), "days": int(m.group(3)) * (1 if m.group(2).lower() == "delay" else -1)})
+        elif m := re.fullmatch(r"(T-\d+)\s+schedule\s+(\d{1,2}/\d{1,2})\s*(?:-|to|~)\s*(\d{1,2}/\d{1,2})", s, re.I):
             ops.append({"op": "task.set", "id": m.group(1), "start_date": md(m.group(2)), "end_date": md(m.group(3))})
-        elif m := re.fullmatch(r"(T-\d+)\s*前置\s*(T-\d+)", s):
+        elif m := re.fullmatch(r"(T-\d+)\s+after\s+(T-\d+)", s, re.I):
             ops.append({"op": "dep.add", "task": m.group(1), "after": m.group(2)})
-        elif m := re.fullmatch(r"(T-\d+)\s*核准", s):
+        elif m := re.fullmatch(r"(T-\d+)\s+approve", s, re.I):
             ops.append({"op": "task.set", "id": m.group(1), "approval": "approved"})
-        elif m := re.fullmatch(r"新增任務[：:]\s*(.+)", s):
-            parts = [p.strip() for p in re.split(r"[；;]", m.group(1)) if p.strip()]
+        elif m := re.fullmatch(r"(F\d+(?:-\d+)*)\s+needs\s+(F\d+(?:-\d+)*)", s, re.I):
+            ops.append({"op": "feature.dep.add", "feature": m.group(1), "after": m.group(2)})
+        elif m := re.fullmatch(r"add task:\s*(.+)", s, re.I):
+            parts = [p.strip() for p in re.split(r";", m.group(1)) if p.strip()]
             o = {"op": "task.add", "title": parts[0]}
-            keys = {"階段": "stage", "負責": "owner", "skill": "skill", "spec": "spec_id"}
+            keys = {"stage": "stage", "owner": "owner", "skill": "skill", "spec": "spec_id", "feature": "feature"}
             for p in parts[1:]:
                 k, _, v = p.partition("=")
-                if k.strip() in keys:
-                    o[keys[k.strip()]] = v.strip()
-                elif k.strip() == "前置":
+                k = k.strip().lower()
+                if k in keys:
+                    o[keys[k]] = v.strip()
+                elif k == "after":
                     o["after"] = [x.strip() for x in v.split(",") if x.strip()]
-                elif k.strip() in ("開始", "結束"):
-                    o["start_date" if k.strip() == "開始" else "end_date"] = md(v.strip())
+                elif k in ("start", "end"):
+                    o["start_date" if k == "start" else "end_date"] = md(v.strip())
             if "stage" not in o:
-                bad.append({"line": n, "text": s, "reason": "新增任務需要「階段=」"})
+                bad.append({"line": n, "text": s, "reason": "add task needs 'stage='"})
                 continue
             ops.append(o)
-        elif m := re.fullmatch(r"刪除\s*(T-\d+)", s):
+        elif m := re.fullmatch(r"add feature:\s*(.+)", s, re.I):
+            parts = [p.strip() for p in re.split(r";", m.group(1)) if p.strip()]
+            o = {"op": "feature.add", "title": parts[0]}
+            for p in parts[1:]:
+                k, _, v = p.partition("=")
+                k = k.strip().lower()
+                if k in ("parent", "status", "summary"):
+                    o[k] = v.strip()
+                elif k == "needs":
+                    o["depends"] = [x.strip() for x in v.split(",") if x.strip()]
+            ops.append(o)
+        elif m := re.fullmatch(r"new request:\s*(.+)", s, re.I):
+            parts = [p.strip() for p in re.split(r";", m.group(1)) if p.strip()]
+            o = {"op": "request.start", "title": parts[0]}
+            for p in parts[1:]:
+                k, _, v = p.partition("=")
+                if k.strip().lower() == "feature":
+                    o["feature"] = v.strip()
+            ops.append(o)
+        elif m := re.fullmatch(r"(accept|reject|fix)\s+finding\s+#?(\d+)", s, re.I):
+            st = {"accept": "accepted", "reject": "rejected", "fix": "fixed"}[m.group(1).lower()]
+            ops.append({"op": "finding.set", "id": int(m.group(2)), "status": st})
+        elif m := re.fullmatch(r"review\s+(REQ-\d+)", s, re.I):
+            ops.append({"op": "request.review", "request": m.group(1).upper()})
+        elif m := re.fullmatch(r"design\s+(REQ-\d+)", s, re.I):
+            ops.append({"op": "request.design", "request": m.group(1).upper()})
+        elif m := re.fullmatch(r"remove\s+(T-\d+)", s, re.I):
             ops.append({"op": "task.remove", "id": m.group(1), "confirm": False, "_needs_confirm": True})
-        elif m := re.fullmatch(r"採納建議\s*#?(\d+)", s):
+        elif m := re.fullmatch(r"adopt advice\s*#?(\d+)", s, re.I):
             ops.append({"op": "advice.adopt", "id": int(m.group(1))})
-        elif m := re.fullmatch(r"展開\s*([\w\-]+)", s):
+        elif m := re.fullmatch(r"expand\s+([\w\-]+)", s, re.I):
             ops.append({"op": "spec.expand", "spec": m.group(1)})
-        elif s == "更新畫面":
+        elif s.lower() == "refresh view":
             ops.append({"op": "view.refresh"})
-        elif s == "更新報告":
+        elif s.lower() == "refresh report":
             ops.append({"op": "report.refresh"})
         else:
-            bad.append({"line": n, "text": s, "reason": "無法解析（不猜測）"})
+            bad.append({"line": n, "text": s, "reason": "cannot parse (no guessing)"})
     return ops, bad
 
 
 def extract_json(text):
-    """容忍外層程式碼框與多餘文字。"""
+    """Tolerates an outer code fence and extra text."""
     t = text.strip()
     m = re.search(r"```(?:json)?\s*(.*?)```", t, re.S)
     if m:
         t = m.group(1).strip()
     i, j = t.find("{"), t.rfind("}")
     if i < 0 or j < i:
-        raise ValueError("找不到 JSON 物件")
+        raise ValueError("no JSON object found")
     return json.loads(t[i:j + 1])
 
 
-# ---------- 唯讀查詢 ----------
+# ---------- read-only queries ----------
 def cmd_list(a):
     cx = common.connect()
     sql, args = "SELECT * FROM tasks WHERE 1=1", []
@@ -123,7 +155,7 @@ def cmd_show(a):
     cx = common.connect()
     row = cx.execute("SELECT * FROM tasks WHERE id=?", (a.id,)).fetchone()
     if row is None:
-        print(json.dumps({"ok": False, "errors": [f"找不到任務 {a.id}"]}, ensure_ascii=False))
+        print(json.dumps({"ok": False, "errors": [f"task {a.id} not found"]}, ensure_ascii=False))
         return 1
     out = dict(row)
     out["deps"] = [r[0] for r in cx.execute("SELECT depends_on FROM task_deps WHERE task_id=?", (a.id,))]
@@ -141,15 +173,15 @@ def cmd_snapshot(a):
     return 0
 
 
-# ---------- 寫入（單一 op 的批次）----------
+# ---------- writes (single-op batches) ----------
 def cmd_apply(a):
     text = Path(a.file).read_text(encoding="utf-8") if a.file else sys.stdin.read()
     try:
         batch = extract_json(text)
     except ValueError as e:
-        return common.emit({"ok": False, "status": "invalid_json", "errors": [f"JSON 不合法：{e}"]}) or 1
+        return common.emit({"ok": False, "status": "invalid_json", "errors": [f"invalid JSON: {e}"]}) or 1
     if batch.get("format") != "pm-changes/1" or "batch_id" not in batch or not isinstance(batch.get("ops"), list):
-        return common.emit({"ok": False, "status": "invalid_format", "errors": ["需要 format=pm-changes/1、batch_id、ops[]"]})
+        return common.emit({"ok": False, "status": "invalid_format", "errors": ["needs format=pm-changes/1, batch_id and ops[]"]})
     try:
         res = common.run_batch(batch, actor=a.actor, on_conflict=a.on_conflict or batch.get("on_conflict") or "skip", dry_run=a.dry_run)
     except Exception as e:
@@ -240,13 +272,13 @@ def main(argv=None):
     p.add_argument("--actor", default="cli"); p.set_defaults(fn=cmd_task)
     p = sub.add_parser("dep"); p.add_argument("action", choices=["add", "remove"]); p.add_argument("task"); p.add_argument("after"); p.add_argument("--actor", default="cli"); p.set_defaults(fn=cmd_dep)
     p = sub.add_parser("export-items"); p.add_argument("--to", default="code"); p.add_argument("--feature"); p.add_argument("--task")
-    p.add_argument("--kinds", default="spec,dag,tasks,decisions"); p.add_argument("--out"); p.set_defaults(fn=cmd_export)
+    p.add_argument("--kinds", default="spec,features,tasks,decisions"); p.add_argument("--out"); p.set_defaults(fn=cmd_export)
     p = sub.add_parser("backup"); p.set_defaults(fn=cmd_backup)
     a = ap.parse_args(argv)
     if a.cmd == "task" and a.action == "add" and not (a.title and a.stage):
-        ap.error("task add 需要 --title 與 --stage")
+        ap.error("task add needs --title and --stage")
     if a.cmd == "task" and a.action in ("set", "shift", "remove") and not a.id:
-        ap.error(f"task {a.action} 需要任務 id")
+        ap.error(f"task {a.action} needs a task id")
     try:
         return a.fn(a) or 0
     except Exception as e:

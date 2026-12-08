@@ -1,17 +1,17 @@
 #!/usr/bin/env python3
-"""handoff.py：git 式的交接封包（handoff/2）。自成一體：只用標準函式庫，不碰 .db、不 import pm/lib，
-所以可以原樣貼到 Claude Code 環境（見 bundle）。
+"""handoff.py: git-style handoff packets (handoff/3). Self-contained: standard library only, never touches the .db
+and never imports pm/lib, so it can be pasted unchanged into a Claude Code environment (see bundle).
 
-  status                         本地 head、遠端 head／acked、ahead／behind
-  commit --items FILE --to code --message "..." [--stack]   由 crud.py export-items 的輸出產生封包
-  show   [FILE|stdin]            轉成人讀 Markdown（report 會附建議套用的 pm-changes JSON）
-  verify [FILE|stdin]            只驗證，不寫入
-  apply  [FILE|stdin]            通過驗證才寫入並記 log；report 會更新 acked
+  status                         local head, remote head / acked, ahead / behind
+  commit --items FILE --to code --message "..." [--stack]   build a packet from the output of crud.py export-items
+  show   [FILE|stdin]            render as human-readable Markdown (a report adds a suggested pm-changes JSON)
+  verify [FILE|stdin]            verify only, write nothing
+  apply  [FILE|stdin]            write and log only if verification passes; a report updates acked
   make-report --reply-to HO-0007 --status applied [--progress T-106=100:review] [--notes ...]
-  head --item spec:notify-retry  本地項目的 hash、version
-  log                            已記錄的封包
-  bundle                         輸出可貼到 Claude Code 的套件文字
-共用選項：--root DIR（預設環境變數 PM_ROOT，否則目前資料夾）、--me NAME（預設取 handoff/config.json 的 side）
+  head --item spec:REQ-1         hash and version of a local item
+  log                            packets recorded so far
+  bundle                         print the bundle text to paste into Claude Code
+Common options: --root DIR (default: env PM_ROOT, else the current folder), --me NAME (default: side in handoff/config.json)
 """
 import argparse
 import hashlib
@@ -24,10 +24,10 @@ from datetime import datetime
 from pathlib import Path
 
 BEGIN, END = "-----BEGIN HANDOFF-----", "-----END HANDOFF-----"
-VERSIONED = ("spec", "dag", "arch", "infra_ref", "wiki", "domain")
+VERSIONED = ("spec", "features", "arch", "infra_ref", "review")
 
 
-# ---------- hash（與 hash.py 同一份演算法）----------
+# ---------- hash (same algorithm as hash.py) ----------
 def norm_text(s):
     s = unicodedata.normalize("NFC", s.lstrip("﻿"))
     s = s.replace("\r\n", "\n").replace("\r", "\n")
@@ -45,9 +45,9 @@ def body_hash(packet):
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()[:8]
 
 
-# ---------- 純函式（可測）----------
+# ---------- pure functions (testable) ----------
 def commit(packet, parent):
-    """寄件端：補上 stream.parent 與 body_hash；commit id = body_hash。"""
+    """Sender side: add stream.parent and body_hash; commit id = body_hash."""
     packet = {**packet, "stream": {**packet["stream"], "parent": parent}}
     packet.pop("body_hash", None)
     packet["body_hash"] = body_hash(packet)
@@ -55,8 +55,8 @@ def commit(packet, parent):
 
 
 def verify(packet, *, me, log, local_hash):
-    """收件端：回傳 (ok, code, detail)。log＝已套用封包 [{commit,...}]；local_hash(kind,id) 回傳本地內容 hash，沒有則 None。"""
-    if packet.get("protocol") != "handoff/2":
+    """Receiver side: returns (ok, code, detail). log = applied packets [{commit,...}]; local_hash(kind,id) returns the local content hash, or None."""
+    if packet.get("protocol") != "handoff/3":
         return False, "bad_protocol", packet.get("protocol")
     if packet.get("to") != me:
         return False, "wrong_recipient", packet.get("to")
@@ -74,7 +74,7 @@ def verify(packet, *, me, log, local_hash):
     return True, "ok", None
 
 
-# ---------- 檔案與狀態 ----------
+# ---------- files and state ----------
 class Ctx:
     def __init__(self, root, me=None):
         self.root = Path(root).resolve()
@@ -120,8 +120,11 @@ class Ctx:
 
     def local_hash(self, kind, iid):
         if kind == "spec":
-            p = self.root / self.spec_dir / iid / "spec.md"
-            return short_hash(p.read_text(encoding="utf-8")) if p.exists() else None
+            for base in (self.spec_dir, "specs/requests"):          # OpenSpec folders, then Request & Design folders
+                p = self.root / base / iid / "spec.md"
+                if p.exists():
+                    return short_hash(p.read_text(encoding="utf-8"))
+            return None
         d = self._json(self.state_file(kind, iid), None)
         return d.get("hash") if d else None
 
@@ -148,7 +151,7 @@ def parse_packet(text):
         t = m.group(1)
     i, j = t.find("{"), t.rfind("}")
     if i < 0 or j < i:
-        raise ValueError("找不到封包 JSON（可能被截斷）")
+        raise ValueError("packet JSON not found (it may have been truncated)")
     return json.loads(t[i:j + 1])
 
 
@@ -157,7 +160,7 @@ def wrap(packet):
 
 
 def hnew(item):
-    """項目的新 hash（回條的 spec_seen 直接放字串，其餘是 {base,new}）。"""
+    """New hash of an item (a report puts spec_seen as a plain string; everything else is {base,new})."""
     h = item.get("hash")
     return h.get("new") if isinstance(h, dict) else h
 
@@ -170,19 +173,19 @@ def out(obj):
     print(json.dumps(obj, ensure_ascii=False, indent=2))
 
 
-# ---------- 命令 ----------
+# ---------- commands ----------
 def cmd_commit(c, a):
     r = c.remotes()
     to = a.to
     rem = r.setdefault(to, {"head": None, "acked": None, "seq": 0, "chain": [], "hashes": {}, "versions": {}})
     ahead = len(rem["chain"])
     if ahead and not a.stack:
-        out({"ok": False, "error": "ahead_unacked", "ahead": ahead, "hint": f"還有 {ahead} 個封包未被確認；要連續送出請加 --stack（對方須依序貼上）"})
+        out({"ok": False, "error": "ahead_unacked", "ahead": ahead, "hint": f"{ahead} packets are still unacknowledged; add --stack to send several in a row (the receiver must paste them in order)"})
         return 1
     data = json.loads(Path(a.items).read_text(encoding="utf-8"))
     items = data["items"] if isinstance(data, dict) else data
     if not items:
-        out({"ok": False, "error": "沒有項目可交接"})
+        out({"ok": False, "error": "no items to hand over"})
         return 1
     new_hashes, new_versions = {}, {}
     for it in items:
@@ -196,11 +199,11 @@ def cmd_commit(c, a):
             it["version"]["base"] = rem["versions"].get(key)
             new_versions[key] = it["version"]["new"]
         if it["kind"] == "spec" and len(it.get("content", "").encode("utf-8")) > 50_000:
-            print(f"⚠ {key} 超過 50KB，建議拆檔", file=sys.stderr)
+            print(f"warning: {key} is over 50KB; consider splitting it", file=sys.stderr)
     pid = c.next_id()
-    pkt = {"protocol": "handoff/2", "id": pid, "type": "sync" if a.sync else "push", "from": c.me, "to": to,
+    pkt = {"protocol": "handoff/3", "id": pid, "type": "sync" if a.sync else "push", "from": c.me, "to": to,
            "created_at": now_iso(), "scope": a.scope, "stream": {"name": c.stream, "seq": rem["seq"] + 1, "parent": None},
-           "message": a.message, "items": items, "report_requested": ["測試結果", "偏離規格之處"]}
+           "message": a.message, "items": items, "report_requested": ["test results", "deviations from the spec"]}
     parent = None if a.sync else rem["head"]
     pkt = commit(pkt, parent)
     text = wrap(pkt)
@@ -214,7 +217,7 @@ def cmd_commit(c, a):
                "stream": c.stream, "type": pkt["type"], "message": a.message,
                "items": [{"kind": i["kind"], "id": i["id"], "hash": hnew(i)} for i in items]})
     print(text)
-    print(f"# 已存到 handoff/outbox/{pid}.txt；ahead={len(rem['chain'])}。把上面整段貼到對方（含 BEGIN/END 兩行）。", file=sys.stderr)
+    print(f"# Saved to handoff/outbox/{pid}.txt; ahead={len(rem['chain'])}. Paste the whole block above to the receiver (including the BEGIN/END lines).", file=sys.stderr)
     return 0
 
 
@@ -227,7 +230,7 @@ def cmd_status(c, a):
             kind, _, iid = key.partition(":")
             if kind == "spec":
                 now = c.local_hash("spec", iid)
-                changed.append({"item": key, "state": "有變更" if now != h else "無變更"})
+                changed.append({"item": key, "state": "changed" if now != h else "unchanged"})
         rows[to] = {"head": rem.get("head"), "acked": rem.get("acked"), "ahead": len(rem.get("chain", [])), "behind": 0, "items": changed}
     inb = [e for e in c.log() if e.get("dir") == "in"]
     out({"me": c.me, "stream": c.stream, "remotes": rows, "last_in": inb[-1]["commit"] if inb else None,
@@ -260,10 +263,11 @@ def cmd_verify(c, a, apply=False):
             if short_hash(it.get("content", "")) != h.get("new"):
                 out({**res, "ok": False, "status": "blocked", "code": "hash_new_mismatch", "detail": {"item": f"spec:{it['id']}"}})
                 return 1
-    for it in pkt["items"]:               # 全部檢查通過才寫
+    for it in pkt["items"]:               # write only after every check passes
         h = it.get("hash") if isinstance(it.get("hash"), dict) else {}
         if it["kind"] == "spec":
-            p = c.root / c.spec_dir / it["id"] / "spec.md"
+            base = "specs/requests" if re.fullmatch(r"REQ-\d+", it["id"]) else c.spec_dir
+            p = c.root / base / it["id"] / "spec.md"
             p.parent.mkdir(parents=True, exist_ok=True)
             p.write_text(it["content"], encoding="utf-8")
         elif pkt["type"] != "report":
@@ -285,7 +289,7 @@ def cmd_verify(c, a, apply=False):
             extra["ahead"] = len(rem["chain"])
         extra["suggested_changes"] = suggest_changes(pkt)
         extra["spec_change_requests"] = pkt.get("spec_change_requests", [])
-        extra["dag_change_requests"] = pkt.get("dag_change_requests", [])
+        extra["feature_change_requests"] = pkt.get("feature_change_requests", [])
     out({**res, "status": "applied", "written": written, **extra})
     return 0
 
@@ -301,29 +305,29 @@ def suggest_changes(pkt):
         ops.append(o)
     if not ops:
         return None
-    return {"format": "pm-changes/1", "batch_id": f"B-{datetime.now():%Y%m%d-%H%M%S}-{pkt['body_hash'][:4]}", "note": f"回條 {pkt['id']}", "ops": ops}
+    return {"format": "pm-changes/1", "batch_id": f"B-{datetime.now():%Y%m%d-%H%M%S}-{pkt['body_hash'][:4]}", "note": f"report {pkt['id']}", "ops": ops}
 
 
 def cmd_show(c, a):
     pkt, rc = read_packet_or_fail(a)
     if rc:
         return rc
-    L = [f"## 封包 {pkt.get('id')}（{pkt.get('type')}）{pkt.get('from')} → {pkt.get('to')}", "",
-         f"- 時間：{pkt.get('created_at')}　範圍：{pkt.get('scope')}", f"- stream：{pkt['stream']['name']} #{pkt['stream']['seq']}（parent {pkt['stream']['parent']}）",
-         f"- commit：{pkt.get('body_hash')}"]
+    L = [f"## Packet {pkt.get('id')} ({pkt.get('type')}) {pkt.get('from')} -> {pkt.get('to')}", "",
+         f"- Time: {pkt.get('created_at')}  Scope: {pkt.get('scope')}", f"- Stream: {pkt['stream']['name']} #{pkt['stream']['seq']} (parent {pkt['stream']['parent']})",
+         f"- Commit: {pkt.get('body_hash')}"]
     if pkt.get("message"):
-        L.append(f"- 說明：{pkt['message']}")
-    L += ["", "### 項目"]
+        L.append(f"- Message: {pkt['message']}")
+    L += ["", "### Items"]
     for it in pkt.get("items", []):
         h = it.get("hash")
-        L.append(f"- {it['kind']}:{it['id']}" + (f"　hash {h.get('base')} → {h.get('new')}" if isinstance(h, dict) else (f"　hash {h}" if h else "")))
+        L.append(f"- {it['kind']}:{it['id']}" + (f"  hash {h.get('base')} -> {h.get('new')}" if isinstance(h, dict) else (f"  hash {h}" if h else "")))
     if pkt["type"] == "report":
-        L += ["", f"### 回條　狀態：{pkt.get('status')}　對應 {pkt.get('reply_to')}"]
-        L += [f"- 進度 {p['task']}：{p.get('status')} {p.get('pct')}%" for p in pkt.get("progress", [])]
-        L += [f"- 備註：{pkt['notes']}"] if pkt.get("notes") else []
+        L += ["", f"### Report  Status: {pkt.get('status')}  Reply to: {pkt.get('reply_to')}"]
+        L += [f"- Progress {p['task']}: {p.get('status')} {p.get('pct')}%" for p in pkt.get("progress", [])]
+        L += [f"- Notes: {pkt['notes']}"] if pkt.get("notes") else []
         sc = suggest_changes(pkt)
         if sc:
-            L += ["", "### 建議套用的 pm-changes", "```json", json.dumps(sc, ensure_ascii=False, indent=2), "```"]
+            L += ["", "### Suggested pm-changes", "```json", json.dumps(sc, ensure_ascii=False, indent=2), "```"]
     print("\n".join(L))
     return 0
 
@@ -333,7 +337,7 @@ def cmd_make_report(c, a):
     if not arch.exists():
         arch = c.h / "inbox" / f"{a.reply_to}.txt"
     if not arch.exists():
-        out({"ok": False, "error": f"找不到要回覆的封包 {a.reply_to}（先 apply 才會存到 archive）"})
+        out({"ok": False, "error": f"packet {a.reply_to} to reply to was not found (it is only archived after apply)"})
         return 1
     orig = parse_packet(arch.read_text(encoding="utf-8"))
     to = orig["from"]
@@ -343,13 +347,13 @@ def cmd_make_report(c, a):
     for spec in a.progress or []:
         m = re.fullmatch(r"(T-\d+)=(\d+)(?::(\w+))?", spec)
         if not m:
-            out({"ok": False, "error": f"--progress 格式：T-106=100:review，收到 {spec}"})
+            out({"ok": False, "error": f"--progress format: T-106=100:review, got {spec}"})
             return 1
         prog.append({"task": m.group(1), "pct": int(m.group(2)), **({"status": m.group(3)} if m.group(3) else {})})
-    pkt = {"protocol": "handoff/2", "id": pid, "type": "report", "from": c.me, "to": to, "created_at": now_iso(), "scope": orig.get("scope", "internal"),
+    pkt = {"protocol": "handoff/3", "id": pid, "type": "report", "from": c.me, "to": to, "created_at": now_iso(), "scope": orig.get("scope", "internal"),
            "stream": {"name": orig["stream"]["name"], "seq": len(prev) + 1, "parent": None}, "reply_to": a.reply_to, "accepted": orig["body_hash"],
            "status": a.status, "items": [{"kind": "spec_seen", "id": it["id"], "hash": c.local_hash("spec", it["id"])} for it in orig["items"] if it["kind"] == "spec"],
-           "progress": prog, "deviations": [], "spec_change_requests": [], "dag_change_requests": [], "notes": a.notes or ""}
+           "progress": prog, "deviations": [], "spec_change_requests": [], "feature_change_requests": [], "notes": a.notes or ""}
     if a.status == "blocked":
         pkt["reason"], pkt["need_from"] = a.reason or "", a.need_from or ""
     pkt = commit(pkt, prev[-1]["commit"] if prev else None)
@@ -378,7 +382,7 @@ def cmd_bundle(c, a):
     files = [("pm/skills/pm-handoff/scripts/hash.py", here / "hash.py"), ("pm/skills/pm-handoff/scripts/handoff.py", here / "handoff.py"),
              ("pm/skills/pm-handoff/SKILL.md", skill / "SKILL.md"), ("pm/skills/pm-handoff/references/code-side-guide.md", skill / "references" / "code-side-guide.md"),
              ("handoff/config.json", None)]
-    print("# 請依下列 `=== FILE: 路徑 ===` 分隔線把檔案還原到專案資料夾；handoff/config.json 的 side 必須是 code。先讀 code-side-guide.md。")
+    print("# Restore the files into the project folder using the `=== FILE: path ===` separators below; side in handoff/config.json must be code. Read code-side-guide.md first.")
     for rel, src in files:
         body = json.dumps({"side": "code", "stream": c.stream, "spec_dir": c.spec_dir}, ensure_ascii=False, indent=2) + "\n" if src is None else src.read_text(encoding="utf-8")
         print(f"=== FILE: {rel} ===")

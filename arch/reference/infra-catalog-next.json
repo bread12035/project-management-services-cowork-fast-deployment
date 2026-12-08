@@ -1,7 +1,41 @@
 [
-  {"id": "mq", "name": "內部 MQ", "provider": "平台組", "version": "v3.2", "updated_on": "2026-12-03", "change_note": "新增延遲訊息"},
-  {"id": "slack-gw", "name": "Slack Gateway", "provider": "平台組", "version": "v2.0", "updated_on": "2026-12-05", "change_note": "改用新的 token 流程"},
-  {"id": "smtp", "name": "SMTP Relay", "provider": "資訊組", "version": "v2.1", "updated_on": "2026-12-08", "change_note": "範例：新增寄送速率上限"},
-  {"id": "vault", "name": "Secret Vault", "provider": "資安組", "version": "v6", "updated_on": "2026-12-08", "change_note": "範例：token 輪替週期改為 30 天"},
-  {"id": "monitor", "name": "監控平台", "provider": "SRE", "version": "v4.1", "updated_on": "2026-11-22"}
+ {
+  "id": "mq",
+  "name": "Internal MQ",
+  "provider": "Platform team",
+  "version": "v3.2",
+  "updated_on": "2026-12-03",
+  "change_note": "Adds delayed messages"
+ },
+ {
+  "id": "slack-gw",
+  "name": "Slack gateway",
+  "provider": "Platform team",
+  "version": "v2.0",
+  "updated_on": "2026-12-05",
+  "change_note": "New token flow"
+ },
+ {
+  "id": "smtp",
+  "name": "SMTP relay",
+  "provider": "IT",
+  "version": "v2.1",
+  "updated_on": "2026-12-08",
+  "change_note": "Sample: adds a send-rate limit"
+ },
+ {
+  "id": "vault",
+  "name": "Secret vault",
+  "provider": "Security",
+  "version": "v6",
+  "updated_on": "2026-12-08",
+  "change_note": "Sample: token rotation every 30 days"
+ },
+ {
+  "id": "monitor",
+  "name": "Monitoring platform",
+  "provider": "SRE",
+  "version": "v4.1",
+  "updated_on": "2026-11-22"
+ }
 ]

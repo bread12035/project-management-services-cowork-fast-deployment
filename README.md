@@ -1,55 +1,66 @@
-# 專案管理系統 × Cowork（PoC，附範例資料）
+# Project management x Cowork (PoC, with sample data)
 
-把這個資料夾當作 **Cowork 的 working folder**，用對話管理專案：任務、時程、需求 DAG、SDD 訪談、架構評估、Dreaming、交接。
-資料全在 `project_A.db`（SQLite），畫面是唯讀的 `dist/view.html`；畫面上的修改先放進「指令籃」，複製後貼給 Claude 套用。
+Use this folder as the **working folder of Cowork** and manage a project by conversation: Request & Design, task board, timeline, Feature Map, architecture, handoff and report.
+All data is in `project_A.db` (SQLite); the view is the read-only `dist/view.html`. Edits on the page go into the "basket" first; copy it and paste it to Claude to apply.
 
-> 內建**範例資料**（專案「訂單通知服務」：10 個任務、需求 DAG、SDD session、架構圖、Dreaming 筆記與待審項目）。想重來：`python pm/skills/pm-db/scripts/init_db.py --sample --force`。範例資料的日期以 2026-12-07 為「今天」；之後打開想看到一模一樣的風險與數字，執行前設環境變數 `PM_TODAY=2026-12-07`。
+> Sample data is included (the project "Order Notification Service": 10 tasks, a Feature Map with 11 features, 2 requests, an architecture diagram). To start over: `python pm/skills/pm-db/scripts/init_db.py --sample --force`. The sample treats 2026-12-07 as "today"; to see exactly the same risks and numbers later, set the environment variable `PM_TODAY=2026-12-07` before running.
 
-## 開始
+## Getting started
 
-1. 把這個 repo 設成 Cowork 的 working folder（或 `git clone` 之後選那個資料夾）。
-2. 第一句話：**「請先讀 PM_AGENT.md」**。Claude 會依你說的話找對應的 skill。
-3. 只需要 Python 3（標準函式庫，不用安裝任何套件）。
+1. Make this repo the working folder of Cowork (or `git clone` it and pick the folder).
+2. First sentence: **"Please read PM_AGENT.md"**. Claude then finds the right skill for what you ask. If the repo has several `.db` files, Claude lists them and asks which one to use.
+3. Only Python 3 is needed (standard library, nothing to install).
 
-## 實際操作看看（約 15 分鐘）
+## The seven pages
 
-| 你說 / 你做 | 會發生什麼 |
+| Page | What it is for |
 |---|---|
-| 「列出任務」「T-106 的細節」 | `crud.py list`／`show`（唯讀） |
-| 「T-105 延後 3 天」 | 先解析、`--dry-run` 預覽，再套用。T-105 結束日 12/17 → 12/22，**T-108／T-109／T-110 連動順延**，T-106／T-107 不動 |
-| 「更新畫面」→ 開 `dist/view.html` | 九頁：看板、時程、需求 DAG、SDD Session、需求與設計、系統架構、Dreaming、交接、報告（暖紙 Ivory 三欄版面，左右欄可收合、有專注模式） |
-| 在畫面上改幾件事 → 右下「指令籃」→ 複製給 Cowork → 貼上 | 同一任務多次修改會合併；資料庫被改過的項目會被**跳過並回報衝突**；同一份再貼一次是 `already_applied` |
-| 「更新報告」 | 完成度 36%、2 個風險（T-103 等核准 2 天；T-104／T-105 同時改同一份規格） |
-| 「同步 infra」 | 讀 `arch/reference/infra-catalog-next.json`（SMTP v2.1、Vault v6）→ 看差異 → 套用 → 受影響的評估標「過期」→ 重新評估 |
-| 「繼續 grill」 | `sdd-2026-12-07-a` 還有 6 個問題沒答；回答後記成「已決定」，採用子需求提案，結束時寫進 DAG（自動 commit） |
-| 「DAG 關鍵路徑」「還原到 v0.2」 | 關鍵路徑 F2-1 → F1-3 → F4（權重 16）；還原＝新增一個 commit，不改寫歷史 |
-| 「核准 review」 | 有衝突的項目必須指定 `keep_new`／`keep_old`／`merged_manually` |
-| 「交接 T-105 給 Code」 | 產生 handoff/2 封包（單一程式碼框）。貼到 Claude Code 後它會驗證、套用、做完回傳回條，你再貼回來 |
+| **Request & Design** (first) | Paste a URD or a conversation in the Cowork chat, clarify it with Grill-me, get `spec.md` with traceability (URD, conversation and Q&A kept as backups), review it with `/elephant-goldfish-doc-reviewer` and get a review report with suggested changes, design with `/plan-system-design`, accept feature proposals |
+| **Board** | Kanban; **drag a card** to another column to change its status (or stage); changes wait in the basket |
+| **Timeline** | Table plus Gantt computed from dates and prerequisites |
+| **Feature Map** | Feature-first: nested features, build-order dependencies, progress rolled up from tasks, blocked features, build-order layers |
+| **Architecture** | Designed and drawn by the agent; you choose the drawing skill and the system-design skill (default `/plan-system-design`) |
+| **Handoff** | Hand a task or a feature to Claude Code or a colleague as a handoff/3 packet |
+| **Report** | Completion, stage progress, risks, next steps |
 
-### 交接（Cowork ↔ Claude Code）怎麼試
+## Try it (about 15 minutes)
+
+| You say / do | What happens |
+|---|---|
+| "list the tasks", "show T-106" | `crud.py list` / `show` (read-only) |
+| "T-105 delay 3 days" | Parsed, previewed with `--dry-run`, then applied; following tasks shift with it |
+| "update the view" -> open `dist/view.html` | Seven pages in the warm-paper Ivory three-column layout (panels collapse, focus mode) |
+| Drag a card on the Board -> Basket -> Copy for Cowork -> paste | Several changes to one task merge; items the database changed meanwhile are **skipped and reported**; the same batch again is `already_applied` |
+| On Request & Design pick REQ-2 -> "Copy prompt for Cowork" -> paste with a URD | The agent saves the URD as a backup, asks Grill-me questions one at a time, writes `specs/requests/REQ-2/spec.md` and republishes the page |
+| "Review with /elephant-goldfish-doc-reviewer" | The agent runs the reviewer, writes `reviews/review-n.md`; you accept or reject each finding |
+| "update the report" | Completion 36%, 2 risks (T-103 waiting for approval for 2 days; T-104 / T-105 changing the same spec) |
+| "sync infra" | Reads `arch/reference/infra-catalog-next.json` -> diff -> apply -> affected assessments become stale -> reassess |
+| "hand off T-105 to Code" | A handoff/3 packet in one code block; Claude Code verifies, applies, builds and returns a report |
+
+### Handoff (Cowork <-> Claude Code)
 
 ```bash
-python pm/skills/pm-crud/scripts/crud.py export-items --to code --task T-105 --kinds spec,dag,tasks,decisions --out /tmp/items.json
-python pm/skills/pm-handoff/scripts/handoff.py commit --items /tmp/items.json --to code --message "T-105 交接"
-python pm/skills/pm-handoff/scripts/handoff.py bundle      # 輸出可整段貼到 Claude Code 的腳本與說明
+python pm/skills/pm-crud/scripts/crud.py export-items --to code --task T-105 --kinds spec,features,tasks,decisions --out /tmp/items.json
+python pm/skills/pm-handoff/scripts/handoff.py commit --items /tmp/items.json --to code --message "Hand off T-105"
+python pm/skills/pm-handoff/scripts/handoff.py bundle      # prints the scripts and notes to paste into Claude Code
 ```
-封包只是文字：兩邊不需要共用檔案系統。封包有 `body_hash`（竄改或貼漏會被擋）與 `stream.parent`（漏了前一個會被擋），收件端的規格若被改過會 `base_mismatch`，不會被覆蓋。
+A packet is just text: no shared file system. It has a `body_hash` (tampering or a missed paste is rejected) and `stream.parent` (a missing previous packet is rejected); if the receiver's spec was changed the packet gets `base_mismatch` instead of overwriting it.
 
-## 資料夾
+## Folders
 
 ```
-PM_AGENT.md            入口：意圖 → skill、全域規則
-project_A.db           資料庫（範例資料；只經 ops 寫入）
-pm/lib/                核心：ops.py（唯一寫入口）、dagcore、各領域 ops_*.py
-pm/skills/<11 個>/      SKILL.md + scripts + references
-specs/  arch/  dreaming/  domain/  handoff/    內容檔與交接資料
-dist/                  view.html、report.*（衍生檔，可重建）
-backups/               每批次前的 db 備份（不進版控）
-pm/tests/run_all.py    驗收測試（39 項，約 1 分鐘）
+PM_AGENT.md            entry: intent -> skill, global rules
+project_A.db           database (sample data; written only through ops)
+pm/lib/                core: ops.py (the only write entry), featuremap, ops_*.py per domain
+pm/skills/<10>/        SKILL.md + scripts + references
+specs/  arch/  handoff/    content files and handoff data (specs/requests/REQ-n/ holds each request)
+dist/                  view.html, report.* (derived, can be rebuilt)
+backups/               db backup before every batch (not in version control)
+pm/tests/run_all.py    acceptance tests (about a minute)
 ```
 
-## 開發者
+## For developers
 
-- 跑測試：`python pm/tests/run_all.py`（在暫存副本上跑，不會動到 `project_A.db`）。
-- 重建畫面：`python pm/skills/pm-view/scripts/build_view.py`。
-- 設計準則：只用標準函式庫；所有寫入走 `ops.apply_batch`（整批原子、`batch_id` 冪等、`meta.rev` 只在有實際變更時 +1、每筆變更寫 `events`）；`pm-handoff/scripts/` 自成一體，可原樣貼到 Claude Code。
+- Run the tests: `python pm/tests/run_all.py` (runs on a temporary copy, never touches `project_A.db`).
+- Rebuild the view: `python pm/skills/pm-view/scripts/build_view.py`.
+- Design rules: standard library only; every write goes through `ops.apply_batch` (atomic batches, idempotent `batch_id`, `meta.rev` +1 only on a real change, one `events` row per change); `pm-handoff/scripts/` is self-contained and can be pasted as it is into Claude Code.

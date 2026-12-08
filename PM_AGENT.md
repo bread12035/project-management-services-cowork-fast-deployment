@@ -1,81 +1,86 @@
-# PM_AGENT.md：專案管理系統入口
+# PM_AGENT.md: entry point of the project-management system
 
-> **每次對話先讀這份。** 它只做兩件事：告訴你「這個要求該讀哪個 skill」，以及「全域規則」。
-> 細節在各 skill 的 `SKILL.md` 與 `references/`，需要時才讀。這個資料夾附有**範例資料**（專案「訂單通知服務」），可以直接操作。
+> **Read this first in every conversation.** It does two things: it tells you which skill to read for a request, and it holds the global rules.
+> Details are in each skill's `SKILL.md` and `references/`; read them only when needed. This folder ships with **sample data** (the project "Order Notification Service") that you can work with right away.
 
-## 1. 全域規則（任何要求都適用）
+## 0. Before you start
 
-1. 只用 Python 3 標準函式庫，不 pip install、不連網。
-2. 資料庫只能經由 `pm/lib/ops.py` 的 `apply_batch()` 修改。不要直接用 sqlite3 寫入。各 CLI（`crud.py`、`dag.py`、`sdd.py`、`spec.py`、`arch.py`、`dream.py`…）都是它的單一 op 包裝；例外只有 `init_db.py`、`pm/lib/sample.py` 與測試。
-3. HTML 只由 `build_view.py` 產生，不要手寫。畫面是唯讀的，畫面上的修改只會變成 `pm-changes/1` JSON，貼回來由你套用。
-4. 套用 JSON 前先看 `batch_id`：已套用過的不重複套用。`expect` 不符時依 `--on-conflict`（預設 `skip`：略過衝突的 op、其餘照做）處理，把回傳的 `skipped` 與 `retry` 告訴使用者，由他決定要不要重貼 `retry`。
-5. 文字內容（plan.md、spec、筆記、wiki、domain）以**檔案**為準，db 只記路徑、hash、狀態。`dist/` 與 `plan.md` 是衍生檔，可重建。
-6. 算 hash 一律呼叫 `pm/skills/pm-handoff/scripts/hash.py`，不要自己寫第二份。
-7. 資料庫不開 WAL；`.db` 不放在 OneDrive／Dropbox 同步資料夾。
-8. 做不到的事要明說並改用備案，不要假裝成功。
-9. 與使用者溝通用繁體中文；程式碼與識別字用英文。範例資料一律標「範例資料」。
-10. 畫面樣式與版面：依 PM-PoC-UI-Spec 第 1、2、4 章（暖紙 Ivory、header＋左欄＋中欄＋右欄；顏色只用 `:root` token；不用外部字型）。主題與左右欄預設值放 `pm/config.json` 的 `theme`／`layout`，細節見 `pm/skills/pm-view/references/layout-rules.md`。
+Several `.db` files may exist in the repo. At the start of a session **list the available `.db` files and ask which one to use** (the repo currently has `project_A.db`). Use that file's data and the repo's `.py` scripts and skill docs as the tools of the project-management artifact.
 
-## 2. 意圖 → skill
+## 1. Global rules (apply to every request)
 
-| 分類 | 使用者說的話 | 讀這個 skill | 主要腳本 |
+1. Python 3 standard library only: no pip install, no network.
+2. The database changes only through `apply_batch()` in `pm/lib/ops.py`. Do not write with sqlite3 directly. The CLIs (`crud.py`, `feature.py`, `request.py`, `spec.py`, `arch.py`, ...) are single-op wrappers of it; the only exceptions are `init_db.py`, `pm/lib/sample.py` and tests.
+3. HTML is produced only by `build_view.py`; never write it by hand. The view is read-only: edits on the page (a board drag-and-drop included) only become `pm-changes/1` JSON that is pasted back for you to apply.
+4. Before applying JSON, check the `batch_id`: do not apply a batch twice. If `expect` does not match, follow `--on-conflict` (default `skip`: skip the conflicting op, apply the rest) and tell the user about `skipped` and `retry`; the user decides whether to paste `retry` again.
+5. Text content (specs, request backups, review reports) is **file-first**: the db keeps path, hash and status. `dist/` and the request files under `specs/requests/` are derived and can be rebuilt.
+6. Always compute hashes with `pm/skills/pm-handoff/scripts/hash.py`; do not write a second one.
+7. The database does not use WAL; do not keep the `.db` in a OneDrive / Dropbox synced folder.
+8. Say plainly what you cannot do and use the fallback; never pretend it worked.
+9. Talk to the user in the language they write in; code and identifiers stay in English. The view itself is English. Mark sample data as "Sample data".
+10. View style and layout: warm-paper Ivory, header + left + centre + right columns; colors only from the `:root` tokens; no external fonts. Theme and default panel state live in `theme` / `layout` of `pm/config.json`; details in `pm/skills/pm-view/references/layout-rules.md`.
+
+## 2. Intent -> skill
+
+| Category | What the user says | Read this skill | Main script |
 |---|---|---|---|
-| **A. 任務與時程** | 貼上 `pm-changes/1` JSON；`T-106 → 進行中`；新增／延後／刪除任務 | `pm-crud` | `crud.py` |
-| | 重複貼上、衝突、指令籃怎麼用 | `pm-basket` | `crud.py`（`basket.js` 在前端） |
-| **B. 畫面與報告** | 更新畫面、重建 artifact | `pm-view` | `build_view.py` |
-| | 更新報告、專案進度、風險 | `pm-report` | `report.py` |
-| **C. 需求與設計** | 展開 refactor、套用設計建議、同步規格 | `pm-spec` | `spec.py` |
-| | 開始 SDD、繼續 grill、拆子需求 | `pm-sdd`（會用 `grill-me`） | `sdd.py` |
-| | DAG、拆需求、commit、還原到 v0.2、關鍵路徑（歷史是一條線，沒有分支與合併） | `pm-dag` | `dag.py` |
-| | 評估架構、同步 infra、重畫架構圖 | `pm-arch`（會用 `diagram-design`） | `arch.py` |
-| **D. 知識** | 執行 Dreaming 1／2、核准 review、輸出 domain knowledge | `pm-dream` | `dream.py` |
-| **E. 交接** | 交接、commit、push 給 Code；貼上封包或回條 | `pm-handoff` | `handoff.py`、`hash.py` |
-| **F. 環境** | 初始化、重建、升級資料庫；載入範例資料 | `pm-db` | `init_db.py` |
+| **A. Tasks and schedule** | A pasted `pm-changes/1` JSON; `T-106 -> doing`; add / delay / delete a task | `pm-crud` | `crud.py` |
+| | Repeated paste, conflicts, how the basket works | `pm-basket` | `crud.py` (`basket.js` is the front end) |
+| **B. View and report** | Update the view, rebuild the artifact | `pm-view` | `build_view.py` |
+| | Update the report, project progress, risks | `pm-report` | `report.py` |
+| **C. Request & Design** | Pasted URD or conversation, "grill me", write the spec, review the spec, propose features | `pm-request` (uses `grill-me`, `plan-system-design`, `elephant-goldfish-doc-reviewer`) | `request.py` |
+| | Feature Map, add a feature, build order, what is blocked, link tasks | `pm-feature` | `feature.py` |
+| | Expand refactor, sync specs, adopt advice | `pm-spec` | `spec.py` |
+| | Design / redraw the architecture, assess features, sync infra, pick the drawing or design skill | `pm-arch` (uses the selected drawing skill, default `diagram-design`, and design skill, default `plan-system-design`) | `arch.py` |
+| **D. Handoff** | Hand off, commit, push to Code; a pasted packet or report | `pm-handoff` | `handoff.py`, `hash.py` |
+| **E. Environment** | Initialise, rebuild, upgrade the database; load sample data | `pm-db` | `init_db.py` |
 
-**搭配的既有 skills**（SDD 各階段才注入，不要一開始就全載）：
-需求→`grill-me`、`ryan-coding-skills`；設計→`plan-system-design`；規格寫完→`elephant-goldfish-doc-reviewer`；驗證→`code-sanity-security-check`。
+**Existing skills used with a request:** clarify -> `grill-me`; design -> `plan-system-design`; spec written -> `elephant-goldfish-doc-reviewer`; verification -> `code-sanity-security-check`. Load them when that step starts, not all at once.
 
-**聽不出分類時**：先問一句「你要改任務、看畫面、整理需求、交接，還是跑 Dreaming？」，不要猜。
+**When the category is unclear:** ask one line, "Do you want to change tasks, look at the view, work on a request, or hand something off?", and do not guess.
 
-## 3. 寫入路徑（一張圖記住）
+## 3. Write path (one picture)
 
 ```
-畫面操作 ──► 指令籃（localStorage）──► 複製 JSON ──► 貼給 agent
-聊天文字 ──► crud.py parse ───────────────────────────┤
-                                                      ▼
-                                       ops.apply_batch()  ← 唯一寫入口
-                                        │  冪等（batch_id）、整批原子、rev +1、寫 events
-                                        ▼
-                                   project_A.db ──► build_view.py ──► dist/view.html
+page action --> basket (localStorage) --> copy JSON --> paste to the agent
+chat text   --> crud.py parse -------------------------+
+                                                       v
+                                        ops.apply_batch()  <- the only write entry
+                                         |  idempotent (batch_id), atomic, rev +1, writes events
+                                         v
+                                    project_A.db --> build_view.py --> dist/view.html
 ```
 
-- 操作分三種：**W**（寫入）、**R**（請求，回傳 `agent_todo`，由你做完後用新的 batch 寫回）、**W+R**。
-- 交接是另一條路：`handoff.py` 自成一體，不讀 db。資料由 `crud.py export-items` 提供。
-- 每次 apply 之後，若使用者要看結果：`python pm/skills/pm-view/scripts/build_view.py`（有 artifact 功能就更新同一個）。
+- Ops come in three kinds: **W** (write), **R** (request: returns `agent_todo`, which you finish and write back with a new batch), **W+R**.
+- Handoff is a separate path: `handoff.py` is self-contained and does not read the db. `crud.py export-items` supplies the data.
+- After each apply, if the user wants to see the result: `python pm/skills/pm-view/scripts/build_view.py` (and update the same artifact if the artifact feature exists).
+- **Request & Design happens in the Cowork chat.** The user pastes a URD or a conversation and answers the Grill-me questions in the chat; you save, ask, write `spec.md`, rebuild the view and republish the artifact. The page only shows the result and offers copy-prompt cards.
 
-## 4. 資料夾速查
+## 4. Folder map
 
-| 路徑 | 用途 |
+| Path | Purpose |
 |---|---|
-| `project_A.db` | 資料庫（範例資料，rev 0；只經 ops 寫入） |
-| `pm/lib/` | 核心邏輯（`ops.py`、`dagcore.py`…） |
-| `pm/skills/<skill>/` | 每個 skill 的 SKILL.md、scripts、references |
-| `specs/plan.md`、`specs/openspec/<id>/spec.md` | 需求與規格（內容的真實來源） |
-| `arch/`、`dreaming/`、`domain/` | 架構圖與參考、筆記與 wiki、domain knowledge |
-| `handoff/{inbox,outbox,archive}/` | 交接封包、回條、`remotes.json` |
-| `dist/` | `view.html`、`report.*`（衍生檔，可重建） |
-| `backups/` | 每批次前的 db 備份（預設留 10 份，不進版控） |
+| `project_A.db` | Database (sample data, rev 0; written only through ops) |
+| `pm/lib/` | Core logic (`ops.py`, `featuremap.py`, `ops_request.py`, ...) |
+| `pm/skills/<skill>/` | SKILL.md, scripts and references of every skill |
+| `specs/openspec/<id>/spec.md` | OpenSpec specs |
+| `specs/requests/REQ-n/` | Per request: `spec.md`, `backup/` (URD, conversation, grill.md), `reviews/review-n.md` |
+| `arch/` | `skills/` (drawing and design skill stubs), `reference/` (infra catalog, patterns), diagrams |
+| `handoff/{inbox,outbox,archive}/` | Handoff packets, reports, `remotes.json` |
+| `dist/` | `view.html`, `report.*` (derived, can be rebuilt) |
+| `backups/` | db backup before every batch (10 kept by default, not in version control) |
 
-## 5. 想實際操作看看（建議順序）
+## 5. Try it (suggested order)
 
-1. 說「列出任務」→ `crud.py list`。
-2. 說「T-105 延後 3 天」→ `crud.py parse` 看解析結果 → `apply-batch --dry-run` → 正式套用；注意 T-108／T-109／T-110 會連動順延。
-3. 打開 `dist/view.html`（或 artifact）→ 在畫面上改幾件事 → 開「指令籃」→ 複製 → 貼給你 → 套用；同一份再貼一次會是 `already_applied`。
-4. 說「同步 infra」→ `arch.py infra-sync arch/reference/infra-catalog-next.json` → 看差異 → 套用更新 → 重新評估。
-5. 說「開始 SDD」或「繼續 grill」→ 回答 `sdd-2026-12-07-a` 的問題 → 採用子需求提案 → 結束並寫入 DAG。
-6. 說「交接 T-105 給 Code」→ `handoff.py commit` → 把封包貼到 Claude Code → 取回回條 → `handoff.py apply`。
-7. 想重來：`python pm/skills/pm-db/scripts/init_db.py --sample --force`。
+1. Say "list the tasks" -> `crud.py list`.
+2. Say "T-105 delay 3 days" -> `crud.py parse` -> `apply-batch --dry-run` -> apply; note that the following tasks shift too.
+3. Open `dist/view.html` (or the artifact) -> drag a card on the Board -> open the basket -> copy -> paste to the agent -> apply; pasting the same batch again gives `already_applied`.
+4. On **Request & Design** select REQ-2 -> copy the "Add a URD" prompt -> paste it in the chat with a short URD -> answer the Grill-me questions -> the agent writes the spec -> press **Review with /elephant-goldfish-doc-reviewer** -> accept or reject the findings -> accept the feature proposals -> finish.
+5. On **Feature Map** see the outline, the blocked features and the build order; on **Architecture** pick the drawing skill and the design skill and press "Ask agent to design".
+6. Say "sync infra" -> `arch.py infra-sync arch/reference/infra-catalog-next.json` -> read the diff -> apply -> reassess.
+7. Say "hand off T-105 to Code" -> `handoff.py commit` -> paste the packet into Claude Code -> bring the report back -> `handoff.py apply`.
+8. To start over: `python pm/skills/pm-db/scripts/init_db.py --sample --force`.
 
-## 6. 目前狀態
+## 6. Current state
 
-PoC 原型：資料庫、操作登記表、11 個 skill（SKILL.md＋腳本）、九頁畫面與指令籃、handoff/2、範例資料皆已就緒；自動化測試在 `pm/tests/run_all.py`。
+Prototype: database (schema v3), ops registry, skills (SKILL.md + scripts), a seven-page view with the basket (Request & Design, Board with drag and drop, Timeline, Feature Map, Architecture, Handoff, Report), handoff/3 and sample data are ready; automated tests are in `pm/tests/run_all.py`. The Dreaming and DAG / SDD parts of earlier versions were removed.

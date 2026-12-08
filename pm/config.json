@@ -1,33 +1,14 @@
 {
   "db": "project_A.db",
-  "project_name": "訂單通知服務",
+  "project_name": "Order Notification Service",
   "holidays": [],
   "backup_keep": 10,
   "completion_method": "average",
-  "dag_autocommit": true,
-  "dag_slice": "focus+descendants+upstream1",
-  "sdd_refresh_every": 3,
-  "stage_skills": {
-    "requirement": [
-      "grill-me",
-      "ryan-coding-skills"
-    ],
-    "spec": [
-      "ryan-coding-skills",
-      "elephant-goldfish-doc-reviewer"
-    ],
-    "design": [
-      "plan-system-design"
-    ],
-    "tasks": [
-      "ryan-coding-skills"
-    ],
-    "impl": [
-      "ryan-coding-skills"
-    ],
-    "verify": [
-      "code-sanity-security-check"
-    ]
+  "request_refresh_every": 3,
+  "request_skills": {
+    "clarify": "grill-me",
+    "design": "plan-system-design",
+    "review": "elephant-goldfish-doc-reviewer"
   },
   "side": "cowork",
   "theme": "ivory",

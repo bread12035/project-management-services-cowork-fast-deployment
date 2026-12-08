@@ -1,12 +1,12 @@
-# 風險規則（`pm/lib/reportcore.py`）
+# Risk rules (`pm/lib/reportcore.py`)
 
-| rule | 條件 |
+| rule | Condition |
 |---|---|
-| `overdue` | 結束日已過但還沒完成 |
-| `prereq_delay` | 前置任務來不及，使本任務無法按時開始 |
-| `due_soon` | 3 天內到期但進度不到一半 |
-| `approval_pending` | 任務 `approval=pending`（標題會寫已等幾天；有後續任務在等它時會列出） |
-| `no_owner` | 還沒完成的任務沒有負責人 |
-| `same_spec` | 兩個以上進行中的任務依同一份規格修改（可能互相衝突） |
+| `overdue` | The end date has passed but the task is not done |
+| `prereq_delay` | A prerequisite will be late, so this task cannot start on time |
+| `due_soon` | Due within 3 days but less than half done |
+| `approval_pending` | The task has `approval=pending` (the title says how many days it has waited; tasks waiting on it are listed) |
+| `no_owner` | An unfinished task has no owner |
+| `same_spec` | Two or more tasks in progress change things under the same spec (they may conflict) |
 
-`on_track`＝沒有 `overdue`／`prereq_delay` 風險。預計完成日由依賴與工作天算出。
+`on_track` = no `overdue` / `prereq_delay` risk. The expected finish date comes from the dependencies and working days.

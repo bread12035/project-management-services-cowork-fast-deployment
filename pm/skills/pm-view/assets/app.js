@@ -1,5 +1,6 @@
-/* app.js — 9 頁唯讀畫面（暖紙 Ivory、三欄外殼）。資料來自內嵌的 #pm-data；
- * 所有「改資料」的按鈕只會把 op 放進指令籃（basket.js）；左右欄、分組、篩選這類「怎麼看」只存 prefs（localStorage），不產生 op。 */
+/* app.js - the 7-page read-only view (warm-paper Ivory, three-column shell). Data comes from the embedded #pm-data.
+ * Every button that changes data only puts an op into the change basket (basket.js), drag-and-drop on the board included.
+ * "How to look" settings (side panels, grouping, filters) are view prefs in localStorage and never produce ops. */
 (function () {
   "use strict";
   var D = JSON.parse(document.getElementById("pm-data").textContent);
@@ -8,66 +9,82 @@
   var ST = window.PMBasket.store, PERSIST = window.PMBasket.persistent;
   var $top = document.getElementById("top"), $left = document.getElementById("left"), $center = document.getElementById("center"), $right = document.getElementById("right");
   var $over = document.getElementById("over"), $drawer = document.getElementById("drawer");
+  var F = D.features, R = D.requests, AR = D.arch;
 
-  // ---------- 小工具 ----------
-  var STATUS = { backlog: "Backlog", todo: "待辦", doing: "進行中", review: "Review", done: "完成" }, SORDER = ["backlog", "todo", "doing", "review", "done"];
-  var STAGES = ["需求", "設計", "開發", "Refactor", "測試", "驗證"];
-  var STAGE_CHIP = { "需求": "blue", "設計": "amber", "開發": "green", "測試": "purple", "驗證": "gray", Refactor: "pink" };
-  var FST = { done: ["完成", "st-done"], doing: ["進行中", "st-doing"], review: ["Review", "st-review"], draft: ["草稿", "st-review"], todo: ["未開始", "st-todo"] };
-  var PAGES = [
-    ["main", "看板", "M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v12h-4z"], ["timeline", "時程", "M4 6h10M8 12h12M6 18h9"],
-    ["dag", "需求 DAG", "M3 10h6v4H3zM15 4h6v4h-6zM15 16h6v4h-6zM9 12h3l3-6M12 12l3 6"], ["sdd", "SDD Session", "M4 5h16v11H9l-5 4z"],
-    ["spec", "需求與設計", "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"], ["arch", "系統架構", "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"],
-    ["dreaming", "Dreaming", "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"], ["handoff", "交接", "M4 8h14l-3-3M20 16H6l3 3"], ["report", "報告", "M5 20V10M12 20V4M19 20v-7"]];
+  // ---------- small helpers ----------
+  var STATUS = { backlog: "Backlog", todo: "To do", doing: "Doing", review: "Review", done: "Done" }, SORDER = ["backlog", "todo", "doing", "review", "done"];
+  var STAGES = ["Requirements", "Design", "Build", "Refactor", "Test", "Verify"];
+  var STAGE_CHIP = { Requirements: "blue", Design: "amber", Build: "green", Test: "purple", Verify: "gray", Refactor: "pink" };
+  var FEAT_STATUS = ["todo", "draft", "doing", "review", "done"], FST_LABEL = { todo: "Not started", draft: "Draft", doing: "Doing", review: "Review", done: "Done" };
+  var REQ_STEPS = ["intake", "clarifying", "spec", "review", "done"];
+  var REQ_LABEL = { intake: "Intake", clarifying: "Clarify", spec: "Spec & design", review: "Review", done: "Done", abandoned: "Abandoned" };
+  var ICON = { request: "M4 5h16v11H9l-5 4z", main: "M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v12h-4z", timeline: "M4 6h10M8 12h12M6 18h9",
+    features: "M3 10h6v4H3zM15 4h6v4h-6zM15 16h6v4h-6zM9 12h3l3-6M12 12l3 6", arch: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", handoff: "M4 8h14l-3-3M20 16H6l3 3", report: "M5 20V10M12 20V4M19 20v-7" };
+  var PAGES = [["request", "Request & Design"], ["main", "Board"], ["timeline", "Timeline"], ["features", "Feature Map"], ["arch", "Architecture"], ["handoff", "Handoff"], ["report", "Report"]];
   var ARROW_L = "M15 6l-6 6 6 6", ARROW_R = "M9 6l6 6-6 6";
+  var AW = 148, AH = 64;
 
   function esc(s) { return String(s == null ? "" : s).replace(/[&<>"']/g, function (c) { return { "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]; }); }
   function A(name, p) { return 'data-act="' + name + '"' + (p === undefined ? "" : ' data-p="' + esc(JSON.stringify(p)) + '"'); }
   function chip(t, k) { return '<span class="chip chip-' + (k || "gray") + '">' + esc(t) + "</span>"; }
   function byId(list, id) { for (var i = 0; i < list.length; i++) if (list[i].id === id) return list[i]; return null; }
   function task(id) { return byId(D.tasks, id); }
-  function md(s) { return s ? String(s).slice(5, 10).replace("-", "/") : "—"; }
+  function feat(id) { return byId(F.nodes, id); }
+  function md(s) { return s ? String(s).slice(5, 10).replace("-", "/") : "-"; }
   function dnum(s) { var p = String(s).slice(0, 10).split("-"); return Math.round(Date.UTC(+p[0], +p[1] - 1, +p[2]) / 864e5); }
   function dstr(n) { var d = new Date(n * 864e5); return (d.getUTCMonth() + 1 < 10 ? "0" : "") + (d.getUTCMonth() + 1) + "/" + (d.getUTCDate() < 10 ? "0" : "") + d.getUTCDate(); }
   function icon(d, sw, cls) { return '<svg class="' + (cls || "ico") + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="' + (sw || 1.8) + '" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="' + d + '"/></svg>'; }
-  function toast(t) { var e = document.createElement("div"); e.className = "toast"; e.setAttribute("role", "status"); e.textContent = t; document.body.appendChild(e); setTimeout(function () { e.remove(); }, 2200); }
-  function add(op, label) { var r = B.addOp(op, label); toast(r === "cancelled" ? "已抵銷指令籃裡相反的操作" : r === "merged" ? "已合併到指令籃" : "已放進指令籃"); }
-  function opJson(o) { return JSON.stringify(o); }
-  function opBox(o) { return '<div class="small mute">按下按鈕後，放進指令籃的內容：</div><pre class="code" id="oppreview">' + esc(opJson(o)) + "</pre>"; }
+  function toast(t) { var e = document.createElement("div"); e.className = "toast"; e.setAttribute("role", "status"); e.textContent = t; document.body.appendChild(e); setTimeout(function () { e.remove(); }, 2400); }
+  function add(op, label) { var r = B.addOp(op, label); toast(r === "cancelled" ? "Cancelled the opposite change already in the basket" : r === "merged" ? "Merged into the basket" : "Added to the basket"); }
   function stChip(s) { return chip(STATUS[s] || s, { done: "green", doing: "blue", review: "amber" }[s] || "gray"); }
-  function fChip(s) { var f = FST[s] || [s, "st-todo"]; return '<span class="chip ' + ({ done: "chip-green", doing: "chip-blue", review: "chip-amber", draft: "chip-amber" }[s] || "chip-gray") + '">' + f[0] + "</span>"; }
-  function isPend(id) { return B.ops().some(function (o) { return o.id === id || o.task === id || o.feature === id; }); }
-  function pendMark(id) { return isPend(id) ? ' <span class="chip pendmark">待送出</span>' : ""; }
+  function fChip(s) { return chip(FST_LABEL[s] || s, { done: "green", doing: "blue", review: "amber", draft: "amber" }[s] || "gray"); }
+  function fstClass(s) { return { done: "st-done", doing: "st-doing", review: "st-review", draft: "st-review" }[s] || "st-todo"; }
+  function isPend(id) { return B.ops().some(function (o) { return o.id === id || o.task === id || o.feature === id || o.request === id; }); }
+  function pendMark(id) { return isPend(id) ? ' <span class="chip pendmark">pending</span>' : ""; }
+  function bar(p, big) { return '<div class="bar' + (big ? " big" : "") + (p === 100 ? " ok" : "") + '"><i style="width:' + p + '%"></i></div>'; }
+  // very small markdown renderer for spec text and reports (headings, bullets, `code`, paragraphs)
+  function mdHtml(t) {
+    var out = [], inList = false;
+    function inl(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>"); }
+    String(t || "").split("\n").forEach(function (ln) {
+      var m;
+      if ((m = /^(#{1,4})\s+(.*)$/.exec(ln))) { if (inList) { out.push("</ul>"); inList = false; } out.push("<h" + (m[1].length + 2) + ' class="mdh">' + inl(m[2]) + "</h" + (m[1].length + 2) + ">"); }
+      else if ((m = /^\s*[-*]\s+(.*)$/.exec(ln))) { if (!inList) { out.push("<ul>"); inList = true; } out.push("<li>" + inl(m[1]) + "</li>"); }
+      else if (!ln.trim()) { if (inList) { out.push("</ul>"); inList = false; } }
+      else { if (inList) { out.push("</ul>"); inList = false; } out.push("<p>" + inl(ln) + "</p>"); }
+    });
+    if (inList) out.push("</ul>");
+    return '<div class="md">' + out.join("") + "</div>";
+  }
 
-  // ---------- prefs（只存「怎麼看」，不進 db、不產生 op）----------
+  // ---------- prefs (how to look only: never in the db, never an op) ----------
   var KEYP = function (n) { return "pm:" + D.project + ":" + n; };
   function load(n, def) { try { var s = ST.get(KEYP(n)); if (s) return JSON.parse(s); } catch (e) { /* ignore */ } return def; }
   function save(n, v) { try { ST.set(KEYP(n), JSON.stringify(v)); } catch (e) { /* ignore */ } }
-  var DEF = { page: "main", left: "full", right: "open", group: "status", stage: "all", owner: "all", showPct: true, showSpec: true,
-    tlRange: "all", tlPrereq: true, tlMine: false, dagStatus: { done: true, doing: true, review: true, todo: true }, dagCrit: false, dagVer: "current",
-    specStatus: "all", specChanged: false, hScn: "task", algo: "", showRem: false, dreamScope: { project: true, folder: true, inbox: true } };
+  var DEF = { page: "request", left: "full", right: "open", group: "status", stage: "all", owner: "all", showPct: true, showSpec: true,
+    tlRange: "all", tlPrereq: true, tlMine: false, fmView: "map", fmStatus: "all", fmHideDone: false, hScn: "task", algo: "", showRem: false };
   var saved = load("prefs", null), P = {}, k0;
   for (k0 in DEF) P[k0] = saved && saved[k0] !== undefined && typeof saved[k0] === typeof DEF[k0] ? saved[k0] : DEF[k0];
-  P.dagStatus = Object.assign({}, DEF.dagStatus, saved && saved.dagStatus); P.dreamScope = Object.assign({}, DEF.dreamScope, saved && saved.dreamScope);
   if (!(saved && (saved.left === "full" || saved.left === "rail"))) P.left = (CFG.layout && CFG.layout.left) || "full";
-  if (!(saved && (saved.right === "open" || saved.right === "closed"))) P.right = window.innerWidth < 1100 ? "closed" : ((CFG.layout && CFG.layout.right) || "open");   // 只在第一次載入時決定
+  if (!(saved && (saved.right === "open" || saved.right === "closed"))) P.right = window.innerWidth < 1100 ? "closed" : ((CFG.layout && CFG.layout.right) || "open");   // decided on the first load only
   if (!P.algo) P.algo = (D.config && D.config.completion_method) || "average";
   function setP(k, v) { P[k] = v; save("prefs", P); }
   save("prefs", P);
 
-  // seen：自上次來訪的新增／變更
+  // seen: what is new or changed since the last visit
   var CH = {}, seen = load("seen", null);
   (function () { var cur = {}; D.tasks.forEach(function (t) { cur[t.id] = [t.status, t.pct, t.owner, t.start_date, t.end_date, t.approval, t.handoff_state].join("|"); });
-    if (seen && seen.tasks) for (var id in cur) if (seen.tasks[id] !== cur[id]) CH[id] = seen.tasks[id] ? "變更" : "新增";
+    if (seen && seen.tasks) for (var id in cur) if (seen.tasks[id] !== cur[id]) CH[id] = seen.tasks[id] ? "changed" : "new";
     save("seen", { last_seen_rev: D.rev, tasks: cur }); })();
   var NOTES = load("notes", {});
 
-  // ---------- 暫存狀態（不存）----------
-  var S = { sel: { main: "T-103", timeline: "T-105", dag: "F1-3" }, shift: 3, newFeat: "", cmp: false, archNode: null, diff: null, resolution: {}, sddAns: "", planPrev: false,
-    h: { to: "person:同事 A", when: "確認後立即生效", role: "保留唯讀", note: "", stack: false, preview: false }, sent: false, drawer: false };
-  function route() { var r = (location.hash || "").replace(/^#\/?/, ""); return PG[r] ? r : (PG[P.page] ? P.page : "main"); }
+  // ---------- transient state (not saved) ----------
+  var firstPend = D.tasks.filter(function (t) { return t.approval === "pending"; })[0] || D.tasks[0] || {};
+  var S = { sel: { main: firstPend.id, timeline: firstPend.id, features: (F.roots || [])[0], request: R.current || (R.list[0] && R.list[0].id) || null },
+    shift: 3, archNode: null, diff: null, h: { to: (D.handoff.receivers[0] || {}).id || "", note: "", stack: false, preview: false }, sent: false, drawer: false, drag: null };
+  function route() { var r = (location.hash || "").replace(/^#\/?/, ""); return PG[r] ? r : (PG[P.page] ? P.page : "request"); }
 
-  // ---------- 表單 modal ----------
+  // ---------- form modal ----------
   function closeModal() { $over.innerHTML = ""; draw(); }
   function form(title, fields, submit, btn, extra) {
     var h = '<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="' + esc(title) + '"><h2>' + esc(title) + "</h2>" + (extra || "");
@@ -77,7 +94,7 @@
       else if (f.type === "textarea") h += '<textarea name="' + f.k + '">' + esc(f.value || "") + "</textarea>";
       else h += '<input name="' + f.k + '" type="' + (f.type || "text") + '" value="' + esc(f.value == null ? "" : f.value) + '"' + (f.ph ? ' placeholder="' + esc(f.ph) + '"' : "") + ' style="width:100%">';
     });
-    h += '<div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-m="cancel">取消</button><button class="btn pri" data-m="ok">' + esc(btn || "放進指令籃") + "</button></div></div></div>";
+    h += '<div class="row" style="margin-top:12px"><span class="sp"></span><button class="btn" data-m="cancel">Cancel</button><button class="btn pri" data-m="ok">' + esc(btn || "Add to basket") + "</button></div></div></div>";
     $over.innerHTML = h;
     var root = $over.firstChild, first = root.querySelector("input,select,textarea"); if (first) first.focus();
     root.addEventListener("click", function (e) {
@@ -87,6 +104,29 @@
     });
     root.addEventListener("keydown", function (e) { if (e.key === "Escape") closeModal(); });
   }
+  function csv(s) { return String(s || "").split(/[,\s]+/).filter(Boolean); }
+
+  // ---------- tasks: pending overlay, field setter, modals ----------
+  function eff(t) {                                               // the task as it will look once the basket is applied
+    var o = null; B.ops().forEach(function (x) { if (x.op === "task.set" && x.id === t.id) o = x; });
+    if (!o) return t;
+    var c = Object.assign({}, t); for (var k in o) if (k !== "op" && k !== "id" && k !== "expect" && k !== "_label") c[k] = o[k];
+    if (o.status === "done" && o.pct === undefined) c.pct = 100;
+    c._pend = true; return c;
+  }
+  function setTaskField(id, field, value, label) {                 // one field of a task: merges into the basket, and going back to the saved value removes it
+    var t = task(id), L = B.ops(), op = null, i;
+    for (i = 0; i < L.length; i++) if (L[i].op === "task.set" && L[i].id === id) { op = L[i]; break; }
+    if (String(value == null ? "" : value) === String(t[field] == null ? "" : t[field])) {
+      if (op && field in op) {
+        delete op[field]; if (op.expect) delete op.expect[field];
+        if (!Object.keys(op).some(function (k) { return k !== "op" && k !== "id" && k !== "expect" && k !== "_label"; })) L.splice(i, 1);
+        B.save(); toast("Back to the saved value; removed from the basket");
+      }
+      return;
+    }
+    var o = { op: "task.set", id: id, expect: {} }; o[field] = value; o.expect[field] = t[field]; add(o, label);
+  }
   function taskModal(id) {
     var o = task(id), deps = o.deps || [], others = D.tasks.filter(function (x) { return x.id !== id; });
     function fld(k, label, type, val, opts) {
@@ -95,108 +135,113 @@
       else c += '<input id="f_' + k + '" name="' + k + '" type="' + type + '" value="' + esc(val) + '">';
       return c + "</div>";
     }
-    var h = '<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="編輯 ' + id + '"><div class="row"><h2>' + esc(id) + " " + esc(o.title) + '</h2><span class="sp"></span><button class="btn sm" data-m="cancel" aria-label="關閉">✕</button></div>' +
-      '<div class="small mute">只會把修改放進指令籃，不會改這裡的資料。</div>' +
-      '<div class="row sm13">前置：' + (deps.length ? deps.map(function (d) { return chip(d) + '<button class="btn sm" data-rm="' + d + '" aria-label="移除前置 ' + d + '">✕</button>'; }).join(" ") : "無") + "</div>" +
+    var h = '<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="Edit ' + id + '"><div class="row"><h2>' + esc(id) + " " + esc(o.title) + '</h2><span class="sp"></span><button class="btn sm" data-m="cancel" aria-label="Close">✕</button></div>' +
+      '<div class="small mute">Changes go into the basket only; nothing here is saved to the database.</div>' +
+      '<div class="row sm13">Prerequisites: ' + (deps.length ? deps.map(function (d) { return chip(d) + '<button class="btn sm" data-rm="' + d + '" aria-label="Remove prerequisite ' + d + '">✕</button>'; }).join(" ") : "none") + "</div>" +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 12px">' +
-      fld("status", "狀態", "select", o.status, SORDER.map(function (k) { return { v: k, l: STATUS[k] }; })) + fld("pct", "進度 %", "number", o.pct) +
-      fld("stage", "階段", "select", o.stage, STAGES) + fld("owner", "負責人", "text", o.owner || "") +
-      fld("start_date", "開始", "date", o.start_date || "") + fld("end_date", "結束", "date", o.end_date || "") +
-      fld("approval", "核准", "select", o.approval, ["none", "pending", "approved"]) + fld("title", "標題", "text", o.title) + "</div>" +
-      '<div class="row" style="margin-top:8px"><button class="btn pri" data-m="save">儲存修改</button><label class="sr-only" for="f_dep">加前置任務</label><select id="f_dep" data-sel="dep"><option value="">＋前置任務…</option>' + others.map(function (x) { return '<option value="' + x.id + '">' + x.id + " " + esc(x.title) + "</option>"; }).join("") + "</select></div>" +
-      '<div class="row">延後 <input data-days aria-label="工作天" type="number" value="1" style="width:72px"> 工作天 <button class="btn sm" data-m="shift">延後（連動後續）</button><button class="btn sm" data-m="early">提前</button><span class="sp"></span>' +
-      (o.handoff_state === "pending" ? '<button class="btn sm" data-m="confirm">確認交接</button>' : "") + '<button class="btn sm" data-m="remove">刪除</button></div></div></div>';
+      fld("status", "Status", "select", o.status, SORDER.map(function (k) { return { v: k, l: STATUS[k] }; })) + fld("pct", "Progress %", "number", o.pct) +
+      fld("stage", "Stage", "select", o.stage, STAGES) + fld("owner", "Owner", "text", o.owner || "") +
+      fld("start_date", "Start", "date", o.start_date || "") + fld("end_date", "End", "date", o.end_date || "") +
+      fld("approval", "Approval", "select", o.approval, ["none", "pending", "approved"]) + fld("title", "Title", "text", o.title) + "</div>" +
+      '<div class="row" style="margin-top:8px"><button class="btn pri" data-m="save">Save changes</button><label class="sr-only" for="f_dep">Add prerequisite</label><select id="f_dep" data-sel="dep"><option value="">+ Prerequisite…</option>' + others.map(function (x) { return '<option value="' + x.id + '">' + x.id + " " + esc(x.title) + "</option>"; }).join("") + "</select></div>" +
+      '<div class="row">Push back <input data-days aria-label="Working days" type="number" value="1" style="width:72px"> working days <button class="btn sm" data-m="shift">Push back (moves followers)</button><button class="btn sm" data-m="early">Pull forward</button><span class="sp"></span>' +
+      (o.handoff_state === "pending" ? '<button class="btn sm" data-m="confirm">Confirm handoff</button>' : "") + '<button class="btn sm" data-m="remove">Delete</button></div></div></div>';
     $over.innerHTML = h;
     var root = $over.firstChild;
-    root.addEventListener("change", function (e) { if (e.target.getAttribute("data-sel") === "dep" && e.target.value) { add({ op: "dep.add", task: id, after: e.target.value }, id + " 前置 + " + e.target.value); closeModal(); } });
+    root.addEventListener("change", function (e) { if (e.target.getAttribute("data-sel") === "dep" && e.target.value) { add({ op: "dep.add", task: id, after: e.target.value }, id + " prerequisite + " + e.target.value); closeModal(); } });
     root.addEventListener("keydown", function (e) { if (e.key === "Escape") closeModal(); });
     root.addEventListener("click", function (e) {
       var m = e.target.getAttribute && e.target.getAttribute("data-m"), rm = e.target.getAttribute && e.target.getAttribute("data-rm");
       if (e.target === root || m === "cancel") return closeModal();
-      if (rm) { add({ op: "dep.remove", task: id, after: rm }, id + " 前置 − " + rm); return closeModal(); }
+      if (rm) { add({ op: "dep.remove", task: id, after: rm }, id + " prerequisite - " + rm); return closeModal(); }
       var days = parseInt(root.querySelector("[data-days]").value, 10) || 0;
-      if (m === "shift" || m === "early") { add({ op: "task.shift", id: id, days: m === "shift" ? days : -days }, id + (m === "shift" ? " 延後 " : " 提前 ") + days + " 工作天"); return closeModal(); }
-      if (m === "remove") { add({ op: "task.remove", id: id, confirm: true }, "刪除 " + id); return closeModal(); }
-      if (m === "confirm") { add({ op: "handoff.confirm", id: id }, id + " 確認交接"); return closeModal(); }
+      if (m === "shift" || m === "early") { add({ op: "task.shift", id: id, days: m === "shift" ? days : -days }, id + (m === "shift" ? " pushed back " : " pulled forward ") + days + " working days"); return closeModal(); }
+      if (m === "remove") { add({ op: "task.remove", id: id, confirm: true }, "Delete " + id); return closeModal(); }
+      if (m === "confirm") { add({ op: "handoff.confirm", id: id }, id + " handoff confirmed"); return closeModal(); }
       if (m === "save") {
         var op = { op: "task.set", id: id, expect: {} }, n = 0, parts = [];
         ["status", "pct", "stage", "owner", "start_date", "end_date", "approval", "title"].forEach(function (k) {
           var el = root.querySelector('[name="' + k + '"]'), v = el.value; if (k === "pct") v = parseInt(v, 10) || 0; if (v === "" && /date|owner/.test(k)) v = null;
           if (String(v == null ? "" : v) !== String(o[k] == null ? "" : o[k])) { op[k] = v; op.expect[k] = o[k]; n++; parts.push(k + "=" + v); }
         });
-        if (!n) { closeModal(); return toast("沒有變更"); }
-        add(op, id + "：" + parts.join("、")); closeModal();
+        if (!n) { closeModal(); return toast("No changes"); }
+        add(op, id + ": " + parts.join(", ")); closeModal();
       }
     });
     var f0 = root.querySelector("select,input"); if (f0) f0.focus();
   }
   function newTaskModal() {
-    form("新增任務", [{ k: "title", label: "標題" }, { k: "stage", label: "階段", type: "select", options: STAGES, value: "開發" }, { k: "owner", label: "負責人" }, { k: "start_date", label: "開始", type: "date" }, { k: "end_date", label: "結束", type: "date" }, { k: "after", label: "前置任務（逗號分隔，可留空）", ph: "T-105,T-106" }], function (v) {
-      if (!v.title) { toast("請填標題"); return false; }
+    form("New task", [{ k: "title", label: "Title" }, { k: "stage", label: "Stage", type: "select", options: STAGES, value: "Build" }, { k: "owner", label: "Owner" }, { k: "start_date", label: "Start", type: "date" }, { k: "end_date", label: "End", type: "date" }, { k: "after", label: "Prerequisite tasks (comma separated, optional)", ph: "T-105,T-106" }], function (v) {
+      if (!v.title) { toast("Please enter a title"); return false; }
       var o = { op: "task.add", title: v.title, stage: v.stage }; if (v.owner) o.owner = v.owner; if (v.start_date) o.start_date = v.start_date; if (v.end_date) o.end_date = v.end_date;
-      var af = v.after.split(/[,，\s]+/).filter(Boolean); if (af.length) o.after = af;
-      add(o, "新增任務 " + v.title);
+      var af = csv(v.after); if (af.length) o.after = af;
+      add(o, "New task " + v.title);
     });
   }
 
-  // ---------- 左欄控制項（四種）----------
+  // ---------- left-panel controls ----------
   function selectCtl(label, act, val, opts) { return '<label class="fld">' + esc(label) + '<select ' + A(act) + ">" + opts.map(function (o) { return '<option value="' + esc(o[0]) + '"' + (String(o[0]) === String(val) ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select></label>"; }
   function segCtl(label, act, val, opts) { return '<div class="fld" role="group" aria-label="' + esc(label) + '">' + esc(label) + '<div class="seg">' + opts.map(function (o) { return '<button class="btn' + (String(o[0]) === String(val) ? " on" : "") + '" aria-pressed="' + (String(o[0]) === String(val)) + '" ' + A(act, o[0]) + ">" + esc(o[1]) + "</button>"; }).join("") + "</div></div>"; }
   function switchCtl(label, act, on, sub, p) { return '<button class="switch" role="switch" aria-checked="' + !!on + '" ' + A(act, p) + "><span>" + esc(label) + (sub ? "<small>" + esc(sub) + "</small>" : "") + '</span><span class="tg"></span></button>'; }
-  function chkCtl(label, act, on, p) { return '<label class="chk"><input type="checkbox" ' + (on ? "checked " : "") + A(act, p) + "> " + esc(label) + "</label>"; }
   function setH(t) { return '<div class="set-h" style="margin:0">' + esc(t) + "</div>"; }
 
-  // ---------- 共用：任務詳情（右欄）----------
+  // ---------- shared: task detail (right panel) ----------
   function waitDays(t) { return t.approval_at ? Math.max(0, dnum(D.today) - dnum(t.approval_at)) : 0; }
   function tags(t, big) {
-    return (t.approval === "pending" ? '<div class="' + (big ? "warnbar" : "tag w") + '">等你核准 · 已等 ' + waitDays(t) + " 天</div>" : "") +
-      (t.handoff_state === "pending" ? '<div class="' + (big ? "infobar" : "tag i") + '">已交接給「' + esc(t.handoff_to) + "」· 待確認</div>" : "");
+    return (t.approval === "pending" ? '<div class="' + (big ? "warnbar" : "tag w") + '">Waiting for your approval · ' + waitDays(t) + " days</div>" : "") +
+      (t.handoff_state === "pending" ? '<div class="' + (big ? "infobar" : "tag i") + '">Handed to "' + esc(t.handoff_to) + '" · awaiting confirmation</div>' : "");
   }
-  function noteBox(id) { return '<label class="fld">私人備註（只存在這個瀏覽器，不會送給 Claude）<textarea data-note="' + esc(id) + '" aria-label="' + esc(id) + ' 的私人備註">' + esc(NOTES[id] || "") + "</textarea></label>"; }
+  function noteBox(id) { return '<label class="fld">Private note (stays in this browser, never sent to Claude)<textarea data-note="' + esc(id) + '" aria-label="Private note for ' + esc(id) + '">' + esc(NOTES[id] || "") + "</textarea></label>"; }
+  function featsOfTask(id) { return F.nodes.filter(function (f) { return f.own_tasks.indexOf(id) >= 0; }); }
 
-  // ---------- 頁面：①看板 ----------
-  function nextStatus(t) { var i = SORDER.indexOf(t.status); return t.status === "done" ? "review" : SORDER[i + 1]; }
+  // ---------- page: Board (drag and drop) ----------
   function boardTasks() {
-    return D.tasks.filter(function (t) { return (P.stage === "all" || t.stage === P.stage) && (P.owner === "all" || (P.owner === "you" ? /你/.test(t.owner || "") : /claude/i.test(t.owner || ""))); });
+    return D.tasks.map(eff).filter(function (t) { return (P.stage === "all" || t.stage === P.stage) && (P.owner === "all" || (P.owner === "you" ? /you/i.test(t.owner || "") : /claude/i.test(t.owner || ""))); });
+  }
+  function boardCols() {
+    return P.group === "stage" ? STAGES.map(function (s) { return { k: s, field: "stage", name: s, dot: "dotc-" + STAGE_CHIP[s], f: function (t) { return t.stage === s; } }; }) :
+      SORDER.map(function (s) { return { k: s, field: "status", name: STATUS[s], dot: "dot-" + s, f: function (t) { return t.status === s; } }; });
   }
   var BOARD = {
-    head: function () { var n = boardTasks().length; return { title: "任務看板", sub: "每張卡片是一個任務。點卡片會在右邊顯示詳情；卡片進到 Review 後，要你核准才會移到完成。卡片的「交接」在右邊詳情裡，可以把任務交給同事或 Claude agent。", act: '<span class="small mute">' + n + " 張卡片 · 依" + (P.group === "stage" ? "階段" : "狀態") + '分欄</span><button class="btn pri" ' + A("newtask") + ">＋ 新任務</button>" }; },
-    left: function () { return selectCtl("階段", "setStage", P.stage, [["all", "全部"]].concat(STAGES.map(function (s) { return [s, s]; }))) + selectCtl("負責人", "setOwner", P.owner, [["all", "全部"], ["you", "你"], ["claude", "Claude"]]) +
-      segCtl("分組方式", "setGroup", P.group, [["status", "依狀態"], ["stage", "依階段"]]) + switchCtl("顯示進度條", "togPct", P.showPct) + switchCtl("顯示 spec 名稱", "togSpec", P.showSpec); },
+    head: function () { var n = boardTasks().length; return { title: "Task board", sub: "Drag a card to another column to change its " + (P.group === "stage" ? "stage" : "status") + ". Nothing is saved until you send the basket to Cowork. Click a card for details.", act: '<span class="small mute">' + n + " cards · grouped by " + (P.group === "stage" ? "stage" : "status") + '</span><button class="btn pri" ' + A("newtask") + ">+ New task</button>" }; },
+    left: function () { return selectCtl("Stage", "setStage", P.stage, [["all", "All"]].concat(STAGES.map(function (s) { return [s, s]; }))) + selectCtl("Owner", "setOwner", P.owner, [["all", "All"], ["you", "You"], ["claude", "Claude"]]) +
+      segCtl("Group by", "setGroup", P.group, [["status", "Status"], ["stage", "Stage"]]) + switchCtl("Show progress bars", "togPct", P.showPct) + switchCtl("Show spec names", "togSpec", P.showSpec); },
     center: function () {
-      var L = boardTasks(), cols = P.group === "stage" ? STAGES.map(function (s) { return { k: s, name: s, dot: "dotc-" + STAGE_CHIP[s], f: function (t) { return t.stage === s; } }; }) :
-        SORDER.map(function (s) { return { k: s, name: STATUS[s], dot: "dot-" + s, f: function (t) { return t.status === s; } }; });
+      var L = boardTasks(), cols = boardCols();
       return '<div class="board">' + cols.map(function (c) {
         var cards = L.filter(c.f);
-        return '<section class="bcol" aria-label="' + esc(c.name) + '"><div class="ch"><span class="dot ' + c.dot + '"></span>' + esc(c.name) + '<span class="n">' + cards.length + "</span></div>" +
+        return '<section class="bcol" data-col="' + esc(c.k) + '" aria-label="' + esc(c.name) + '"><div class="ch"><span class="dot ' + c.dot + '"></span>' + esc(c.name) + '<span class="n">' + cards.length + "</span></div>" +
           (cards.map(function (t) {
-            return '<button class="kcard" aria-pressed="' + (S.sel.main === t.id) + '" ' + A("selTask", ["main", t.id]) + '><div class="row"><span class="id' + (CH[t.id] ? " newdot" : "") + '">' + t.id + "</span>" + chip(t.stage, STAGE_CHIP[t.stage]) + (CH[t.id] ? '<span class="small mute">' + CH[t.id] + "</span>" : "") + pendMark(t.id) + "</div>" +
+            return '<div class="kcard" draggable="true" role="button" tabindex="0" data-card="' + t.id + '" aria-pressed="' + (S.sel.main === t.id) + '" ' + A("selTask", ["main", t.id]) + '><div class="row"><span class="id' + (CH[t.id] ? " newdot" : "") + '">' + t.id + "</span>" + chip(t.stage, STAGE_CHIP[t.stage]) + (CH[t.id] ? '<span class="small mute">' + CH[t.id] + "</span>" : "") + (t._pend ? ' <span class="chip pendmark">moved · pending</span>' : pendMark(t.id)) + "</div>" +
               '<div class="t">' + esc(t.title) + "</div>" + (P.showSpec && t.spec_id ? '<div class="id">spec · ' + esc(t.spec_id) + "</div>" : "") + tags(t) +
-              (P.showPct ? '<div class="pg"><div class="bar' + (t.pct === 100 ? " ok" : "") + '"><i style="width:' + t.pct + '%"></i></div>' + t.pct + "%</div>" : "") +
-              '<div class="ft"><b>' + esc(t.owner || "未指派") + "</b><span>" + md(t.end_date) + "</span></div></button>";
-          }).join("") || '<div class="small mute" style="padding:8px">沒有符合的卡片</div>') + "</section>";
-      }).join("") + "</div>";
+              (P.showPct ? '<div class="pg">' + bar(t.pct) + t.pct + "%</div>" : "") +
+              '<div class="ft"><b>' + esc(t.owner || "Unassigned") + "</b><span>" + md(t.end_date) + "</span></div></div>";
+          }).join("") || '<div class="small mute dropnote">' + (L.length ? "Drop a card here" : "No matching cards") + "</div>") + "</section>";
+      }).join("") + "</div>" + '<p class="hint">Drag and drop only adds a change to the basket (the card shows a "pending" mark). Dragging a card back to its saved column removes the change. On a touch screen use the Move to menu in the details panel.</p>';
     },
-    right: function () { var t = task(S.sel.main) || D.tasks[0]; return t ? taskPane(t, "board") : '<div class="small mute">沒有任務</div>'; }
+    right: function () { var t = task(S.sel.main) || D.tasks[0]; return t ? taskPane(eff(t), "board") : '<div class="small mute">No tasks</div>'; }
   };
+  function moveOptions(field) { return field === "stage" ? STAGES.map(function (s) { return [s, s]; }) : SORDER.map(function (s) { return [s, STATUS[s]]; }); }
   function taskPane(t, mode) {
-    var h = '<div class="rt-h">' + (mode === "board" ? "選取的任務" : "選取的列") + '</div><div class="row"><span class="mono small mute">' + t.id + "</span>" + chip(t.stage, STAGE_CHIP[t.stage]) + pendMark(t.id) + "</div>" +
+    var db = task(t.id), h = '<div class="rt-h">' + (mode === "board" ? "Selected task" : "Selected row") + '</div><div class="row"><span class="mono small mute">' + t.id + "</span>" + chip(t.stage, STAGE_CHIP[t.stage]) + pendMark(t.id) + "</div>" +
       '<h2 class="serif" style="font-size:18px;line-height:1.4">' + esc(t.title) + "</h2>" + tags(t, true);
+    var fs = featsOfTask(t.id);
     if (mode === "board") {
-      h += '<div class="kv"><div>狀態</div><div>' + stChip(t.status) + "</div><div>負責</div><div>" + esc(t.owner || "—") + "</div><div>到期</div><div>" + md(t.end_date) + "</div><div>進度</div><div>" + t.pct + "%</div><div>spec</div><div class=\"mono\">" + esc(t.spec_id || "—") + "</div><div>skill</div><div class=\"mono\">" + esc(t.skill || "—") + "</div></div>";
-      var op = t.approval === "pending" ? { op: "task.set", id: t.id, approval: "approved", expect: { approval: "pending" } } : { op: "task.set", id: t.id, status: nextStatus(t), expect: { status: t.status } };
-      h += opBox(op) + '<div class="row"><button class="btn pri" ' + A("addop", [op, t.approval === "pending" ? "核准 " + t.id : t.id + " → " + STATUS[nextStatus(t)]]) + ">" + (t.approval === "pending" ? "核准" : "移到「" + STATUS[nextStatus(t)] + "」") + '</button><a class="btn" href="#handoff" ' + A("gohand", "task") + ">交接</a></div>";
+      var field = P.group === "stage" ? "stage" : "status";
+      h += '<div class="kv"><div>Status</div><div>' + stChip(t.status) + "</div><div>Owner</div><div>" + esc(t.owner || "-") + "</div><div>Due</div><div>" + md(t.end_date) + "</div><div>Progress</div><div>" + t.pct + "%</div><div>Spec</div><div class=\"mono\">" + esc(t.spec_id || "-") + "</div><div>Features</div><div>" + (fs.map(function (f) { return '<a href="#features" ' + A("selFeat", f.id) + ">" + esc(f.id) + "</a>"; }).join(", ") || "-") + "</div></div>";
+      h += '<label class="fld">Move to (same as dragging)<select ' + A("moveTask", [t.id, field]) + ">" + moveOptions(field).map(function (o) { return '<option value="' + esc(o[0]) + '"' + (t[field] === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select></label>";
+      h += '<div class="row">' + (t.approval === "pending" ? '<button class="btn pri" ' + A("approve", t.id) + ">Approve</button>" : "") + '<a class="btn" href="#handoff" ' + A("gohand", "task") + ">Hand off</a></div>";
     } else {
-      var deps = (t.deps || []).join("、") || "—";
-      h += '<div class="kv"><div>負責</div><div>' + esc(t.owner || "—") + "</div><div>前置</div><div>" + esc(deps) + "</div><div>開始</div><div>" + md(t.start_date) + "</div><div>結束</div><div>" + md(t.end_date) + "</div><div>工作天</div><div>" + t.workdays + "</div><div>完成</div><div>" + t.pct + "%</div></div>";
-      var so = { op: "task.shift", id: t.id, days: S.shift, expect: { end_date: t.end_date } };
-      h += '<div class="rt-h">順延</div>' + segCtl("天數", "setShift", S.shift, [[-1, "−1 天"], [1, "+1 天"], [3, "+3 天"]]) + opBox(so) +
-        '<div class="row"><button class="btn pri" ' + A("addop", [so, t.id + " " + (S.shift > 0 ? "延後 " : "提前 ") + Math.abs(S.shift) + " 工作天"]) + '>放進指令籃</button><a class="btn" href="#handoff" ' + A("gohand", "task") + ">交接</a></div>";
+      var deps = (t.deps || []).join(", ") || "-";
+      h += '<div class="kv"><div>Owner</div><div>' + esc(t.owner || "-") + "</div><div>Needs</div><div>" + esc(deps) + "</div><div>Start</div><div>" + md(t.start_date) + "</div><div>End</div><div>" + md(t.end_date) + "</div><div>Working days</div><div>" + t.workdays + "</div><div>Done</div><div>" + t.pct + "%</div></div>";
+      var so = { op: "task.shift", id: t.id, days: S.shift, expect: { end_date: db.end_date } };
+      h += '<div class="rt-h">Push back</div>' + segCtl("Days", "setShift", S.shift, [[-1, "-1 day"], [1, "+1 day"], [3, "+3 days"]]) +
+        '<div class="row"><button class="btn pri" ' + A("addop", [so, t.id + (S.shift > 0 ? " pushed back " : " pulled forward ") + Math.abs(S.shift) + " working days"]) + '>Add to basket</button><a class="btn" href="#handoff" ' + A("gohand", "task") + ">Hand off</a></div>";
     }
-    return h + '<div class="row"><button class="btn sm" ' + A("taskedit", t.id) + ">編輯欄位…</button></div>" + noteBox(t.id);
+    return h + '<div class="row"><button class="btn sm" ' + A("taskedit", t.id) + ">Edit fields…</button></div>" + noteBox(t.id);
   }
 
-  // ---------- 頁面：②時程 ----------
+  // ---------- page: Timeline ----------
   function tlWindow() {
     var T = D.tasks.filter(function (t) { return t.start_date && t.end_date; }), today = dnum(D.today), a, b, d;
     if (P.tlRange === "week") { d = new Date(today * 864e5).getUTCDay(); a = today - ((d + 6) % 7); b = a + 6; }
@@ -205,216 +250,207 @@
     return { a: a, b: b, n: b - a + 1, today: today, T: T };
   }
   var TIMELINE = {
-    head: function () { return { title: "時程：大表加 Gantt", sub: "左邊是任務大表，右邊每列一條時間條，階梯狀就是 waterfall。藍線是今天。", act: '<span class="legend"><span><i style="background:var(--accent)"></i>已完成部分</span><span><i style="background:var(--ring)"></i>尚未完成</span><span><i class="lg-done"></i>已完成任務</span></span><button class="btn pri" ' + A("newtask") + ">＋ 新任務</button>" }; },
-    left: function () { return selectCtl("時間範圍", "setRange", P.tlRange, [["all", "全部"], ["week", "本週"], ["month", "本月"]]) + switchCtl("標出前置任務", "togPrereq", P.tlPrereq) + switchCtl("只看我的", "togMine", P.tlMine); },
+    head: function () { return { title: "Timeline: table plus Gantt", sub: "The table on the left lists the tasks; each row has a time bar on the right, and the staircase is the waterfall. The blue line is today.", act: '<span class="legend"><span><i style="background:var(--accent)"></i>Done part</span><span><i style="background:var(--ring)"></i>Not done yet</span><span><i class="lg-done"></i>Finished task</span></span><button class="btn pri" ' + A("newtask") + ">+ New task</button>" }; },
+    left: function () { return selectCtl("Time range", "setRange", P.tlRange, [["all", "All"], ["week", "This week"], ["month", "This month"]]) + switchCtl("Highlight prerequisites", "togPrereq", P.tlPrereq) + switchCtl("Only mine", "togMine", P.tlMine); },
     center: function () {
       var w = tlWindow(), N = w.n, sel = task(S.sel.timeline), pre = P.tlPrereq && sel ? (sel.deps || []) : [];
       function pc(day) { return (day - w.a) / N * 100; }
-      var rows = w.T.filter(function (t) { return (!P.tlMine || /你/.test(t.owner || "")) && dnum(t.end_date) >= w.a && dnum(t.start_date) <= w.b; });
+      var rows = w.T.filter(function (t) { return (!P.tlMine || /you/i.test(t.owner || "")) && dnum(t.end_date) >= w.a && dnum(t.start_date) <= w.b; });
       var ticks = "";
       for (var d = w.a; d <= w.b; d += 7) if (Math.abs(d - w.today) > 3) ticks += '<span style="left:' + (pc(d) + 0.5).toFixed(2) + '%">' + dstr(d) + "</span>";
-      if (w.today >= w.a && w.today <= w.b) ticks += '<span class="tdy" style="left:' + (pc(w.today) - 0.8).toFixed(2) + '%">' + dstr(w.today) + " 今天</span>";
+      if (w.today >= w.a && w.today <= w.b) ticks += '<span class="tdy" style="left:' + (pc(w.today) - 0.8).toFixed(2) + '%">' + dstr(w.today) + " today</span>";
       var grid = "repeating-linear-gradient(90deg, var(--border) 0, var(--border) 1px, transparent 1px, transparent " + (7 / N * 100).toFixed(4) + "%)";
-      var h = '<div class="scrollx"><div class="tl" role="table" aria-label="任務時程"><div class="trow th" role="row"><div>ID</div><div>任務</div><div>階段</div><div>負責</div><div>前置</div><div>開始</div><div>結束</div><div>工作天</div><div>完成</div><div>交接</div><div class="gcell"><div class="gscale">' + ticks + "</div></div></div>";
+      var h = '<div class="scrollx"><div class="tl" role="table" aria-label="Task timeline"><div class="trow th" role="row"><div>ID</div><div>Task</div><div>Stage</div><div>Owner</div><div>Needs</div><div>Start</div><div>End</div><div>Days</div><div>Done</div><div>Handoff</div><div class="gcell"><div class="gscale">' + ticks + "</div></div></div>";
       h += rows.map(function (t) {
         var s = Math.max(w.a, dnum(t.start_date)), e = Math.min(w.b, dnum(t.end_date)), done = t.pct === 100;
-        return '<div class="trow" role="row" aria-selected="' + (S.sel.timeline === t.id) + '" data-row="' + t.id + '"><div class="mono">' + t.id + (CH[t.id] ? '<span class="newdot"></span>' : "") + '</div><div><button class="rowbtn" aria-pressed="' + (S.sel.timeline === t.id) + '" ' + A("selTask", ["timeline", t.id]) + ">" + esc(t.title) + "</button></div><div>" + chip(t.stage, STAGE_CHIP[t.stage]) + "</div><div>" + esc(t.owner || "—") + "</div><div>" + esc((t.deps || []).join("、") || "—") + "</div><div>" + md(t.start_date) + "</div><div>" + md(t.end_date) + "</div><div>" + t.workdays + "</div><div>" + t.pct + '%</div><div class="hoc"><a href="#handoff" ' + A("gohand", "task") + ">交接</a></div>" +
+        return '<div class="trow" role="row" aria-selected="' + (S.sel.timeline === t.id) + '" data-row="' + t.id + '"><div class="mono">' + t.id + (CH[t.id] ? '<span class="newdot"></span>' : "") + '</div><div><button class="rowbtn" aria-pressed="' + (S.sel.timeline === t.id) + '" ' + A("selTask", ["timeline", t.id]) + ">" + esc(t.title) + "</button></div><div>" + chip(t.stage, STAGE_CHIP[t.stage]) + "</div><div>" + esc(t.owner || "-") + "</div><div>" + esc((t.deps || []).join(", ") || "-") + "</div><div>" + md(t.start_date) + "</div><div>" + md(t.end_date) + "</div><div>" + t.workdays + "</div><div>" + t.pct + '%</div><div class="hoc"><a href="#handoff" ' + A("gohand", "task") + ">Hand off</a></div>" +
           '<div class="gcell" style="background:' + grid + '">' + '<div class="gb' + (done ? " done" : "") + (pre.indexOf(t.id) >= 0 ? " pre" : "") + '" style="left:' + pc(s).toFixed(3) + "%;width:" + ((e - s + 1) / N * 100).toFixed(3) + '%"><i style="width:' + t.pct + '%"></i></div>' +
           (w.today >= w.a && w.today <= w.b ? '<div class="today" style="left:' + pc(w.today).toFixed(3) + '%"></div>' : "") + "</div></div>";
       }).join("") + "</div></div>";
-      return h + '<p class="hint">這張表的資料來自資料庫的開始日、結束日和前置任務欄位，時間條由程式算出，不用手畫。每一列最右邊的「交接」會把這個任務、它的前置任務和排程一起交給別人。</p>';
+      return h + '<p class="hint">The table comes from the start date, end date and prerequisite fields in the database; the bars are computed, never drawn by hand. "Hand off" on a row packs that task, its prerequisites and its schedule for someone else.</p>';
     },
-    right: function () { var t = task(S.sel.timeline) || D.tasks[0]; return t ? taskPane(t, "timeline") : ""; }
+    right: function () { var t = task(S.sel.timeline) || D.tasks[0]; return t ? taskPane(eff(t), "timeline") : ""; }
   };
 
-  // ---------- 頁面：③需求 DAG ----------
-  var NW = 200, NH = 64, SEGN = 0;
-  function segSvg(kind, x1, y1, x2, y2, arrow, cls, label) {                   // 每一段一個小 svg；水平段高 8、垂直段寬 8，線畫在中間
-    var id = "m" + (++SEGN), L, T, W, H, ln, d, cut = arrow ? 8 : 0;
+  // ---------- page: Feature Map (feature first) ----------
+  function featVisible(f) {
+    if (!(P.fmStatus === "all" || f.status === P.fmStatus) || (P.fmHideDone && f.status === "done")) {
+      return f.children.some(function (c) { return featVisible(feat(c)); });
+    }
+    return true;
+  }
+  function fcard(f) {
+    var need = f.deps.length ? '<div class="fneeds">needs ' + f.deps.map(function (d) { return esc(d); }).join(", ") + "</div>" : "";
+    return '<button class="fcard ' + fstClass(f.status) + '" aria-pressed="' + (S.sel.features === f.id) + '" ' + A("selFeat", f.id) + '><div class="row"><span class="mono small">' + esc(f.id) + "</span><b>" + esc(f.title) + "</b>" + fChip(f.status) + (f.blocked_by.length ? chip("blocked", "pink") : "") + (CH[f.id] ? chip("new", "terra") : "") + pendMark(f.id) + "</div>" +
+      (f.summary ? '<div class="small mute fsum">' + esc(f.summary) + "</div>" : "") +
+      '<div class="pg">' + bar(f.progress) + f.progress + "% · " + f.n_done + "/" + f.n_tasks + " tasks</div>" + need + "</button>";
+  }
+  function fnode(id) {
+    var f = feat(id); if (!f || !featVisible(f)) return "";
+    return '<div class="fm-node"><div class="fm-self">' + fcard(f) + "</div>" + (f.children.length ? '<div class="fm-kids">' + f.children.map(fnode).join("") + "</div>" : "") + "</div>";
+  }
+  var FEATURES = {
+    head: function () { return { title: "Feature Map", sub: "Start from what the product does. Features nest under their parent, a dependency means \"build this first\", and progress rolls up from the tasks linked to each feature.", act: '<span class="small mute">' + F.nodes.length + " features · " + F.blocked.length + ' blocked</span><button class="btn pri" ' + A("addfeat") + ">+ New feature</button>" }; },
+    left: function () { return segCtl("View", "setFmView", P.fmView, [["map", "Map"], ["layers", "Build order"]]) + selectCtl("Status", "setFmStatus", P.fmStatus, [["all", "All"]].concat(FEAT_STATUS.map(function (s) { return [s, FST_LABEL[s]]; }))) + switchCtl("Hide finished features", "togFmDone", P.fmHideDone); },
+    center: function () {
+      if (!F.nodes.length) return '<section class="sec"><div class="empty">No features yet. Start a request in Request &amp; Design; accepted proposals become features.</div></section>';
+      var h;
+      if (P.fmView === "layers") {
+        h = '<div class="board">' + F.layers.map(function (ids, i) {
+          var L = ids.map(feat).filter(function (f) { return f && featVisible(f) && (P.fmStatus === "all" || f.status === P.fmStatus) && !(P.fmHideDone && f.status === "done"); });
+          return '<section class="bcol fcol" aria-label="Layer ' + i + '"><div class="ch">' + (i === 0 ? "Build first" : "Layer " + i) + '<span class="n">' + L.length + "</span></div>" + (L.map(fcard).join("") || '<div class="small mute dropnote">Nothing here</div>') + "</section>";
+        }).join("") + "</div>" + '<p class="hint">Columns are the build order: a feature sits one layer after the last feature it needs.</p>';
+      } else {
+        h = '<div class="fmap">' + F.roots.map(fnode).join("") + "</div>" + '<p class="hint">Nesting = parent and sub-feature. "needs F1-1" = build F1-1 first. A feature is blocked while a feature it needs is not done.</p>';
+      }
+      var ev = (D.feature_events || []).slice(-8).reverse();
+      h += '<section class="sec" aria-label="Feature history"><div class="sh"><h2>Feature history</h2></div>' + (ev.length ? '<div class="scrollx"><table>' + ev.map(function (e) { return '<tr><td class="small">' + esc(e.at) + '</td><td class="mono">' + esc(e.entity) + '</td><td class="small">' + esc(e.note || e.kind) + '</td><td class="small">' + esc(e.who) + "</td></tr>"; }).join("") + "</table></div>" : '<div class="hint">No feature changes recorded yet.</div>') + "</section>";
+      return h;
+    },
+    right: function () {
+      var f = feat(S.sel.features) || F.nodes[0]; if (!f) return "";
+      var tl = f.task_ids.map(task).filter(Boolean), kids = f.children.map(feat);
+      var h = '<div class="rt-h">Selected feature</div><div class="row"><span class="mono small mute">' + esc(f.id) + "</span>" + fChip(f.status) + chip("layer " + f.layer) + pendMark(f.id) + "</div>" +
+        '<h2 class="serif" style="font-size:18px;line-height:1.4">' + esc(f.title) + "</h2>" + (f.summary ? '<div class="sm13">' + esc(f.summary) + "</div>" : "") +
+        (f.blocked_by.length ? '<div class="warnbar">Blocked by ' + f.blocked_by.map(esc).join(", ") + "</div>" : "") +
+        '<div class="pg">' + bar(f.progress, true) + f.progress + "%</div>" +
+        '<div class="kv"><div>Parent</div><div>' + (f.parent_id ? '<a href="#features" ' + A("selFeat", f.parent_id) + ">" + esc(f.parent_id) + "</a>" : "-") + "</div><div>Spec</div><div class=\"mono\">" + esc(f.spec_id || "-") + "</div><div>Request</div><div>" + (f.request_id ? '<a href="#request" ' + A("selReq", f.request_id) + ">" + esc(f.request_id) + "</a>" : "-") + "</div></div>";
+      h += '<label class="fld">Status<select ' + A("setFeatStatus", f.id) + ">" + FEAT_STATUS.map(function (s) { return '<option value="' + s + '"' + (f.status === s ? " selected" : "") + ">" + FST_LABEL[s] + "</option>"; }).join("") + "</select></label>";
+      h += '<div class="rt-h">Needs (build first)</div>' + (f.deps.length ? f.deps.map(function (d) { var x = feat(d); return '<div class="li"><a href="#features" ' + A("selFeat", d) + ">" + esc(d) + "</a><span class=\"sm13\" style=\"flex:1\">" + esc(x ? x.title : "") + '</span><button class="btn sm" ' + A("unlinkDep", [f.id, d]) + ' aria-label="Remove dependency on ' + esc(d) + '">✕</button></div>'; }).join("") : '<div class="hint">Nothing.</div>');
+      h += '<div class="rt-h">Needed by</div>' + (f.needed_by.length ? f.needed_by.map(function (d) { var x = feat(d); return '<div class="li"><a href="#features" ' + A("selFeat", d) + ">" + esc(d) + "</a><span class=\"sm13\">" + esc(x ? x.title : "") + "</span></div>"; }).join("") : '<div class="hint">Nothing.</div>');
+      h += '<div class="rt-h">Tasks (' + f.n_done + "/" + f.n_tasks + ' done)</div>' + (tl.length ? tl.map(function (t) { return '<div class="li"><a href="#main" ' + A("selTask", ["main", t.id]) + ">" + t.id + '</a><span class="sm13" style="flex:1">' + esc(t.title) + "</span>" + stChip(t.status) + (f.own_tasks.indexOf(t.id) >= 0 ? '<button class="btn sm" ' + A("unlinkTask", [f.id, t.id]) + ' aria-label="Unlink ' + t.id + '">✕</button>' : "") + "</div>"; }).join("") : '<div class="hint">No tasks linked yet.</div>');
+      if (kids.length) h += '<div class="rt-h">Sub-features</div>' + kids.map(function (k) { return '<div class="li"><a href="#features" ' + A("selFeat", k.id) + ">" + esc(k.id) + '</a><span class="sm13" style="flex:1">' + esc(k.title) + "</span>" + fChip(k.status) + "</div>"; }).join("");
+      h += '<div class="rt-h">Actions</div><div class="row"><button class="btn sm" ' + A("addSub", f.id) + ">+ Sub-feature</button><button class=\"btn sm\" " + A("addDep", f.id) + ">+ Needs…</button><button class=\"btn sm\" " + A("linkTask", f.id) + ">Link task…</button></div>" +
+        '<div class="row"><button class="btn sm" ' + A("featRequest", f.id) + '>Start a request for it</button><a class="btn sm" href="#handoff" ' + A("gohand", "feature") + ">Hand off</a><button class=\"btn sm\" " + A("featRemove", f.id) + ">Delete</button></div>";
+      return h + noteBox(f.id);
+    }
+  };
+
+  // ---------- page: Request & Design ----------
+  function curReq() { return S.sel.request && R.detail[S.sel.request] ? R.detail[S.sel.request] : null; }
+  function reqPrompt(kind, r) {
+    var id = r ? r.id : null, sk = r ? r.skills : R.default_skills, where = id ? "request " + id : "a new request";
+    var intro = "Use the pm-request skill (python pm/skills/pm-request/scripts/request.py) for " + where + ". ";
+    if (kind === "urd") return intro + "I will paste a URD (user requirement document) below the line. Save it unchanged as a backup source (kind urd), then start /" + sk.clarify + " to clarify it: ask me ONE question at a time, record each answer, and keep the open items. When the questions are done, write the spec (spec.md) with a Traceability block pointing to the URD and the Q&A, then rebuild the view and republish the artifact.\n\n--- paste the URD below this line ---\n";
+    if (kind === "chat") return intro + "I will paste a conversation below the line. Save it unchanged as a backup source (kind conversation), then start /" + sk.clarify + " to clarify what is still unclear: ONE question at a time, recorded answer by answer. When done, write the spec (spec.md) with a Traceability block pointing to the conversation and the Q&A, then rebuild the view and republish the artifact.\n\n--- paste the conversation below this line ---\n";
+    if (kind === "grill") return intro + "Continue /" + sk.clarify + " for " + id + ": read the sources and the answers so far, ask me the next question (one at a time), record my answer and update the open items. Republish the artifact when we stop.";
+    if (kind === "spec") return intro + "Write or update the spec for " + id + " (spec body with Requirements and Design sections, each line traced to its URD / conversation / question), save it with request.spec.set, then rebuild the view and republish the artifact.";
+    return intro;
+  }
+  function stepper(r) {
+    var i = REQ_STEPS.indexOf(r.status);
+    return '<ol class="stepper" aria-label="Request progress">' + REQ_STEPS.map(function (s, k) { return '<li class="' + (k < i || r.status === "done" ? "done" : k === i ? "cur" : "") + '"' + (k === i ? ' aria-current="step"' : "") + "><span>" + (k + 1) + "</span>" + REQ_LABEL[s] + "</li>"; }).join("") + "</ol>" + (r.status === "abandoned" ? chip("Abandoned", "pink") : "");
+  }
+  function nextHint(r) {
+    var h = { intake: "Next: copy a prompt below and paste your URD or conversation in the Cowork chat.", clarifying: "Next: answer the Grill-me questions in the Cowork chat. The agent records them and republishes this page.",
+      spec: "Next: ask the agent to write the spec, then request a review.", review: "Next: go through the review findings (accept or reject), let the agent apply the accepted ones, then finish the request.", done: "This request is done. Its accepted features are on the Feature Map." };
+    return h[r.status] || "";
+  }
+  function copyCard(title, sub, kind, id) { return '<div class="copycard"><div><b>' + esc(title) + '</b><div class="small mute">' + esc(sub) + '</div></div><button class="btn sm" ' + A("cpq", [kind, id]) + ">Copy prompt for Cowork</button></div>"; }
+  function skillPick(r, role, label, options) {
+    var cur = r.skills[role];
+    return '<label class="fld">' + esc(label) + "<select " + A("setReqSkill", [r.id, role]) + ">" + options.map(function (n) { return '<option value="' + esc(n) + '"' + (n === cur ? " selected" : "") + ">/" + esc(n) + "</option>"; }).join("") + "</select></label>";
+  }
+  function skillOptions(role, cur) {
+    var base = { clarify: ["grill-me"], review: ["elephant-goldfish-doc-reviewer"], design: AR.design_skills.map(function (a) { return a.name; }) }[role] || [];
+    if (cur && base.indexOf(cur) < 0) base = base.concat([cur]);
+    return base;
+  }
+  var REQUEST = {
+    head: function () { return { title: "Request & Design", sub: "Turn a URD or a conversation into a clarified, reviewed spec. The Cowork chat does the talking; this page shows the result and keeps the backups.", act: '<button class="btn pri" ' + A("newreq") + ">+ New request</button>" }; },
+    left: function () {
+      return setH("Requests") + (R.list.length ? R.list.map(function (r) { return '<button class="btn' + (S.sel.request === r.id ? " on" : "") + '" style="justify-content:flex-start;width:100%;flex-wrap:wrap" aria-pressed="' + (S.sel.request === r.id) + '" ' + A("selReq", r.id) + "><span class=\"mono small\">" + esc(r.id) + "</span> " + esc(r.title) + " " + chip(REQ_LABEL[r.status] || r.status, r.status === "done" ? "green" : r.status === "review" ? "amber" : "gray") + (r.open_findings ? chip(r.open_findings + " open", "pink") : "") + "</button>"; }).join("") : '<div class="hint">No requests yet.</div>');
+    },
+    center: function () {
+      var r = curReq(), h = "";
+      if (!r) {
+        return '<section class="sec"><div class="sh"><h2>Start a request</h2></div><div class="hint">A request starts from a URD (requirements document) or a conversation. Copy one of these prompts, paste it in the Cowork chat and add your text below the line. The agent backs it up, asks clarifying questions with /grill-me, writes the spec and republishes this page.</div>' +
+          copyCard("From a URD", "Paste the requirements document in the chat", "urd", null) + copyCard("From a conversation", "Paste a chat or meeting notes in the chat", "chat", null) + '<div class="row"><button class="btn pri" ' + A("newreq") + ">+ New request (empty)</button></div></section>";
+      }
+      var open = r.items.filter(function (i) { return i.status === "active" && i.kind === "open"; }), qa = r.questions;
+      h += '<section class="sec" aria-label="Request"><div class="sh"><h2><span class="mono small mute">' + esc(r.id) + "</span> " + esc(r.title) + "</h2>" + (r.feature ? chip("feature " + r.feature.id, "blue") : "") + pendMark(r.id) + "</div>" + stepper(r) + '<div class="hint">' + esc(nextHint(r)) + "</div></section>";
+      // 1 sources
+      h += '<section class="sec" aria-label="Sources"><div class="sh"><h2>1 · Sources (backup)</h2>' + chip(r.sources.length + " saved") + '</div><div class="small mute">Pasted in the Cowork chat. Each source is saved unchanged under specs/requests/' + esc(r.id) + "/backup/ and is cited from the spec.</div>" +
+        (r.sources.map(function (s) { return '<div class="inner"><div class="row"><b class="mono">' + esc(s.label) + "</b><span class=\"sm13\" style=\"flex:1\">" + esc(s.title) + '</span><span class="mono small mute">' + esc(s.file) + " · " + esc((s.hash || "").slice(0, 8)) + '</span></div><div class="small mute pre1">' + esc((s.preview || "").replace(/\s+/g, " ")) + "…</div></div>"; }).join("") || '<div class="hint">No source yet.</div>') +
+        copyCard("Add a URD", "Paste the requirements document in the Cowork chat", "urd", r.id) + copyCard("Add a conversation", "Paste a chat or notes in the Cowork chat", "chat", r.id) + "</section>";
+      // 2 grill
+      h += '<section class="sec" aria-label="Clarify"><div class="sh"><h2>2 · Clarify with /' + esc(r.skills.clarify) + "</h2>" + chip(r.questions.filter(function (q) { return q.status === "answered"; }).length + "/" + qa.length + " answered") + '</div><div class="small mute">One question at a time, in the Cowork chat. The Q&amp;A is backed up as backup/grill.md.</div>' +
+        (qa.length ? qa.map(function (q) { return '<div class="qa"><div class="q"><span class="mono small mute">Q' + q.seq + "</span> " + esc(q.question) + (q.status === "open" ? " " + chip("open", "amber") : q.status === "skipped" ? " " + chip("skipped") : "") + "</div>" + (q.options && q.options.length ? '<div class="small mute">Options: ' + q.options.map(esc).join(" · ") + "</div>" : "") + (q.answer ? '<div class="a">' + esc(q.answer) + "</div>" : "") + "</div>"; }).join("") : '<div class="hint">No questions yet.</div>') +
+        (open.length ? '<div class="rt-h">Open items</div>' + open.map(function (i) { return '<div class="li"><span class="sm13">' + esc(i.text) + "</span></div>"; }).join("") : "") +
+        copyCard(qa.length ? "Continue the clarification" : "Start the clarification", "Runs /" + r.skills.clarify + " in the Cowork chat", "grill", r.id) + "</section>";
+      // 3 spec & design
+      var sp = r.spec, hasSpec = sp && sp.body && sp.body.trim();
+      h += '<section class="sec" aria-label="Spec and design"><div class="sh"><h2>3 · Spec &amp; design</h2>' + (sp ? chip("v" + sp.version, "blue") + chip(sp.spec_status || "draft", "gray") : "") + (r.spec_path ? '<span class="mono small mute">' + esc(r.spec_path) + "</span>" : "") + "</div>" +
+        '<div class="small mute">The agent writes spec.md. A Traceability block at the end points to the URD, the conversation and the questions used. Edit the spec by asking in the Cowork chat.</div>' +
+        (hasSpec ? '<div class="specbox">' + mdHtml(sp.text) + "</div>" : '<div class="hint">No spec yet.</div>') +
+        '<div class="row">' + '<button class="btn" ' + A("cpq", ["spec", r.id]) + ">Copy prompt: write the spec</button>" +
+        '<button class="btn pri" ' + A("addop", [{ op: "request.design", request: r.id }, "Design " + r.id + " with /" + r.skills.design]) + (hasSpec ? "" : " disabled") + ">Design with /" + esc(r.skills.design) + "</button></div>" + "</section>";
+      // 4 review
+      h += '<section class="sec" aria-label="Review"><div class="sh"><h2>4 · Review with /' + esc(r.skills.review) + '</h2></div><div class="small mute">A fresh, read-only reviewer reads the spec and writes a review report with suggested changes. Accepted findings are applied by the agent.</div>' +
+        '<div class="row"><button class="btn pri" ' + A("addop", [{ op: "request.review", request: r.id }, "Review " + r.id + " with /" + r.skills.review]) + (hasSpec ? "" : " disabled") + ">Review with /" + esc(r.skills.review) + "</button></div>";
+      h += r.reviews.length ? r.reviews.slice().reverse().map(function (rv) {
+        var vc = { approve: "green", revise: "amber", blocked: "pink" }[rv.verdict] || "gray";
+        return '<div class="rev"><div class="row"><b class="sm13">Review #' + rv.id + "</b>" + (rv.status === "done" ? chip(rv.verdict || "done", vc) : chip("requested", "amber")) + (rv.stale ? chip("spec changed since", "terra") : "") + '<span class="sp"></span><span class="small mute">' + esc((rv.completed_at || rv.requested_at || "").slice(0, 16)) + "</span></div>" +
+          (rv.summary ? '<div class="sm13">' + esc(rv.summary) + "</div>" : '<div class="hint">Waiting for the agent to run the review.</div>') +
+          (rv.report ? '<details><summary class="small">Report' + (rv.report_path ? " · " + esc(rv.report_path) : "") + "</summary>" + mdHtml(rv.report) + "</details>" : "") +
+          (rv.findings || []).map(function (f) {
+            var st = findingStatus(f);
+            return '<div class="finding"><div class="row">' + chip(f.severity, { blocker: "pink", major: "pink", minor: "amber", nit: "gray" }[f.severity] || "gray") + '<span class="small mute">' + esc(f.section || "") + "</span>" + chip(st, { accepted: "green", fixed: "green", rejected: "gray", open: "amber" }[st] || "gray") + '</div><div class="sm13">' + esc(f.finding) + '</div><div class="small"><b>Suggested change:</b> ' + esc(f.suggestion || "-") + '</div><div class="row"><button class="btn sm" ' + A("finding", [f.id, "accepted"]) + (st === "accepted" || st === "fixed" ? " disabled" : "") + ">Accept</button><button class=\"btn sm\" " + A("finding", [f.id, "rejected"]) + (st === "rejected" ? " disabled" : "") + ">Reject</button></div></div>";
+          }).join("") + "</div>";
+      }).join("") : '<div class="hint">No review yet.</div>';
+      h += "</section>";
+      // 5 proposals
+      h += '<section class="sec" aria-label="Features"><div class="sh"><h2>5 · Features for the Feature Map</h2>' + chip(r.proposals.filter(function (p) { return p.status === "accepted"; }).length + " accepted") + '</div><div class="small mute">The agent proposes features while writing the spec. Accept the ones you want, then finish the request: accepted proposals are added to the Feature Map.</div>' +
+        (r.proposals.length ? r.proposals.map(function (p) { return '<div class="li"><div style="flex:1"><b class="mono sm13">' + esc(p.temp_id) + "</b> " + esc(p.title) + '<div class="small mute">' + esc(p.summary || "") + " · under " + esc(p.parent_id || "top level") + ((p.depends_on || []).length ? " · needs " + p.depends_on.map(esc).join(", ") : "") + "</div></div>" + chip(p.status, { accepted: "green", rejected: "gray" }[p.status] || "amber") + '<button class="btn sm" ' + A("proposal", [r.id, p.temp_id, "accept"]) + (p.status === "accepted" ? " disabled" : "") + ">Accept</button><button class=\"btn sm\" " + A("proposal", [r.id, p.temp_id, "reject"]) + (p.status === "rejected" ? " disabled" : "") + ">Reject</button></div>"; }).join("") : '<div class="hint">No proposals yet.</div>') +
+        '<div class="row"><button class="btn pri" ' + A("addop", [{ op: "request.finish", request: r.id }, "Finish " + r.id]) + (r.status === "done" ? " disabled" : "") + ">Finish request</button></div></section>";
+      // 6 tasks
+      var ed = D.expand_draft;
+      h += '<section class="sec" aria-label="Tasks"><div class="sh"><h2>6 · Expand into tasks</h2></div><div class="small mute">After the spec is settled, the agent can break it into tasks. Review the draft, then add the tasks to the basket.</div>' +
+        '<div class="row"><button class="btn" ' + A("addop", [{ op: "spec.expand", spec: r.id }, "Ask the agent to expand " + r.id + " into tasks"]) + (hasSpec ? "" : " disabled") + ">Ask agent to expand " + esc(r.id) + "</button></div>" +
+        (ed && ed.steps ? '<div class="rt-h">Draft for ' + esc(ed.spec) + "</div>" + ed.steps.map(function (st) { return '<div class="li"><span class="sm13" style="flex:1">' + esc(st.title) + "</span>" + chip(st.stage, STAGE_CHIP[st.stage]) + chip(st.workdays + " d") + "</div>"; }).join("") + '<div class="row"><button class="btn pri" ' + A("expandall") + ">Add all " + ed.steps.length + " tasks to the basket</button></div>" : "") + "</section>";
+      return h;
+    },
+    right: function () {
+      var r = curReq(); if (!r) return '<div class="hint">Select or start a request.</div>';
+      var h = '<div class="rt-h">Skills for this request</div>' + skillPick(r, "clarify", "Clarify", skillOptions("clarify", r.skills.clarify)) + skillPick(r, "design", "System design", skillOptions("design", r.skills.design)) + skillPick(r, "review", "Doc review", skillOptions("review", r.skills.review));
+      h += '<div class="rt-h">Design advice</div>' + (r.advice.length ? r.advice.map(function (a) { return '<div class="inner sm13">' + esc(a.body) + '<div class="row" style="margin-top:6px">' + chip(a.source_skill || "advice") + (a.approved ? chip("adopted", "green") : '<button class="btn sm" ' + A("addop", [{ op: "advice.adopt", id: a.id }, "Adopt advice #" + a.id]) + ">Adopt</button>") + "</div></div>"; }).join("") : '<div class="hint">No advice yet. Use "Design with /' + esc(r.skills.design) + '" after the spec exists.</div>');
+      h += '<div class="rt-h">Status</div>' + '<label class="fld">Request status<select ' + A("setReqStatus", r.id) + ">" + ["intake", "clarifying", "spec", "review", "done", "abandoned"].map(function (s) { return '<option value="' + s + '"' + (r.status === s ? " selected" : "") + ">" + REQ_LABEL[s] + "</option>"; }).join("") + "</select></label>";
+      if (r.feature) h += '<div class="kv"><div>Feature</div><div><a href="#features" ' + A("selFeat", r.feature.id) + ">" + esc(r.feature.id + " " + r.feature.title) + "</a></div></div>";
+      return h + '<div class="hint">The page is a snapshot. After the agent changes something, it rebuilds the view and republishes the artifact.</div>';
+    }
+  };
+  function findingStatus(f) {                                      // the status after the basket is applied
+    var s = f.status; B.ops().forEach(function (o) { if (o.op === "finding.set" && o.id === f.id) s = o.status; }); return s;
+  }
+
+  // ---------- page: Architecture (the agent draws; you choose the skills) ----------
+  function segSvg(kind, x1, y1, x2, y2, arrow, cls, label) {                // one small svg per segment; the line is drawn in the middle
+    var id = "m" + (++segSvg.n), L, T, W, H, ln, d, cut = arrow ? 8 : 0;
     if (kind === "h") { L = Math.min(x1, x2); T = y1 - 4; W = Math.max(Math.abs(x2 - x1), 1); H = 8; d = x2 >= x1 ? 1 : -1; ln = [x1 - L, 4, x2 - L - d * cut, 4]; }
     else { L = x1 - 4; T = Math.min(y1, y2); W = 8; H = Math.max(Math.abs(y2 - y1), 1); d = y2 >= y1 ? 1 : -1; ln = [4, y1 - T, 4, y2 - T - d * cut]; }
     return '<svg class="seg-svg ' + (cls || "") + '" style="left:' + L + "px;top:" + T + "px;width:" + W + "px;height:" + H + 'px" viewBox="0 0 ' + W + " " + H + '"' + (label ? ' role="img" aria-label="' + esc(label) + '"' : ' aria-hidden="true"') + ">" +
       (arrow ? '<defs><marker id="' + id + '" markerWidth="8" markerHeight="8" refX="0" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path class="ah" d="M0 0L8 4L0 8z"/></marker></defs>' : "") +
       '<line x1="' + ln[0] + '" y1="' + ln[1] + '" x2="' + ln[2] + '" y2="' + ln[3] + '"' + (arrow ? ' marker-end="url(#' + id + ')"' : "") + "/></svg>";
   }
-  function dagGraph() {
-    var ver = P.dagVer, cur = D.dag.versions.filter(function (v) { return v.current; })[0], snap = ver !== "current" && D.dag.snapshots && D.dag.snapshots[ver];
-    if (snap && cur && cur.tag !== ver) return { features: snap.features, edges: snap.edges, ver: ver, snap: true };
-    return { features: D.dag.features, edges: D.dag.edges, ver: cur ? cur.tag : "current", snap: false };
-  }
-  function fgroup(s) { return s === "draft" ? "review" : s; }
-  function dagCanvas(g) {
-    var nd = {}, W = 0, H = 0, crit = {}, cp = D.dag.critical_path.path || [], i;
-    for (i = 0; i + 1 < cp.length; i++) crit[cp[i] + ">" + cp[i + 1]] = 1;
-    g.features.forEach(function (f) { nd[f.id] = f; W = Math.max(W, f.layout.x + NW + 32); H = Math.max(H, f.layout.y + NH + 40); });
-    var ins = {}, outs = {}, gap = {}, svgs = "";
-    g.edges.forEach(function (e) { (outs[e[0]] = outs[e[0]] || []).push(e); (ins[e[1]] = ins[e[1]] || []).push(e); });
-    function port(list, e, key, byKey, top) { var L = list.slice().sort(function (a, b) { return nd[a[byKey]].layout.y - nd[b[byKey]].layout.y || (a[byKey] < b[byKey] ? -1 : 1); }); var k = L.length, idx = L.indexOf(e); return top + Math.round(NH * (idx + 1) / (k + 1)); }
-    g.edges.forEach(function (e) {
-      var a = nd[e[0]], b = nd[e[1]]; if (!a || !b) return;
-      var xs = a.layout.x + NW, xt = b.layout.x - 1, ys = port(outs[e[0]], e, 1, 1, a.layout.y), yt = port(ins[e[1]], e, 0, 0, b.layout.y);
-      var on = P.dagCrit && crit[e[0] + ">" + e[1]], dim = !P.dagStatus[fgroup(a.status)] || !P.dagStatus[fgroup(b.status)], cls = (on ? "crit " : "") + (dim ? "dim" : "");
-      var lab = "從 " + a.id + " " + a.title + " 到 " + b.id + " " + b.title, key = a.layout.layer;
-      if (ys === yt) svgs += segSvg("h", xs, ys, xt, yt, true, cls, lab);
-      else { gap[key] = gap[key] || 0; var xv = xs + 16 + 14 * gap[key]++; svgs += segSvg("h", xs, ys, xv, ys, false, cls) + segSvg("v", xv, ys, xv, yt, false, cls) + segSvg("h", xv, yt, xt, yt, true, cls, lab); }
-    });
-    var xs0 = [32, 328, 624, 920], labs = ["Feature", "延伸 (Feature-N)", "整合與依賴", "下游"];
-    var nodes = g.features.map(function (f) {
-      var fs = FST[f.status] || [f.status, "st-todo"], on = P.dagCrit && cp.indexOf(f.id) >= 0, dim = !P.dagStatus[fgroup(f.status)];
-      return '<button class="fnode ' + fs[1] + (on ? " crit" : "") + (dim ? " dim" : "") + '" style="left:' + f.layout.x + "px;top:" + f.layout.y + 'px" aria-pressed="' + (S.sel.dag === f.id) + '" ' + A("selFeat", f.id) + "><b>" + esc(f.id) + " " + esc(f.title) + "</b><span>" + fs[0] + (CH[f.id] ? " · 新" : "") + "</span></button>";
-    }).join("");
-    return '<div class="dagwrap"><div class="dagbox" style="width:' + Math.max(W, 1152) + "px;height:" + Math.max(H, 200) + 'px">' + svgs + nodes + xs0.map(function (x, j) { return '<span class="collab" style="left:' + x + 'px">' + labs[j] + "</span>"; }).join("") + "</div></div>";
-  }
-  function dagHistory() {
-    var C = D.dag.commits, n = C.length, h = '<div class="hist" style="height:' + (16 + 64 * n) + 'px">';
-    if (n > 1) h += '<div class="hline" style="top:' + (8 + 26 + 8) + "px;height:" + (64 * (n - 1)) + 'px"></div>';
-    C.forEach(function (c, i) {
-      h += '<div class="hrow" style="top:' + (8 + 64 * i) + 'px"><span class="hdot" aria-hidden="true"></span><div class="hl"><span class="hd">' + md(c.at) + '</span><span class="ht">' + esc(c.title) + (c.tag ? ' <span class="tagl">' + esc(c.tag) + "</span>" : "") + "</span>" + chip(c.who) + '<span class="hs">' + esc(c.note || c.stat) + "</span></div></div>";
-    });
-    return h + "</div>";
-  }
-  function dagStats(v) { return v.stat; }
-  var DAG = {
-    head: function () { return { title: "需求 DAG 與歷史圖", sub: "把需求拆成 Feature 與 Feature-N，看得到誰依賴誰；下方是需求怎麼一步步長出來的。", act: '<a class="btn pri" href="#sdd">在 SDD Session 新增需求</a>' }; },
-    left: function () {
-      var stat = [["done", "完成"], ["doing", "進行中"], ["review", "Review・草稿"], ["todo", "未開始"]];
-      return setH("狀態篩選") + stat.map(function (s) { return chkCtl(s[1], "togDagStatus", P.dagStatus[s[0]], s[0]); }).join("") + switchCtl("標出關鍵路徑", "togCrit", P.dagCrit) +
-        selectCtl("版本", "setVer", P.dagVer, [["current", "目前版本"]].concat(D.dag.versions.map(function (v) { return [v.tag, v.tag + (v.current ? "（目前）" : "")]; })));
-    },
-    center: function () {
-      var g = dagGraph(), G = D.dag, legend = '<span class="legend"><span><i class="lg-done"></i>完成</span><span><i class="lg-doing"></i>進行中</span><span><i class="lg-review"></i>Review・草稿</span><span><i class="lg-todo"></i>未開始</span></span>';
-      var h = '<section class="sec" aria-label="需求 DAG"><div class="sh"><h2>需求 DAG</h2>' + (D.sample ? chip("範例資料") : "") + chip("HEAD " + (G.head || "—")) + (G.dirty ? chip("有未 commit 的變更", "amber") : chip("已 commit", "green")) + "</div>" +
-        (g.snap ? '<div class="infobar">正在看 ' + esc(g.ver) + "（唯讀）</div>" : "") +
-        '<div class="row">' + legend + '<span class="sp"></span><button class="btn sm" ' + A("addfeat") + '>＋ 新 Feature</button><button class="btn sm" ' + A("autolayout") + '>自動排版</button><button class="btn sm' + (P.dagCrit ? " on" : "") + '" aria-pressed="' + P.dagCrit + '" ' + A("togCrit") + ">標出關鍵路徑</button></div>" + dagCanvas(g) +
-        '<p class="hint">箭頭由 A 指向 B：B 由 A 延伸，或 B 要等 A 完成。一個節點可以有多個上游，例如 F1-3 要等三個節點。' + (P.dagCrit ? " 關鍵路徑：" + G.critical_path.path.join(" → ") + "（權重 " + G.critical_path.weight + "）" : "") + "</p></section>";
-      h += '<div class="grid"><section class="sec" style="flex:3 1 420px" aria-label="歷史圖"><div class="sh"><h2>歷史圖</h2>' + chip("需求怎麼長成現在這樣") + '</div><div class="legend"><span><i style="background:var(--accent);border-radius:50%"></i>一次改動（commit）</span><span><span class="tagl">v0.1</span> 版本（tag）</span></div>' + dagHistory() + "</section>";
-      h += '<section class="sec" style="flex:1 1 260px" aria-label="版本快照"><div class="sh"><h2>版本快照</h2></div>' + G.versions.map(function (v, i) {
-        return '<div class="vcard' + (v.current ? " cur" : "") + '"><div class="row"><b>' + esc(v.tag) + "</b><span class=\"small mute\">" + md(v.at) + "</span>" + (v.current ? chip("目前", "terra") : "") + '</div><div class="small">' + esc(dagStats(v)) + "</div>" +
-          (v.current ? "" : '<div><button class="btn sm" ' + A("restore", v.tag) + ">還原到 " + esc(v.tag) + "</button></div>") + "</div>";
-      }).join("") + (G.versions.length > 1 ? '<div class="row"><button class="btn sm' + (S.cmp ? " on" : "") + '" aria-pressed="' + S.cmp + '" ' + A("togCmp") + ">比較 " + esc(G.versions[1].tag) + " ↔ " + esc(G.versions[0].tag) + "</button></div>" : "") + (S.cmp ? cmpBox() : "") +
-        '<p class="hint">每次改動 DAG 都會存成一個版本，可回到任何一個時間點看需求長什麼樣子。「還原」會新增一個 commit，不改寫歷史。</p></section></div>';
-      return h;
-    },
-    right: function () {
-      var G = D.dag, g = dagGraph(), f = byId(G.features, S.sel.dag), cp = G.critical_path.path || [];
-      if (!f) return '<div class="rt-h">選取的 Feature</div><div class="small mute">點圖上的節點看詳情。</div>';
-      var fr = g.snap ? byId(g.features, f.id) : f;
-      var up = (g.snap ? g.edges.filter(function (e) { return e[1] === f.id; }).map(function (e) { return e[0]; }) : f.up), down = (g.snap ? g.edges.filter(function (e) { return e[0] === f.id; }).map(function (e) { return e[1]; }) : f.down);
-      function nm(id) { var x = byId(g.features, id) || byId(G.features, id); return x ? id + " " + x.title : id; }
-      var blocked = g.snap ? [] : f.blocked_by, bl = blocked.length && f.status !== "done" ? '<div class="warnbar">' + blocked.map(function (b) { var x = byId(G.features, b); return b + " 還在 " + (FST[x.status] || [x.status])[0]; }).join("、") + "，" + f.id + " 暫時不能開始。" + (cp.indexOf(f.id) >= 0 ? "關鍵路徑：" + cp.join(" → ") + "。" : "") + "</div>" : "";
-      var fo = { op: "feature.add", title: S.newFeat || "（新子需求）", parents: [f.id] };
-      var h = '<div class="rt-h">選取的 Feature</div><div class="row"><h2 class="serif" style="font-size:18px;line-height:1.4">' + esc(f.id + " " + (fr ? fr.title : f.title)) + "</h2>" + fChip(fr ? fr.status : f.status) + pendMark(f.id) + "</div>" + (f.summary && !g.snap ? '<div class="sm13">' + esc(f.summary) + "</div>" : "") +
-        '<div class="kv"><div>上游</div><div>' + (up.length ? up.map(function (u) { var x = byId(g.features, u); return esc(nm(u)) + " " + (x ? fChip(x.status) : ""); }).join("<br>") : "—") + "</div><div>下游</div><div>" + (down.length ? down.map(function (u) { return esc(nm(u)); }).join("<br>") : "—") + "</div>" +
-        (g.snap ? "" : "<div>規格</div><div class=\"mono\">" + esc(f.spec_id || "—") + (f.tasks.length ? " · 任務 " + f.tasks.join("、") : "") + "</div><div>決定</div><div>已決定 " + f.decided_n + " · 未決 " + f.open_n + "</div>") + "</div>" + bl;
-      if (g.snap) return h + '<div class="small mute">正在看舊版（唯讀）。切回「目前版本」才能操作。</div>';
-      h += '<label class="fld">子需求標題<input type="text" data-bind="newFeat" value="' + esc(S.newFeat) + '" placeholder="例如：重送策略"></label>' + opBox(fo) +
-        '<div class="row"><button class="btn pri" ' + A("extend", f.id) + ">＋ 延伸子需求</button><a class=\"btn\" href=\"#sdd\">在 SDD Session 打開</a><a class=\"btn\" href=\"#handoff\" " + A("gohand", "task") + ">交接</a></div>" +
-        '<div class="row"><button class="btn sm" ' + A("featstatus", f.id) + ">改狀態</button><button class=\"btn sm\" " + A("link", f.id) + ">＋上游依賴</button><button class=\"btn sm\" " + A("sddstart", f.id) + ">開 SDD 訪談</button><button class=\"btn sm\" " + A("featrm", f.id) + ">刪除</button></div>";
-      return h + noteBox(f.id);
-    }
-  };
-  function cmpBox() {
-    var V = D.dag.versions, a = D.dag.snapshots[V[1].tag], b = D.dag.snapshots[V[0].tag];
-    if (!a || !b) return "";
-    var ia = {}, ib = {}; a.features.forEach(function (f) { ia[f.id] = 1; }); b.features.forEach(function (f) { ib[f.id] = 1; });
-    var add = b.features.filter(function (f) { return !ia[f.id]; }).map(function (f) { return f.id; }), del = a.features.filter(function (f) { return !ib[f.id]; }).map(function (f) { return f.id; });
-    var ea = {}, eb = {}; a.edges.forEach(function (e) { ea[e.join(">")] = 1; }); b.edges.forEach(function (e) { eb[e.join(">")] = 1; });
-    var eadd = Object.keys(eb).filter(function (k) { return !ea[k]; }), edel = Object.keys(ea).filter(function (k) { return !eb[k]; });
-    return '<div class="inner small"><b>' + esc(V[1].tag) + " → " + esc(V[0].tag) + "</b><br>新增節點：" + (add.join("、") || "無") + "<br>移除節點：" + (del.join("、") || "無") + "<br>新增依賴：" + (eadd.join("、") || "無") + "<br>移除依賴：" + (edel.join("、") || "無") + "</div>";
-  }
-
-  // ---------- 頁面：④SDD ----------
-  var SDD = {
-    head: function () { var c = D.sdd.current; return { title: "SDD Session", sub: "先選要注入的技能，再和 Claude 一問一答把需求問清楚；整理好的需求會直接對應到 DAG 的節點。", act: c ? '<button class="btn pri" ' + A("addop", [{ op: "sdd.finish", session: c.id }, "結束訪談 " + c.id]) + ">結束並寫入 DAG</button>" : "" }; },
-    left: function () {
-      var c = D.sdd.current; if (!c) return '<div class="small mute">目前沒有進行中的訪談。</div>';
-      var desc = { "grill-me": "一次只問一題，追問到需求沒有模糊地帶為止。", "ryan-coding-skills": "把訪談結果寫成 plan.md，再接系統設計與開發。", "plan-system-design": "設計階段才用：深模組、Outbox、冪等等情境對照。", "elephant-goldfish-doc-reviewer": "規格寫完後，用全新 context 的審查員挑問題。", "code-sanity-security-check": "驗證階段才用：需求涵蓋率與 security review。" };
-      return setH("注入技能") + '<div class="hint">選好的技能會在這個 session 開始時載入，依階段自動輪流啟用。</div>' + c.skills.map(function (s) {
-        return '<div class="skillcard"><div class="row"><span class="n">' + esc(s.skill) + "</span>" + chip(s.injected ? "已注入" : "未注入", s.injected ? "green" : "gray") + '</div><div class="small mute">' + esc(s.phase || "") + '</div><div class="d">' + esc(desc[s.skill] || "") + '</div><button class="btn sm" ' + A("addop", [{ op: "sdd.skill", session: c.id, skill: s.skill, injected: s.injected ? 0 : 1 }, (s.injected ? "移除 " : "注入 ") + s.skill]) + ">" + (s.injected ? "移除" : "注入") + "</button></div>";
-      }).join("") + '<button class="btn sm" ' + A("skilllib") + ">＋ 從技能庫加入</button>" +
-        '<div class="settings" style="margin-top:4px">' + setH("帶入上下文") + '<div class="col sm13"><div>DAG ' + chip("上游", "blue") + " " + esc(c.upstream.join("、") || "—") + "</div><div>規格 " + chip("規格", "blue") + " <span class=\"mono small\">" + esc(c.specs.join(" · ") || "—") + "</span></div><div>參考 " + chip("參考", "blue") + " 公司 infra reference（系統架構頁）</div>" + (c.domain ? "<div>知識 " + chip("domain", "blue") + " " + esc(c.domain) + "</div>" : "") + "</div></div>";
-    },
-    center: function () {
-      var c = D.sdd.current; if (!c) return '<section class="sec"><div class="empty">目前沒有進行中的訪談。到「需求 DAG」選一個需求，按「開 SDD 訪談」。</div></section>';
-      var si = D.sdd.stages.indexOf(c.stage), SN = { requirement: "需求", spec: "規格", design: "設計", tasks: "任務", impl: "實作", verify: "驗證" };
-      var h = '<section class="sec" aria-label="Session 資訊"><div class="row"><span>綁定需求 <b class="mono">' + esc(c.feature_id) + "</b> " + esc(c.feature ? c.feature.title : "") + (c.task ? " · 任務 <b class=\"mono\">" + esc(c.task.id) + "</b>" : "") + "</span><span>工作資料夾 <b class=\"mono\">" + esc(c.workdir || "—") + "</b></span><span>執行位置：" + (c.runner === "cowork" ? "Cowork" : esc(c.runner)) + "</span><span>Session <b class=\"mono\">" + esc(c.id) + "</b></span>" + chip(c.status === "active" ? "進行中" : c.status, c.status === "active" ? "blue" : "gray") + '<span class="sp"></span><a href="#handoff" ' + A("gohand", "task") + ">交接這個 session</a></div></section>";
-      h += '<section class="sec" aria-label="Session 對話"><div class="sh"><h2>Session 對話</h2>' + chip((SN[c.stage] || c.stage) + "階段 · " + c.answered + " / " + c.q_total + " 題已確認", "blue") + "</div>";
-      h += '<div class="stages" aria-label="階段">' + D.sdd.stages.map(function (s, i) { return (i ? "<i>›</i>" : "") + "<span" + (i === si ? ' class="cur" aria-current="step"' : "") + ">" + (SN[s] || s) + "</span>"; }).join("") + (si < D.sdd.stages.length - 1 ? '<button class="btn sm" ' + A("addop", [{ op: "sdd.stage", session: c.id, stage: D.sdd.stages[si + 1] }, "階段 → " + SN[D.sdd.stages[si + 1]]]) + ">進到下一階段</button>" : "") + "</div>";
-      var open = null;
-      c.questions.forEach(function (q) {
-        h += '<div class="bubble"><div class="row">' + chip("Claude") + chip(q.skill, "green") + '<span class="small mute">第 ' + q.seq + " 題 / 共 " + c.q_total + " 題</span></div><div>" + esc(q.question) + "</div>" +
-          (q.status === "open" ? '<div class="opts">' + (q.options || []).map(function (o) { return '<button class="btn sm" ' + A("pickopt", o) + ">" + esc(o) + "</button>"; }).join("") + "</div>" : "") + "</div>";
-        if (q.status === "answered") h += '<div class="bubble me"><div class="small mute">你</div><div>' + esc(q.answer) + "</div></div>";
-        if (q.status === "skipped") h += '<div class="bubble me"><div class="small mute">你略過了這題</div></div>';
-        if (q.status === "open" && !open) open = q;
-      });
-      h += '<div class="row"><label class="sr-only" for="sddans">你的回答</label><input id="sddans" type="text" style="flex:1 1 240px" data-bind="sddAns" value="' + esc(S.sddAns) + '" placeholder="輸入你的回答，或按上面的選項"' + (open ? "" : " disabled") + '><button class="btn pri" ' + A("sddsend", open ? [c.id, open.seq] : null) + (open ? "" : " disabled") + ">送出</button><button class=\"btn\" " + A("sddskip", open ? [c.id, open.seq] : null) + (open ? "" : " disabled") + ">跳過這題</button><button class=\"btn sm\" " + A("askq", c.id) + ">＋ 新問題</button></div>" +
-        '<div class="hint">平常的一問一答在 Cowork 聊天進行；這裡按「送出」只是把回答放進指令籃（sdd.answer）。</div></section>';
-      return h;
-    },
-    right: function () {
-      var c = D.sdd.current; if (!c) return "";
-      var goal = c.items.filter(function (i) { return i.kind === "goal"; }), dec = c.items.filter(function (i) { return i.kind === "decision"; }), op = c.items.filter(function (i) { return i.kind === "open"; });
-      var pv = c.preview, accepted = c.proposals.filter(function (p) { return p.status === "accepted"; }).length;
-      var h = '<div class="rt-sec"><div class="row"><h2>需求整理</h2>' + chip("即時更新", "green") + "</div>" + (goal.length ? '<div class="sm13"><b>目標</b>：' + esc(goal[0].text) + "</div>" : "") +
-        '<div class="sm13"><b>已決定 (' + dec.length + ')</b></div>' + (dec.map(function (i) { return '<div class="ck ok">' + esc(i.text) + "</div>"; }).join("") || '<div class="hint">還沒有</div>') +
-        '<div class="sm13"><b>還沒問清楚 (' + op.length + ')</b></div>' + (op.map(function (i) { return '<div class="ck">' + esc(i.text) + "</div>"; }).join("") || '<div class="hint">都問清楚了</div>') + "</div>";
-      h += '<div class="rt-sec"><h2>拆成子需求，寫進 DAG</h2><div class="tree"><div class="mono small"><b>' + esc(c.feature_id) + "</b> " + esc(c.feature ? c.feature.title : "") + '</div><div class="ch">' + (c.proposals.map(function (p) {
-        return '<div><span class="mono small"><b>' + esc(p.temp_id) + "</b></span> " + esc(p.title) + " " + chip(p.status === "proposed" ? "新" : p.status === "accepted" ? "已採用" : "不要", p.status === "accepted" ? "green" : p.status === "rejected" ? "pink" : "blue") +
-          (p.status === "proposed" ? '<div class="row" style="margin-top:4px"><button class="btn sm" ' + A("addop", [{ op: "sdd.proposal", session: c.id, temp_id: p.temp_id, decision: "accept" }, "採用 " + p.temp_id]) + ">採用</button><button class=\"btn sm\" " + A("addop", [{ op: "sdd.proposal", session: c.id, temp_id: p.temp_id, decision: "reject" }, "不要 " + p.temp_id]) + ">不要</button></div>" : "") + "</div>";
-      }).join("") || '<div class="hint">還沒有提案</div>') + "</div></div>" +
-        '<div class="small mute">預覽（記憶體內計算，不寫入）：已採用的提案會新增 ' + pv.diff.nodes_added.length + " 個節點、" + pv.diff.edges_added.length + " 條依賴" + (pv.cycle && pv.cycle.length ? "；⚠ 會形成循環：" + esc(pv.cycle.join("→")) : "") + "（目前已採用 " + accepted + " 個）</div>" +
-        '<div class="row"><a class="btn" href="#dag">預覽 DAG 變化</a><button class="btn pri" ' + A("addop", [{ op: "sdd.finish", session: c.id }, "結束訪談 " + c.id]) + ">寫入 DAG</button></div><div class=\"hint\">寫入後 DAG 會多一個版本，歷史圖上看得到這次是哪個 session 加的。</div></div>";
-      h += '<div class="rt-sec"><h2>產出檔案</h2><div class="row"><span class="mono small">plan.md</span>' + chip("草稿", "amber") + '<span class="hint">每答一題更新</span></div>' + (c.specs.length ? c.specs.map(function (s) { return '<div class="row"><span class="mono small">openspec/' + esc(s) + "/spec.md</span>" + chip("草稿", "amber") + "</div>"; }).join("") : "") +
-        '<div class="row"><button class="btn sm' + (S.planPrev ? " on" : "") + '" aria-pressed="' + S.planPrev + '" ' + A("togPlan") + ">預覽 plan.md</button><button class=\"btn sm\" " + A("addop", [{ op: "sdd.stage", session: c.id, stage: "spec" }, "進入規格階段"]) + ">進入規格階段</button></div>" + (S.planPrev ? '<pre class="code" style="max-height:260px;overflow:auto">' + esc(c.plan_preview || "（還沒有內容）") + "</pre>" : "") + "</div>";
-      return '<div class="rt-h">需求整理</div>' + h;
-    }
-  };
-
-  // ---------- 頁面：⑤需求與設計 ----------
-  var SPEC = {
-    head: function () { return { title: "需求與設計", sub: "先用 grill 訪談釐清需求，寫成 OpenSpec 規格，再展開成看板上的任務。", act: '<button class="btn sm" ' + A("addop", [{ op: "spec.sync" }, "掃描 specs/ 同步規格"]) + ">同步規格檔</button>" }; },
-    left: function () { return selectCtl("規格狀態", "setSpecStatus", P.specStatus, [["all", "全部"], ["active", "已核准"], ["draft", "草稿"]]) + switchCtl("只看有變更的", "togSpecChanged", P.specChanged, "與上次交接相比，內容 hash 有變的規格"); },
-    center: function () {
-      var specs = D.specs.filter(function (s) { return s.kind !== "plan" && (P.specStatus === "all" || s.status === P.specStatus) && (!P.specChanged || s.changed); });
-      var qa = D.grill_summary, ed = D.expand_draft, fin = D.finished_sessions.length;
-      var h = '<div class="grid"><section class="sec" aria-label="需求訪談"><div class="sh"><h2><span class="num">1</span>需求訪談 (grill)</h2>' + chip(fin ? "已完成" : "進行中", fin ? "green" : "blue") + "</div>" +
-        (qa.length ? qa.map(function (g) { return '<div class="inner sm13"><b>' + esc(g.q) + "</b><br>答：" + esc(g.a) + "</div>"; }).join("") : '<div class="hint">還沒有問答</div>') + '<div class="hint"><span class="mono">plan.md</span> 由訪談自動整理' + (task("T-101") ? "，任務 T-101" : "") + "</div></section>";
-      h += '<section class="sec" aria-label="規格"><div class="sh"><h2><span class="num">2</span>規格 (OpenSpec)</h2></div>' + (specs.map(function (s) {
-        return '<div class="li"><div style="flex:1"><div class="row"><b class="mono sm13">' + esc(s.id) + "</b>" + chip(s.status === "active" ? "已核准" : s.status === "draft" ? "草稿" : s.status, s.status === "active" ? "green" : "amber") + (s.changed ? chip("有變更", "terra") : "") + '</div><div class="small mute">v' + s.version + " · " + esc(s.hash || "") + (s.tasks.length ? " · " + esc(s.tasks.join(", ")) : "") + '</div></div><button class="btn sm" ' + A("addop", [{ op: "spec.expand", spec: s.id }, "請 Claude 展開 " + s.id + " 成任務草案"]) + ">展開任務</button></div>";
-      }).join("") || '<div class="hint">沒有符合的規格</div>') + '<div class="inner small">每個變更的流程：提案、規格差異、任務清單、實作、封存。</div><div class="hint">規格檔放在專案資料夾，資料庫只記路徑與狀態。</div></section>';
-      h += '<section class="sec" aria-label="展開成任務"><div class="sh"><h2><span class="num">3</span>展開成任務</h2></div>' + (ed && ed.steps && ed.steps.length ? '<div class="sm13">來源規格 <b class="mono">' + esc(ed.spec) + "</b>" + (ed.parent_task ? " → " + esc(ed.parent_task) : "") + '</div><ol class="stepl">' + ed.steps.map(function (s) { return "<li>" + esc(s.title) + ' <span class="mute">· ' + esc(s.stage) + " · " + s.workdays + " 天</span></li>"; }).join("") + '</ol><button class="btn pri" ' + A("expandall") + ">展開 Refactor，建立 " + ed.steps.length + " 個子任務</button><div class=\"hint\">" + esc(ed.note || "") + "</div>" : '<div class="hint">還沒有展開草案。在規格列按「展開任務」，請 Claude 產生。</div>') + "</section></div>";
-      return h;
-    },
-    right: function () {
-      var adv = D.advice, h = '<div class="rt-h">系統設計建議</div><div class="row">' + chip("由 plan-system-design 技能產生", "amber") + '</div><div class="hint">建議是草稿，你核准後才會寫進任務</div>';
-      h += adv.map(function (a) { return '<div class="inner sm13"><b>' + esc(a.body.split("：")[0]) + "</b>" + (a.task_id ? " (" + esc(a.task_id) + ")" : "") + "<br>" + esc(a.body.split("：").slice(1).join("：") || a.body) +
-        '<div style="margin-top:6px">' + (a.approved ? chip("已採用", "green") : '<button class="btn sm warnb" ' + A("addop", [{ op: "advice.adopt", id: a.id }, "採納建議 #" + a.id]) + ">套用到任務</button>") + "</div></div>"; }).join("") || '<div class="hint">沒有建議</div>';
-      h += '<div class="rt-sec"><h2>產出檔案</h2>' + D.specs.map(function (s) { return '<div class="row"><span class="mono small" style="word-break:break-all">' + esc(s.path) + "</span>" + chip(s.kind === "plan" ? "草稿，衍生檔" : s.status === "active" ? "已核准" : "草稿", s.status === "active" ? "green" : "amber") + "</div>"; }).join("") + "</div>";
-      return h;
-    }
-  };
-
-  // ---------- 頁面：⑥系統架構 ----------
-  var AW = 148, AH = 64;
+  segSvg.n = 0;
   function archCanvas(d) {
-    var pos = {}, W = 0, H = 0, svgs = "", lbls = "", cls0 = "";
+    var pos = {}, W = 0, H = 0, svgs = "", lbls = "";
     d.nodes.forEach(function (n) { pos[n.id] = { x: 24 + 200 * n.col, y: n.y - 32, cy: n.y }; W = Math.max(W, pos[n.id].x + AW + 24); H = Math.max(H, n.y + 32 + 48); });
     var nm = {}; d.nodes.forEach(function (n) { nm[n.id] = n.id + " " + n.name; });
     var elbow = {}; d.edges.forEach(function (e) { var a = pos[e.src], b = pos[e.dst]; if (a && b && a.x !== b.x && a.y !== b.y) (elbow[e.src] = elbow[e.src] || []).push(e); });
     var cnt = {};
     d.edges.forEach(function (e) {
       var a = pos[e.src], b = pos[e.dst]; if (!a || !b) return;
-      var cls = e.style === "dashed" ? "dash" : "", lab = "從 " + nm[e.src] + " 到 " + nm[e.dst] + (e.label ? "（" + e.label + "）" : "");
-      if (a.x === b.x) {                                                     // 同欄：垂直
+      var cls = e.style === "dashed" ? "dash" : "", lab = "From " + nm[e.src] + " to " + nm[e.dst] + (e.label ? " (" + e.label + ")" : "");
+      if (a.x === b.x) {                                                     // same column: vertical
         var down = a.y < b.y, pair = d.edges.some(function (o) { return o.src === e.dst && o.dst === e.src; }), xl = a.x + Math.round(AW * (pair ? (down ? 1 / 3 : 2 / 3) : 1 / 2));
         var y1 = down ? a.y + AH : a.y, y2 = down ? b.y - 1 : b.y + AH + 1;
         svgs += segSvg("v", xl, y1, xl, y2, true, cls, lab);
         if (e.label) lbls += '<span class="albl" style="top:' + Math.round((y1 + y2) / 2 - 8) + "px;left:" + (pair && down ? xl - 8 : xl + 8) + "px" + (pair && down ? ";transform:translateX(-100%)" : "") + '">' + esc(e.label) + "</span>";
-      } else if (a.y === b.y && b.x > a.x) {                                 // 同列：水平直線
+      } else if (a.y === b.y && b.x > a.x) {                                 // same row: straight horizontal
         var xs = a.x + AW, xt = b.x - 1; svgs += segSvg("h", xs, a.cy, xt, a.cy, true, cls, lab);
         if (e.label) lbls += '<span class="albl" style="top:' + (a.cy - 24) + "px;left:" + Math.round((xs + xt) / 2) + 'px;transform:translateX(-50%)">' + esc(e.label) + "</span>";
-      } else {                                                               // 其他：水平 → 垂直 → 水平
+      } else {                                                               // otherwise: horizontal, vertical, horizontal
         var L = (elbow[e.src] || []).slice().sort(function (p, q) { return pos[p.dst].cy - pos[q.dst].cy; }), idx = L.indexOf(e), k = L.length;
         var ys = a.y + Math.round(AH * (idx + 1) / (k + 1)), xs2 = a.x + AW, xt2 = b.x - 1, yt = b.cy; cnt[e.src] = (cnt[e.src] || 0); var xv = xs2 + 26 + 14 * cnt[e.src]++;
         svgs += segSvg("h", xs2, ys, xv, ys, false, cls) + segSvg("v", xv, ys, xv, yt, false, cls) + segSvg("h", xv, yt, xt2, yt, true, cls, lab);
@@ -422,182 +458,151 @@
       }
     });
     var nodes = d.nodes.map(function (n) { var p = pos[n.id]; return '<button class="anode k-' + n.kind + '" style="left:' + p.x + "px;top:" + p.y + 'px" aria-pressed="' + (S.archNode === n.id) + '" ' + A("archnode", n.id) + "><b>" + esc(n.id + " " + n.name) + "</b><span>" + esc(n.descr || "") + "</span></button>"; }).join("");
-    var cols = ["自建：訂單服務", "公司 infra", "自建：通知服務", "公司 infra", "外部"], ct = "";
-    for (var c = 0; c <= Math.max.apply(null, d.nodes.map(function (n) { return n.col; })); c++) ct += '<span class="collab" style="left:' + (24 + 200 * c) + 'px">' + (cols[c] || "") + "</span>";
-    return '<div class="scrollx dagwrap"><div class="archbox" style="width:' + Math.max(W, 996) + "px;height:" + Math.max(H, 300) + 'px">' + svgs + lbls + nodes + ct + "</div></div>";
+    return '<div class="scrollx dagwrap"><div class="archbox" style="width:' + Math.max(W, 996) + "px;height:" + Math.max(H, 300) + 'px">' + svgs + lbls + nodes + "</div></div>";
   }
-  function pendInfra() { return D.arch.infra_updates.filter(function (u) { return u.status === "pending"; }); }
-  var VERD = { ok: ["符合", "green"], ok_optimize: ["符合，可再優化", "amber"], adjust: ["需要調整", "amber"], gap: ["缺口", "pink"] };
+  function pendInfra() { return AR.infra_updates.filter(function (u) { return u.status === "pending"; }); }
+  var VERD = { ok: ["Fits", "green"], ok_optimize: ["Fits, can improve", "amber"], adjust: ["Needs adjustment", "amber"], gap: ["Gap", "pink"] };
   function impact() {
-    var pend = pendInfra(), ids = pend.map(function (u) { return u.component_id; }), d = D.arch.diagrams[0]; if (!d || !ids.length) return "";
+    var pend = pendInfra(), ids = pend.map(function (u) { return u.component_id; }), d = AR.diagrams[0]; if (!d || !ids.length) return "";
     var nodes = d.nodes.filter(function (n) { return ids.indexOf(n.infra_id) >= 0; }).map(function (n) { return n.id + " " + n.name; });
     var ass = d.assessments.filter(function (a) { return a.infra_ids.some(function (i) { return ids.indexOf(i) >= 0; }); }).map(function (a) { return a.feature_id; });
-    return "套用後會影響：架構圖的 " + (nodes.join("、") || "—") + "，以及 " + (ass.join("、") || "—") + " 的評估結果。";
+    return "Applying will affect diagram boxes " + (nodes.join(", ") || "-") + " and the assessments of " + (ass.join(", ") || "-") + ".";
+  }
+  function assetSelected(a) {                                       // selection after the basket is applied
+    var s = !!a.selected;
+    B.ops().forEach(function (o) { if (o.op !== "asset.select") return; if (a.kind === "reference") { if (o.id === a.id) s = o.selected !== false; } else if (o.kind === a.kind) s = o.id === a.id; });
+    return s;
+  }
+  function skillList(list, kind, title, sub) {
+    return setH(title) + '<div class="small mute" style="margin-bottom:6px">' + esc(sub) + "</div>" + list.map(function (a) {
+      var on = assetSelected(a), isRef = kind === "reference";
+      return '<button class="skillcard pick' + (on ? " on" : "") + '" aria-pressed="' + on + '" ' + A("pickAsset", [a.id, kind, on]) + '><div class="row"><span class="n">' + (isRef ? "" : "/") + esc(a.name) + "</span><span class=\"sp\"></span>" + chip(on ? (isRef ? "On" : "Selected") : (isRef ? "Off" : "Use"), on ? "green" : "gray") + '</div><div class="d">' + esc(a.note || "") + "</div></button>";
+    }).join("");
   }
   var ARCH = {
-    head: function () { return { title: "系統架構", sub: "上傳技能就能畫圖；掛上評估技能和公司 infra reference，需求會被對應到架構，缺口也會標出來。", act: '<a class="btn" href="#dag">回到需求 DAG</a>' }; },
+    head: function () { return { title: "Architecture", sub: "The agent designs and draws the architecture. You only choose which drawing skill and which system-design skill it uses.", act: '<button class="btn" ' + A("addop", [{ op: "arch.reassess" }, "Reassess stale features"]) + ">Reassess</button><button class=\"btn pri\" " + A("designArch") + ">Ask agent to design</button>" }; },
     left: function () {
-      var R = D.arch, sk = R.assets.filter(function (a) { return a.kind === "skill"; }), rf = R.assets.filter(function (a) { return a.kind === "reference"; }), np = pendInfra().length;
-      function asset(a) { return '<div class="skillcard"><div class="row"><span class="n">' + esc(a.name) + "</span>" + (a.name.indexOf("infra") >= 0 && np ? chip(np + " 項有更新", "amber") : chip(a.mounted ? "已掛載" : "未掛載", a.mounted ? "green" : "gray")) + '</div><div class="d">' + esc(a.note || "") + '</div><button class="btn sm" ' + A("addop", [{ op: "asset.set", id: a.id, mounted: a.mounted ? 0 : 1, expect: { mounted: a.mounted } }, (a.mounted ? "卸載 " : "掛載 ") + a.name]) + ">" + (a.mounted ? "卸載" : "掛載") + "</button></div>"; }
-      return setH("畫圖技能") + sk.map(asset).join("") + '<div class="dashbox">上傳自己的技能（.skill 或 SKILL.md），之後就能用它畫圖。<br><input type="file" aria-label="上傳畫圖技能" ' + A("upload", "skill") + "></div>" +
-        '<div class="settings" style="margin-top:4px">' + setH("評估技能與參考") + rf.map(asset).join("") + '<div class="dashbox">上傳參考文件（PDF、MD、drawio），評估時會一起讀。<br><input type="file" aria-label="上傳參考文件" ' + A("upload", "reference") + "></div></div>";
+      var refs = AR.assets.filter(function (a) { return a.kind === "reference"; });
+      return skillList(AR.drawing_skills, "drawing_skill", "Drawing skill", "Used to draw the diagram") + '<div class="settings" style="margin-top:4px">' + skillList(AR.design_skills, "design_skill", "System-design skill", "Used to design and assess (default /plan-system-design)") + "</div>" +
+        '<div class="settings" style="margin-top:4px">' + skillList(refs, "reference", "References", "Read while designing and assessing") + "</div>";
     },
     center: function () {
-      var R = D.arch, d = R.diagrams[0], h = "";
+      var d = AR.diagrams[0], h = "", ds = AR.design_skills.filter(assetSelected)[0], dr = AR.drawing_skills.filter(assetSelected)[0];
       if (d) {
-        h += '<section class="sec" aria-label="架構圖"><div class="sh"><h2>' + esc(d.title) + "</h2>" + chip("由 " + (d.skill || "diagram-design") + " 繪製", "blue") + "</div>" +
-          '<div class="tools"><button class="btn sm on" aria-pressed="true">選取</button><button class="btn sm" ' + A("addnode", d.id) + ">方塊</button><button class=\"btn sm\" " + A("addedge", d.id) + ">箭頭</button><button class=\"btn sm\" " + A("textnode", d.id) + ">文字</button>" +
-          '<label class="sr-only" for="redraw">用技能重繪</label><select id="redraw"><option>用技能重繪</option><option>diagram-design</option><option>tmic-handover-flow-drawing</option></select><button class="btn sm" ' + A("redraw", d.id) + '>重繪</button><span class="sp"></span><button class="btn sm" ' + A("needclaude", "匯出 PNG") + '>匯出 PNG</button><button class="btn pri" ' + A("needclaude", "存成設計文件") + ">存成設計文件</button></div>" +
-          '<div class="legend"><span><i class="k-self" style="border:1px solid"></i>自建</span><span><i class="k-infra" style="border:1px solid"></i>公司 infra</span><span><i class="k-external" style="border:1px solid"></i>外部</span><span>虛線＝失敗重送</span></div>' + archCanvas(d) +
-          '<p class="hint">每個方塊和箭頭都可以點選、改字（放進指令籃）。圖會跟著右邊的需求評估一起存進專案資料夾。</p></section>';
-      } else h += '<section class="sec"><div class="empty">還沒有架構圖。</div></section>';
-      var pend = pendInfra(), imp = impact(), L = R.last_sync;
-      h += '<section class="sec" aria-label="公司 infra reference"><div class="sh"><h2>公司 infra reference</h2>' + chip(L ? "最後同步 " + md(L.at) + " " + L.at.slice(11, 16) : "尚未同步") + '</div><div class="hint">評估時讀的是這份清單。公司 infra 改了，就在這裡同步，再重新評估受影響的需求。</div><div class="scrollx"><table style="min-width:720px"><tr><th>元件</th><th>提供者</th><th>版本</th><th>更新日</th><th>這次變動</th><th>狀態</th></tr>' +
-        R.infra.map(function (i) {
+        h += '<section class="sec" aria-label="Architecture diagram"><div class="sh"><h2>' + esc(d.title) + "</h2>" + chip("drawn with /" + (d.skill || (dr && dr.name) || "diagram-design"), "blue") + chip("v" + d.version) + "</div>" +
+          '<div class="row"><span class="small mute">Designed with /' + esc(ds ? ds.name : "plan-system-design") + " · next drawing with /" + esc(dr ? dr.name : "diagram-design") + '</span><span class="sp"></span><button class="btn sm" ' + A("addop", [{ op: "arch.redraw", diagram: d.id }, "Ask the agent to redraw " + d.id + " with /" + (dr ? dr.name : "diagram-design")]) + ">Ask agent to redraw</button></div>" +
+          '<div class="legend"><span><i class="k-self" style="border:1px solid"></i>Ours</span><span><i class="k-infra" style="border:1px solid"></i>Company infra</span><span><i class="k-external" style="border:1px solid"></i>External</span><span>Dashed = retry path</span></div>' + archCanvas(d) +
+          '<p class="hint">This diagram is read-only. To change it, ask the agent in the Cowork chat or press "Ask agent to design" / "Ask agent to redraw". Click a box to see which feature assessments use it.</p></section>';
+      } else h += '<section class="sec"><div class="empty">No diagram yet. Press "Ask agent to design".</div></section>';
+      var pend = pendInfra(), imp = impact(), L = AR.last_sync;
+      h += '<section class="sec" aria-label="Company infra reference"><div class="sh"><h2>Company infra reference</h2>' + chip(L ? "Last sync " + md(L.at) + " " + L.at.slice(11, 16) : "Not synced") + '</div><div class="hint">Assessments read this list. When company infra changes, sync it here, then reassess the affected features.</div><div class="scrollx"><table style="min-width:720px"><tr><th>Component</th><th>Provider</th><th>Version</th><th>Updated</th><th>Change</th><th>Status</th></tr>' +
+        AR.infra.map(function (i) {
           var u = pend.filter(function (x) { return x.component_id === i.id; })[0];
-          return "<tr><td><b>" + esc(i.name) + "</b></td><td>" + esc(i.provider || "—") + "</td><td>" + esc(u ? u.new_version : i.version) + "</td><td>" + md(u ? u.new_updated_on : i.updated_on) + "</td><td>" + esc(u ? u.change_note : "—") + "</td><td>" + (u ? chip("有更新", "amber") + ' <button class="btn sm" ' + A("diff", u.component_id) + ">查看差異</button>" : chip("已同步", "green")) + "</td></tr>";
+          return "<tr><td><b>" + esc(i.name) + "</b></td><td>" + esc(i.provider || "-") + "</td><td>" + esc(u ? u.new_version : i.version) + "</td><td>" + md(u ? u.new_updated_on : i.updated_on) + "</td><td>" + esc(u ? u.change_note : "-") + "</td><td>" + (u ? chip("Update", "amber") + ' <button class="btn sm" ' + A("diff", u.component_id) + ">View diff</button>" : chip("Synced", "green")) + "</td></tr>";
         }).join("") + "</table></div>" + (imp ? '<div class="warnbar">' + esc(imp) + "</div>" : "") +
-        '<div class="row"><button class="btn" ' + A("infrasync") + '>從 infra 目錄同步</button><button class="btn pri" ' + A("addop", [{ op: "infra.apply" }, "套用全部 infra 更新"]) + (pend.length ? "" : " disabled") + '>套用更新到 reference</button><a href="#handoff" ' + A("gohand", "dreaming") + ">交接 infra reference</a></div></section>";
+        '<div class="row"><button class="btn" ' + A("infrasync") + '>Sync from infra catalog</button><button class="btn pri" ' + A("addop", [{ op: "infra.apply" }, "Apply all infra updates"]) + (pend.length ? "" : " disabled") + ">Apply updates to reference</button></div></section>";
       return h;
     },
     right: function () {
-      var R = D.arch, d = R.diagrams[0], h = "";
+      var d = AR.diagrams[0], h = "";
       if (S.diff) {
-        var u = pendInfra().filter(function (x) { return x.component_id === S.diff; })[0], c = byId(R.infra, S.diff);
-        if (u && c) h += '<div class="rev"><div class="rt-h">' + esc(c.name) + " 差異</div><div class=\"sm13\">" + esc(c.version) + " → " + esc(u.new_version) + "</div><div class=\"sm13\"><b>這次變動</b><br>" + esc(u.change_note || "—") + "</div><div class=\"sm13\"><b>會影響的方塊與需求</b><br>" + esc(impact()) + '</div><button class="btn sm" ' + A("diff", null) + ">關閉差異</button></div>";
+        var u = pendInfra().filter(function (x) { return x.component_id === S.diff; })[0], c = byId(AR.infra, S.diff);
+        if (u && c) h += '<div class="rev"><div class="rt-h">' + esc(c.name) + ' diff</div><div class="sm13">' + esc(c.version) + " → " + esc(u.new_version) + '</div><div class="sm13"><b>What changed</b><br>' + esc(u.change_note || "-") + '</div><div class="sm13"><b>Boxes and features affected</b><br>' + esc(impact()) + '</div><button class="btn sm" ' + A("diff", null) + ">Close diff</button></div>";
       }
-      h += '<div class="rt-h">需求對應評估</div><div class="row">' + chip("plan-system-design", "amber") + '</div><div class="hint">逐一檢查 DAG 的需求，在架構圖上有沒有對應的元件、公司 infra 能不能支撐。</div>';
-      if (S.archNode && d) { var n = byId(d.nodes, S.archNode); if (n) h += '<div class="inner sm13"><b>' + esc(n.id + " " + n.name) + "</b> " + chip({ self: "自建", infra: "公司 infra", external: "外部" }[n.kind], { self: "blue", infra: "amber", external: "gray" }[n.kind]) + '<br>' + esc(n.descr || "") + '<div class="row" style="margin-top:6px"><button class="btn sm" ' + A("textnode", [d.id, n.id]) + ">改文字</button><button class=\"btn sm\" " + A("addop", [{ op: "arch.node.remove", diagram: d.id, id: n.id }, "刪除方塊 " + n.name]) + ">刪除方塊</button><button class=\"btn sm\" " + A("archnode", n.id) + ">取消選取</button></div></div>"; }
+      h += '<div class="rt-h">Feature assessments</div><div class="hint">For each feature, the agent checks whether the diagram has a matching component and whether company infra can support it.</div>';
+      if (S.archNode && d) { var n = byId(d.nodes, S.archNode); if (n) h += '<div class="inner sm13"><b>' + esc(n.id + " " + n.name) + "</b> " + chip({ self: "Ours", infra: "Company infra", external: "External" }[n.kind] || n.kind, { self: "blue", infra: "amber", external: "gray" }[n.kind]) + "<br>" + esc(n.descr || "") + '<div class="row" style="margin-top:6px"><button class="btn sm" ' + A("archnode", n.id) + ">Clear selection</button></div></div>"; }
       var ass = d ? d.assessments : [];
       h += ass.map(function (a) {
         var v = VERD[a.verdict] || [a.verdict, "gray"], hit = S.archNode && a.node_ids.indexOf(S.archNode) >= 0;
-        return '<div class="rev"' + (hit ? ' style="border-color:var(--accent)"' : "") + '><div class="row"><b class="sm13">' + esc(a.feature_id + " " + (a.ftitle || "")) + "</b>" + chip(v[0], v[1]) + (a.stale ? chip("已過期", "terra") : "") + '</div><div class="small mute">對應 ' + esc(a.node_ids.map(function (i) { var n = d && byId(d.nodes, i); return i + (n ? " " + n.name : ""); }).join("、") || "—") + '</div><div class="sm13">' + esc(a.rationale) + "</div></div>";
-      }).join("") || '<div class="hint">尚無評估</div>';
-      return h + '<div class="row"><button class="btn" ' + A("addop", [{ op: "arch.reassess" }, "重新評估過期的需求"]) + '>重新評估</button><button class="btn pri" ' + A("needclaude", "產生評估報告") + '>產生評估報告</button></div><div class="row"><button class="btn sm" ' + A("redraw", d ? d.id : "") + ">依結果更新架構圖</button></div>";
-    }
-  };
-
-  // ---------- 頁面：⑦Dreaming ----------
-  var DREAM = {
-    head: function () { return { title: "Dreaming", sub: "定期把專案與資料夾裡的對話整理成筆記，再整理成 LLM wiki，經過 review，最後得到一份濃縮的 domain knowledge。", act: '<a href="#handoff" ' + A("gohand", "dreaming") + ">交接 Dreaming</a><button class=\"btn pri\" " + A("runall") + ">立即執行全部</button>" }; },
-    left: function () {
-      var R = D.dream;
-      return R.jobs.map(function (j) { return switchCtl(j.id === "D1" ? "Dreaming 1：抽取筆記" : j.id === "D2" ? "Dreaming 2：整理 LLM wiki" : j.name, "togJob", j.enabled, "下次 " + j.next.replace("（台北時間）", ""), j.id); }).join("") +
-        '<div class="fld" role="group" aria-label="讀取範圍">讀取範圍' + chkCtl("Project「" + D.project + "」的對話", "togScope", P.dreamScope.project, "project") + chkCtl("working folder 的對話", "togScope", P.dreamScope.folder, "folder") + chkCtl("dreaming/inbox/", "togScope", P.dreamScope.inbox, "inbox") + "</div>" + '<div class="hint">這裡只是快速開關；完整設定在中欄的排程卡片。</div>';
-    },
-    center: function () {
-      var R = D.dream, d1 = byId(R.jobs, "D1"), pend = R.pending_reviews, dom = R.domain;
-      var h = '<section class="sec" aria-label="流程"><div class="sh"><h2>流程</h2>' + (D.sample ? chip("範例資料") : "") + '</div><div class="flow"><div class="step"><b><span class="num">1</span>來源對話</b>Project 與 working folder 的對話' + (d1 && d1.last ? chip("上次讀 " + (d1.last.stats.read || 0) + " 段", "blue") : "") + '</div><span class="arrow">›</span><div class="step"><b><span class="num">2</span>Dreaming 1：抽取筆記</b>' + esc(d1 ? d1.cron : "") + "，把對話裡的決策、概念、經驗抽成筆記<span class=\"mono\">dreaming/notes/</span></div><span class=\"arrow\">›</span><div class=\"step\"><b><span class=\"num\">3</span>Dreaming 2：整理 LLM wiki</b>" + esc((byId(R.jobs, "D2") || {}).cron || "") + "，把筆記合併成 wiki 頁<span class=\"mono\">dreaming/wiki/</span></div><span class=\"arrow\">›</span><div class=\"step\"><b><span class=\"num\">4</span>Review</b>你核准後才併入，不會自己改掉舊內容" + chip("待審 " + pend + " 項", "amber") + '</div><span class="arrow">›</span><div class="step"><b><span class="num">5</span>Domain knowledge</b>濃縮過的領域知識，可給其他 session 使用<span class="mono">' + esc(dom ? dom.path : "domain/") + "</span></div></div></section>";
-      h += '<div class="grid">' + R.jobs.map(function (j) {
-        var sc = j.scope || {}, lr = j.last, st = lr ? lr.stats || {} : {}, stx = Object.keys(st).map(function (k) { return ({ read: "讀", notes: "產出筆記", updated: "更新頁", review: "待 review" }[k] || k) + " " + st[k]; }).join("，");
-        return '<section class="sec" aria-label="' + esc(j.name) + '"><div class="sh"><h2>' + esc(j.id === "D1" ? "Dreaming 1：抽取筆記" : j.id === "D2" ? "Dreaming 2：整理 LLM wiki" : j.name) + "</h2>" + chip(j.cron, "blue") + chip(j.enabled ? "已啟用" : "已停用", j.enabled ? "green" : "gray") + '</div><div class="kv" style="grid-template-columns:76px 1fr"><div>下次執行</div><div>' + esc(j.next) + "</div><div>上次執行</div><div>" + (lr ? md(lr.started_at) + " " + lr.started_at.slice(11, 16) + " · " + (lr.status === "success" ? "成功" : "失敗") + (stx ? " · " + esc(stx) : "") : "尚無") + "</div><div>讀取範圍</div><div>" + esc((sc.read || []).join("；") || "—") + "</div><div>輸出</div><div class=\"mono\">" + esc(j.out_dir || "—") + "</div>" + (sc.extract ? "<div>抽取內容</div><div>" + esc(Array.isArray(sc.extract) ? sc.extract.join("、") : sc.extract) + "</div>" : "") + '</div><div class="row"><button class="btn sm" ' + A("addop", [{ op: "dream.run", job: j.id }, "請 Claude 跑 " + j.id]) + ">立即執行</button><button class=\"btn sm\" " + A("jobedit", j.id) + ">編輯排程</button><a href=\"#handoff\" " + A("gohand", "schedule") + ">交接這個排程</a></div></section>";
-      }).join("") + "</div>";
-      h += '<section class="sec" aria-label="筆記收件匣"><div class="sh"><h2>筆記收件匣</h2></div><div class="scrollx"><table style="min-width:640px"><tr><th>日期</th><th>筆記</th><th>來源</th><th>抽出</th><th>狀態</th></tr>' + R.notes.map(function (n) {
-        var cn = { decision: "決策", concept: "概念", experience: "經驗", fact: "事實" };
-        return "<tr><td>" + md(n.day) + "</td><td><b>" + esc(n.title) + '</b><div class="mono small mute">' + esc(n.path.replace(/^dreaming\//, "")) + "</div></td><td>" + esc(n.source_ref || n.source_kind) + "</td><td>" + esc(Object.keys(n.counts || {}).map(function (k) { return (cn[k] || k) + " " + n.counts[k]; }).join(" · ")) + "</td><td>" + chip(n.status === "merged" ? "已併入 wiki" : n.status === "dropped" ? "已丟棄" : "待併入", n.status === "merged" ? "green" : "amber") + "</td></tr>";
-      }).join("") + '</table></div><div class="hint">筆記是 Markdown 檔，直接放在 working folder，你也可以自己打開或修改。</div></section>';
-      h += '<section class="sec" aria-label="domain knowledge"><div class="sh"><h2>濃縮的 domain knowledge</h2>' + (dom ? chip(dom.name, "blue") + chip("v" + dom.version + " · " + (dom.status === "approved" ? "已核准" : "草稿") + " " + R.wiki_pages.length + " 頁", dom.status === "approved" ? "green" : "amber") : "") + '</div><div class="grid">' + '<div>' + (R.domain_bullets.length ? '<ul class="stepl">' + R.domain_bullets.map(function (b) { return "<li>" + esc(b) + "</li>"; }).join("") + "</ul>" : '<div class="hint">尚無</div>') + "</div>" +
-        (dom ? '<div class="inner sm13" style="align-self:flex-start"><div>涵蓋來源 ' + ((dom.covers || {}).notes || "—") + " 則筆記 · " + ((dom.covers || {}).pages || R.wiki_pages.length) + " 頁 wiki</div><div>上次核准 " + md(dom.approved_at) + '</div><div>輸出位置 <span class="mono">' + esc(dom.path) + "</span></div>" +
-          '<div class="row" style="margin-top:8px"><button class="btn pri" ' + A("needclaude", "輸出 domain-knowledge.md") + ">輸出 domain-knowledge.md</button>" + (dom.status === "draft" ? '<button class="btn" ' + A("addop", [{ op: "domain.approve", id: dom.id }, "核准 domain v" + dom.version]) + ">核准</button>" : "") + '<a href="#handoff" ' + A("gohand", "dreaming") + ">交接這份知識</a></div></div>" : "") + "</div></section>";
+        return '<div class="rev"' + (hit ? ' style="border-color:var(--accent)"' : "") + '><div class="row"><b class="sm13">' + esc(a.feature_id + " " + (a.ftitle || "")) + "</b>" + chip(v[0], v[1]) + (a.stale ? chip("Stale", "terra") : "") + '</div><div class="small mute">Maps to ' + esc(a.node_ids.map(function (i) { var n = d && byId(d.nodes, i); return i + (n ? " " + n.name : ""); }).join(", ") || "-") + '</div><div class="sm13">' + esc(a.rationale) + "</div></div>";
+      }).join("") || '<div class="hint">No assessments yet.</div>';
       return h;
-    },
-    right: function () {
-      var R = D.dream, pend = R.reviews.filter(function (r) { return r.status === "pending"; });
-      var h = '<div class="rt-h">Review</div><div class="row">' + chip("待審 " + pend.length + " 項", "amber") + '<button class="btn sm" ' + A("addop", [{ op: "dream.sync" }, "掃描 dreaming/ 資料夾同步"]) + ">同步資料夾</button></div>";
-      return h + (pend.map(function (r) {
-        var conf = { high: ["高", "green"], mid: ["中", "amber"], low: ["低", "pink"] }[r.confidence];
-        return '<div class="rev"><div class="row">' + chip(r.kind === "new" ? "新增頁" : "更新頁", r.kind === "new" ? "blue" : "amber") + chip("信心 " + conf[0], conf[1]) + '</div><div class="mono small" style="word-break:break-all">' + esc(r.page_path) + '</div><div class="small mute">來源 ' + r.source_notes.length + " 則筆記" + (r.conflict ? " · 與舊內容有衝突" : "") + '</div><div class="sm13">' + esc(r.summary || "") + "</div>" +
-          (r.diff ? '<div class="col">' + String(r.diff).split("\n").map(function (l) { return '<div class="' + (l.charAt(0) === "−" || l.charAt(0) === "-" ? "diffm" : "diffp") + '">' + esc(l) + "</div>"; }).join("") + "</div>" : "") +
-          (r.conflict ? '<label class="fld">處理方式<select ' + A("setRes", r.id) + '><option value="">請選擇…</option>' + [["keep_new", "保留新的"], ["keep_old", "保留舊的"], ["merged_manually", "我已手動合併"]].map(function (o) { return '<option value="' + o[0] + '"' + (S.resolution[r.id] === o[0] ? " selected" : "") + ">" + o[1] + "</option>"; }).join("") + "</select></label>" : "") +
-          '<div class="row"><button class="btn pri" ' + A("approve", [r.id, r.conflict, r.page_path]) + ">核准</button><button class=\"btn\" " + A("reject", [r.id, r.page_path]) + ">退回</button><button class=\"btn\" " + A("needclaude", "直接改 " + r.proposed_path + " 再核准") + ">編輯</button></div></div>";
-      }).join("") || '<div class="hint">沒有待審項目</div>');
     }
   };
 
-  // ---------- 頁面：⑧交接 ----------
+  // ---------- page: Handoff ----------
   function stagedIds(scn, sc) { var all = load("handoff:stage", {}); return all[scn] || sc.items.map(function (i) { return i.id; }); }
   function setStaged(scn, ids) { var all = load("handoff:stage", {}); all[scn] = ids; save("handoff:stage", all); }
+  function hScn() { return D.handoff.scenarios[P.hScn] ? P.hScn : (D.handoff.scenarios.task ? "task" : Object.keys(D.handoff.scenarios)[0]); }
   var HAND = {
-    head: function () { return { title: "交接 Handoff", sub: "把任務卡片、排程或 Dreaming 交給同事或 Claude agent。系統先自動整理一份交接包，你確認後送出，對方確認接手才算完成。", act: "" }; },
-    left: function () { return setH("入口切換") + ["task", "schedule", "dreaming"].filter(function (k) { return D.handoff.scenarios[k]; }).map(function (k) { return '<button class="btn' + (P.hScn === k ? " on" : "") + '" style="justify-content:flex-start;width:100%" aria-pressed="' + (P.hScn === k) + '" ' + A("setScn", k) + ">" + esc(D.handoff.scenarios[k].label) + "</button>"; }).join(""); },
+    head: function () { return { title: "Handoff", sub: "Hand a task or a feature to a colleague or a Claude agent. The system prepares a packet, you confirm and send it, and it is only done when the other side confirms.", act: "" }; },
+    left: function () { return setH("Hand off a") + ["task", "feature"].filter(function (k) { return D.handoff.scenarios[k]; }).map(function (k) { return '<button class="btn' + (hScn() === k ? " on" : "") + '" style="justify-content:flex-start;width:100%" aria-pressed="' + (hScn() === k) + '" ' + A("setScn", k) + ">" + esc(D.handoff.scenarios[k].label) + "</button>"; }).join(""); },
     center: function () {
-      var H = D.handoff, scn = H.scenarios[P.hScn] ? P.hScn : "task", sc = H.scenarios[scn]; if (!sc) return '<section class="sec"><div class="empty">沒有可交接的項目。</div></section>';
+      var H = D.handoff, scn = hScn(), sc = H.scenarios[scn]; if (!sc) return '<section class="sec"><div class="empty">Nothing to hand off.</div></section>';
       var ids = stagedIds(scn, sc), rs = H.remote_status || {}, rc = rs.code || {}, pending = D.tasks.filter(function (t) { return t.handoff_state === "pending"; });
-      var h = '<section class="sec" aria-label="交接包"><div class="sh"><h2>' + esc(sc.title) + "</h2>" + (D.sample ? chip("範例資料") : "") + '</div><div class="small mute">' + esc(sc.sub) + '</div><div class="rt-h">交接包內容（點一下可以加入或移除）</div><div class="col">' +
+      var h = '<section class="sec" aria-label="Handoff packet"><div class="sh"><h2>' + esc(sc.title) + "</h2>" + (D.sample ? chip("Sample data") : "") + '</div><div class="small mute">' + esc(sc.sub) + '</div><div class="rt-h">Packet contents (click to include or leave out)</div><div class="col">' +
         sc.items.map(function (i) { var on = ids.indexOf(i.id) >= 0; return '<button class="item' + (on ? "" : " off") + '" aria-pressed="' + on + '" ' + A("hitem", [scn, i.id]) + '><span class="bx" aria-hidden="true">' + (on ? "✓" : "") + '</span><span class="tx"><b>' + esc(i.title) + "</b><span>" + esc(i.desc) + "</span></span>" + chip(i.chip) + "</button>"; }).join("") +
-        '</div><div class="rt-h">自動產生的交接說明（預覽）</div><div class="preview">' + esc(sc.preview.join("\n")) + "</div></section>";
-      h += '<section class="sec" aria-label="狀態"><div class="sh"><h2>提交狀態</h2>' + chip("ahead " + (rc.ahead || 0) + " · behind " + (rc.behind || 0) + (rc.acked ? " · 上次 ack " + rc.acked : " · 尚無 ack")) + "</div>" +
-        (H.outbox_unacked.length ? H.outbox_unacked.map(function (o) { return '<div class="inner"><div class="row"><b class="mono small">' + esc(o.file) + '</b><span class="sp"></span><button class="btn sm" ' + A("copypk", o.file) + ">複製封包</button></div></div>"; }).join("") : '<div class="hint">還沒有待貼給對方的封包。按右邊「送出交接」會放進 handoff.commit，由 Claude 產生封包後會出現在這裡。</div>') +
-        (pending.length ? '<div class="rt-h">等待確認的交接</div>' + pending.map(function (t) { return '<div class="li"><div style="flex:1"><b class="mono sm13">' + t.id + "</b> " + esc(t.title) + '<div class="small mute">→ ' + esc(t.handoff_to) + '</div></div><button class="btn sm" ' + A("addop", [{ op: "handoff.confirm", id: t.id }, t.id + " 確認交接"]) + ">已確認</button></div>"; }).join("") : "") +
-        (H.log.length ? '<div class="rt-h">封包紀錄</div><div class="scrollx"><table><tr><th>id</th><th>方向</th><th>對象</th><th>commit</th></tr>' + H.log.slice(-8).reverse().map(function (e) { return '<tr><td class="mono">' + esc(e.id) + "</td><td>" + chip(e.dir === "out" ? "送出" : "收到", e.dir === "out" ? "blue" : "green") + "</td><td>" + esc(e.to || e.from) + '</td><td class="mono">' + esc((e.commit || "").slice(0, 8)) + "</td></tr>"; }).join("") + "</table></div>" : "") + "</section>";
-      h += '<section class="sec" aria-label="三個入口"><div class="sh"><h2>三個入口</h2></div><div class="grid"><div class="inner sm13"><b>看板上的任務卡片</b><br>右欄詳情裡有「交接」，已交接的卡片會顯示「待確認」。<br><a href="#main">前往看板</a></div><div class="inner sm13"><b>時程頁的每一列</b><br>最右邊的「交接」會連同前置任務和排程一起打包。<br><a href="#timeline">前往時程</a></div><div class="inner sm13"><b>Dreaming 的排程與知識庫</b><br>排程卡片和 domain knowledge 都有「交接」，排程與審核權責一起轉移。<br><a href="#dreaming">前往 Dreaming</a></div></div></section>';
+        '</div><div class="rt-h">Generated handoff note (preview)</div><div class="preview">' + esc(sc.preview.join("\n")) + "</div></section>";
+      h += '<section class="sec" aria-label="Status"><div class="sh"><h2>Submission status</h2>' + chip("ahead " + (rc.ahead || 0) + " · behind " + (rc.behind || 0) + (rc.acked ? " · last ack " + rc.acked : " · no ack yet")) + "</div>" +
+        (H.outbox_unacked.length ? H.outbox_unacked.map(function (o) { return '<div class="inner"><div class="row"><b class="mono small">' + esc(o.file) + '</b><span class="sp"></span><button class="btn sm" ' + A("copypk", o.file) + ">Copy packet</button></div></div>"; }).join("") : '<div class="hint">No packet is waiting to be pasted to the other side yet. "Send handoff" puts a handoff.commit into the basket; after Claude builds the packet it appears here.</div>') +
+        (pending.length ? '<div class="rt-h">Waiting for confirmation</div>' + pending.map(function (t) { return '<div class="li"><div style="flex:1"><b class="mono sm13">' + t.id + "</b> " + esc(t.title) + '<div class="small mute">→ ' + esc(t.handoff_to) + '</div></div><button class="btn sm" ' + A("addop", [{ op: "handoff.confirm", id: t.id }, t.id + " handoff confirmed"]) + ">Confirmed</button></div>"; }).join("") : "") +
+        (H.log.length ? '<div class="rt-h">Packet log</div><div class="scrollx"><table><tr><th>id</th><th>direction</th><th>with</th><th>commit</th></tr>' + H.log.slice(-8).reverse().map(function (e) { return '<tr><td class="mono">' + esc(e.id) + "</td><td>" + chip(e.dir === "out" ? "sent" : "received", e.dir === "out" ? "blue" : "green") + "</td><td>" + esc(e.to || e.from) + '</td><td class="mono">' + esc((e.commit || "").slice(0, 8)) + "</td></tr>"; }).join("") + "</table></div>" : "") + "</section>";
+      h += '<section class="sec" aria-label="Entry points"><div class="sh"><h2>Where to start a handoff</h2></div><div class="grid"><div class="inner sm13"><b>A task card on the Board</b><br>The details panel has "Hand off". A handed-off card shows "awaiting confirmation".<br><a href="#main">Go to Board</a></div><div class="inner sm13"><b>A row on the Timeline</b><br>"Hand off" on the right packs the task with its prerequisites and schedule.<br><a href="#timeline">Go to Timeline</a></div><div class="inner sm13"><b>A feature on the Feature Map</b><br>Hand off a feature with its Feature Map slice, spec and tasks.<br><a href="#features">Go to Feature Map</a></div></div></section>';
       return h;
     },
     right: function () {
-      var H = D.handoff, scn = H.scenarios[P.hScn] ? P.hScn : "task", sc = H.scenarios[scn]; if (!sc) return "";
+      var H = D.handoff, scn = hScn(), sc = H.scenarios[scn]; if (!sc) return "";
       var ids = stagedIds(scn, sc), rs = H.remote_status || {}, ahead = (rs[S.h.to] || {}).ahead || 0;
       var op = { op: "handoff.commit", to: S.h.to, scenario: scn, task_id: sc.task_id, feature: sc.feature, items: ids, message: S.h.note || sc.title };
       if (ahead && S.h.stack) op.stack = true;
-      function sel(label, key, opts) { return '<label class="fld">' + label + '<select data-bind="h.' + key + '">' + opts.map(function (o) { var v = o[0] || o, l = o[1] || o; return '<option value="' + esc(v) + '"' + (S.h[key] === v ? " selected" : "") + ">" + esc(l) + "</option>"; }).join("") + "</select></label>"; }
-      var h = '<div class="rt-h">交接給誰</div>' + sel("接收方", "to", H.receivers.map(function (r) { return [r.id, r.label]; })) + sel("生效時間", "when", ["確認後立即生效", "明天 09:00", "指定日期"]) + sel("交接後我的角色", "role", ["保留唯讀", "繼續協作", "完全移出"]) +
-        '<label class="fld">給對方的備註<textarea data-bind="h.note" placeholder="例如：先看決策，再看風險">' + esc(S.h.note) + "</textarea></label>" +
-        (ahead ? '<label class="chk"><input type="checkbox" data-bind="h.stack" ' + (S.h.stack ? "checked" : "") + '> 前一個還沒被確認，仍要連續送出（stack）</label>' : "") +
-        '<div class="row"><button class="btn' + (S.h.preview ? " on" : "") + '" aria-pressed="' + S.h.preview + '" ' + A("hprev") + '>預覽交接單</button><button class="btn pri" ' + A("hsend", op) + ">送出交接</button></div>" + (S.h.preview ? opBox(op) : "");
-      if (S.sent) h += '<div class="okbar" role="status">已送出，等待對方確認</div><ol class="stepl"><li>已送出交接單（已放進指令籃）</li><li>對方確認接手</li><li>責任與排程轉移完成</li></ol>';
-      return h + '<div class="hint">對方確認之前，負責人還是你；確認後，通知、排程失敗訊息和審核都改送給新的負責人。</div>';
+      var h = '<div class="rt-h">Hand off to</div><label class="fld">Receiver<select data-bind="h.to">' + H.receivers.map(function (r) { return '<option value="' + esc(r.id) + '"' + (S.h.to === r.id ? " selected" : "") + ">" + esc(r.label) + "</option>"; }).join("") + "</select></label>" +
+        '<label class="fld">Note for the receiver<textarea data-bind="h.note" placeholder="For example: read the decisions first, then the risks">' + esc(S.h.note) + "</textarea></label>" +
+        (ahead ? '<label class="chk"><input type="checkbox" data-bind="h.stack" ' + (S.h.stack ? "checked" : "") + '> The previous packet is not confirmed yet; send anyway (stack)</label>' : "") +
+        '<div class="row"><button class="btn' + (S.h.preview ? " on" : "") + '" aria-pressed="' + S.h.preview + '" ' + A("hprev") + '>Preview</button><button class="btn pri" ' + A("hsend", op) + ">Send handoff</button></div>" + (S.h.preview ? '<pre class="code" id="oppreview">' + esc(JSON.stringify(op)) + "</pre>" : "");
+      if (S.sent) h += '<div class="okbar" role="status">Sent, waiting for the other side to confirm</div><ol class="stepl"><li>Handoff added to the basket</li><li>The receiver confirms</li><li>Ownership and schedule move over</li></ol>';
+      return h + '<div class="hint">Until the receiver confirms you stay the owner; after that, notifications, schedule failures and reviews go to the new owner.</div>';
     }
   };
 
-  // ---------- 頁面：⑨報告 ----------
+  // ---------- page: Report ----------
   var REPORT = {
-    head: function () { return { title: "專案報告", sub: "截至 " + D.report.as_of + "，由資料庫的任務資料自動產生。", act: '<button class="btn" ' + A("addop", [{ op: "report.refresh" }, "重新產生報告（dist/report.md）"]) + ">輸出 Markdown</button><button class=\"btn\" " + A("addop", [{ op: "view.refresh" }, "重建畫面"]) + ">重建畫面</button>" }; },
-    left: function () { return segCtl("完成率算法", "setAlgo", P.algo, [["average", "簡單平均"], ["weighted", "依工作天加權"]]) + '<div class="hint">兩種結果都已算好放在資料裡，切換只改顯示，不改設定。</div>' + switchCtl("顯示其他提醒", "togRem", P.showRem); },
+    head: function () { return { title: "Project report", sub: "As of " + D.report.as_of + ", generated from the task data in the database.", act: '<button class="btn" ' + A("addop", [{ op: "report.refresh" }, "Regenerate the report (dist/report.md)"]) + ">Export Markdown</button><button class=\"btn\" " + A("addop", [{ op: "view.refresh" }, "Rebuild the view"]) + ">Rebuild view</button>" }; },
+    left: function () { return segCtl("Completion method", "setAlgo", P.algo, [["average", "Simple average"], ["weighted", "Weighted by days"]]) + '<div class="hint">Both results are already in the data; switching only changes what is shown.</div>' + switchCtl("Show other reminders", "togRem", P.showRem); },
     center: function () {
-      var R = D.report, k = R.kpi, w = P.algo === "weighted", comp = w ? k.completion_weighted : k.completion_average;
-      var h = '<div class="row" style="align-items:stretch">' + [[comp + "%", "整體完成率（" + k.total + " 個任務的" + (w ? "工作天加權" : "平均") + "）"], [k.done + " / " + k.total, "已完成任務（" + k.review + " 個在 Review）"], [k.expected_finish ? md(k.expected_finish) : "—", "預計完工（" + (k.on_track ? "目前照計畫" : "有延誤") + "）"], [k.risks + " 項", "風險（見右欄風險與卡點）"]].map(function (x) { return '<div class="kpi"><div class="v">' + esc(x[0]) + '</div><div class="l">' + esc(x[1]) + "</div></div>"; }).join("") + "</div>";
-      h += '<section class="sec" aria-label="各階段完成比例"><div class="sh"><h2>各階段完成比例</h2></div>' + R.stages.map(function (s) { var p = w ? s.pct_weighted : s.pct_average; return '<div class="srow"><span class="nm">' + esc(s.stage) + '</span><div class="bar big' + (p === 100 ? " ok" : "") + '"><i style="width:' + p + '%"></i></div><span class="pc">' + p + '%</span></div>'; }).join("") + '<div class="hint">完成率是 ' + k.total + " 個任務各自完成%的" + (w ? "工作天加權平均" : "簡單平均") + "；階段比例是該階段任務用同一算法算出的結果。</div></section>";
-      h += '<section class="sec" aria-label="系統設計建議摘要"><div class="sh"><h2>系統設計建議摘要</h2></div>' + (R.advice.map(function (a) { return '<div class="sm13"><b>' + esc(a.body.split("：")[0]) + "：</b>" + esc(a.body.split("：").slice(1).join("：")) + (a.task_id ? " (" + esc(a.task_id) + ")" : "") + (a.approved ? " " + chip("已採用", "green") : "") + "</div>"; }).join("") || '<div class="hint">沒有建議</div>') + "</section>";
-      h += '<section class="sec" aria-label="最近的變更紀錄"><div class="sh"><h2>最近的變更紀錄</h2></div>' + (D.events.length ? '<div class="scrollx"><table>' + D.events.map(function (e) { return '<tr><td class="small">' + esc(e.at) + "</td><td class=\"mono\">" + esc(e.entity) + "</td><td class=\"small\">" + esc(e.note || e.kind) + "</td><td class=\"small\">" + esc(e.who) + "</td></tr>"; }).join("") + "</table></div>" : '<div class="hint">還沒有變更</div>') + "</section>";
+      var Rp = D.report, k = Rp.kpi, w = P.algo === "weighted", comp = w ? k.completion_weighted : k.completion_average;
+      var h = '<div class="row" style="align-items:stretch">' + [[comp + "%", "Overall completion (" + k.total + " tasks, " + (w ? "weighted by working days" : "simple average") + ")"], [k.done + " / " + k.total, "Tasks done (" + k.review + " in Review)"], [k.expected_finish ? md(k.expected_finish) : "-", "Expected finish (" + (k.on_track ? "on track" : "behind") + ")"], [k.risks + "", "Risks (see Risks and blockers)"]].map(function (x) { return '<div class="kpi"><div class="v">' + esc(x[0]) + '</div><div class="l">' + esc(x[1]) + "</div></div>"; }).join("") + "</div>";
+      h += '<section class="sec" aria-label="Progress by stage"><div class="sh"><h2>Progress by stage</h2></div>' + Rp.stages.map(function (s) { var p = w ? s.pct_weighted : s.pct_average; return '<div class="srow"><span class="nm">' + esc(s.stage) + "</span>" + bar(p, true) + '<span class="pc">' + p + "%</span></div>"; }).join("") + '<div class="hint">Completion is the ' + (w ? "working-day weighted" : "simple") + " average of each task's percentage across " + k.total + " tasks; stage bars use the same method on that stage's tasks.</div></section>";
+      h += '<section class="sec" aria-label="Design advice summary"><div class="sh"><h2>Design advice summary</h2></div>' + (Rp.advice.map(function (a) { var i = a.body.indexOf(": "); return '<div class="sm13"><b>' + esc(i > 0 ? a.body.slice(0, i) : "Advice") + ":</b> " + esc(i > 0 ? a.body.slice(i + 2) : a.body) + (a.task_id ? " (" + esc(a.task_id) + ")" : "") + (a.request_id ? " (" + esc(a.request_id) + ")" : "") + (a.approved ? " " + chip("Adopted", "green") : "") + "</div>"; }).join("") || '<div class="hint">No advice.</div>') + "</section>";
+      h += '<section class="sec" aria-label="Recent changes"><div class="sh"><h2>Recent changes</h2></div>' + (D.events.length ? '<div class="scrollx"><table>' + D.events.map(function (e) { return '<tr><td class="small">' + esc(e.at) + '</td><td class="mono">' + esc(e.entity) + '</td><td class="small">' + esc(e.note || e.kind) + '</td><td class="small">' + esc(e.who) + "</td></tr>"; }).join("") + "</table></div>" : '<div class="hint">No changes yet.</div>') + "</section>";
       return h;
     },
     right: function () {
-      var R = D.report, h = '<div class="rt-h">風險與卡點</div>' + (R.risks.map(function (r) { return '<div class="riskc"><b>' + esc(r.title) + "</b>" + esc(r.detail) + "</div>"; }).join("") || '<div class="hint">沒有</div>');
-      if (P.showRem) h += '<div class="rt-h">其他提醒（不計入風險數）</div>' + (R.reminders.map(function (r) { return '<div class="inner sm13">' + esc(r.text) + "</div>"; }).join("") || '<div class="hint">沒有</div>');
-      return h + '<div class="rt-h">下一步</div><ol class="stepl">' + R.next.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ol>";
+      var Rp = D.report, h = '<div class="rt-h">Risks and blockers</div>' + (Rp.risks.map(function (r) { return '<div class="riskc"><b>' + esc(r.title) + "</b>" + esc(r.detail) + "</div>"; }).join("") || '<div class="hint">None.</div>');
+      if (P.showRem) h += '<div class="rt-h">Other reminders (not counted as risks)</div>' + (Rp.reminders.map(function (r) { return '<div class="inner sm13">' + esc(r.text) + "</div>"; }).join("") || '<div class="hint">None.</div>');
+      return h + '<div class="rt-h">Next steps</div><ol class="stepl">' + Rp.next.map(function (n) { return "<li>" + esc(n) + "</li>"; }).join("") + "</ol>";
     }
   };
 
-  var PG = { main: BOARD, timeline: TIMELINE, dag: DAG, sdd: SDD, spec: SPEC, arch: ARCH, dreaming: DREAM, handoff: HAND, report: REPORT };
-  var NAVBADGE = function () { return { main: D.tasks.filter(function (t) { return t.approval === "pending"; }).length, arch: pendInfra().length, dreaming: D.dream.pending_reviews, report: D.report.kpi.risks }; };
+  var PG = { request: REQUEST, main: BOARD, timeline: TIMELINE, features: FEATURES, arch: ARCH, handoff: HAND, report: REPORT };
+  var NAVBADGE = function () { return { request: R.list.reduce(function (n, r) { return n + (r.open_findings || 0); }, 0), main: D.tasks.filter(function (t) { return t.approval === "pending"; }).length, features: F.blocked.length, arch: pendInfra().length, report: D.report.kpi.risks }; };
 
-  // ---------- 外殼 ----------
+  // ---------- shell ----------
   function focusOn() { return P.left === "rail" && P.right === "closed"; }
   function headerHtml() {
     var n = B.count(), full = P.left === "full", open = P.right === "open";
-    return '<button class="btn hd" aria-expanded="' + full + '" aria-controls="left" ' + A("togLeft") + ">" + icon(full ? ARROW_L : ARROW_R, 2, "ico18") + (full ? "收合選項" : "展開選項") + "</button>" +
-      '<span class="name">' + esc(D.project) + "</span>" + (D.sample ? chip("範例資料") : "") + '<span class="sp"></span><span class="meta">本機 SQLite · ' + esc(D.db_name) + '</span><span class="meta">rev ' + D.rev + " · " + esc(D.generated_at.slice(5, 16).replace("-", "/")) + " · 唯讀快照</span>" +
-      (PERSIST ? "" : '<span class="nosave" role="status">本次不保存</span>') +
-      '<button class="btn hd" aria-expanded="' + S.drawer + '" aria-controls="drawer" ' + A("drawer") + ">指令籃" + (n ? ' <span class="badge" aria-label="' + n + ' 個操作">' + n + "</span>" : "") + "</button>" +
-      '<button class="btn hd' + (focusOn() ? " on" : "") + '" aria-pressed="' + focusOn() + '" ' + A("focus") + ">專注模式</button>" +
-      '<button class="btn hd" aria-expanded="' + open + '" aria-controls="right" ' + A("togRight") + ">" + (open ? "收起詳情" : "展開詳情") + icon(open ? ARROW_R : ARROW_L, 2, "ico18") + "</button>";
+    return '<button class="btn hd" aria-expanded="' + full + '" aria-controls="left" ' + A("togLeft") + ">" + icon(full ? ARROW_L : ARROW_R, 2, "ico18") + (full ? "Collapse options" : "Expand options") + "</button>" +
+      '<span class="name">' + esc(D.project) + "</span>" + (D.sample ? chip("Sample data") : "") + '<span class="sp"></span><span class="meta">Local SQLite · ' + esc(D.db_name) + '</span><span class="meta">rev ' + D.rev + " · " + esc(D.generated_at.slice(5, 16).replace("-", "/")) + " · read-only snapshot</span>" +
+      (PERSIST ? "" : '<span class="nosave" role="status">Not saved this session</span>') +
+      '<button class="btn hd" aria-expanded="' + S.drawer + '" aria-controls="drawer" ' + A("drawer") + ">Basket" + (n ? ' <span class="badge" aria-label="' + n + ' changes">' + n + "</span>" : "") + "</button>" +
+      '<button class="btn hd' + (focusOn() ? " on" : "") + '" aria-pressed="' + focusOn() + '" ' + A("focus") + ">Focus mode</button>" +
+      '<button class="btn hd" aria-expanded="' + open + '" aria-controls="right" ' + A("togRight") + ">" + (open ? "Hide details" : "Show details") + icon(open ? ARROW_R : ARROW_L, 2, "ico18") + "</button>";
   }
   function navHtml(r) {
     var bd = NAVBADGE();
-    return '<nav class="nav" aria-label="頁面"><div class="nav-h">頁面</div>' + PAGES.map(function (p) {
-      return '<a href="#' + p[0] + '"' + (p[0] === r ? ' aria-current="page"' : "") + (P.left === "rail" ? ' title="' + p[1] + '" aria-label="' + p[1] + '"' : "") + ">" + icon(p[2]) + '<span class="navtxt">' + p[1] + "</span>" + (bd[p[0]] && P.left === "full" ? ' <span class="chip chip-terra" style="margin-left:auto">' + bd[p[0]] + "</span>" : "") + "</a>";
+    return '<nav class="nav" aria-label="Pages"><div class="nav-h">Pages</div>' + PAGES.map(function (p) {
+      return '<a href="#' + p[0] + '"' + (p[0] === r ? ' aria-current="page"' : "") + (P.left === "rail" ? ' title="' + p[1] + '" aria-label="' + p[1] + '"' : "") + ">" + icon(ICON[p[0]]) + '<span class="navtxt">' + p[1] + "</span>" + (bd[p[0]] && P.left === "full" ? ' <span class="chip chip-terra" style="margin-left:auto">' + bd[p[0]] + "</span>" : "") + "</a>";
     }).join("") + "</nav>";
   }
-  var lastRev = null;
   function draw() {
     var r = route(), pg = PG[r], sc = [$left.scrollTop, $center.scrollTop, $right.scrollTop], act = document.activeElement, fid = act && act.getAttribute && act.getAttribute("data-act") ? act.getAttribute("data-act") + "|" + (act.getAttribute("data-p") || "") : null, was = act && act.id;
     var hd = pg.head();
     $top.innerHTML = headerHtml();
     $left.className = "left" + (P.left === "rail" ? " rail" : "");
     var lf = pg.left();
-    $left.innerHTML = navHtml(r) + (P.left === "full" && lf ? '<div class="settings"><div class="set-h" style="margin:0">檢視設定</div>' + lf + "</div>" : "");
+    $left.innerHTML = navHtml(r) + (P.left === "full" && lf ? '<div class="settings"><div class="set-h" style="margin:0">View settings</div>' + lf + "</div>" : "");
     $center.innerHTML = '<div class="head"><div class="t"><h1>' + esc(hd.title) + '</h1><p class="sub">' + esc(hd.sub) + '</p></div><div class="act">' + (hd.act || "") + "</div></div>" + pg.center();
     $right.className = "right" + (P.right === "open" ? "" : " closed");
-    $right.innerHTML = P.right === "open" ? pg.right() + '<div class="rt-note">畫面只負責看。改資料的按鈕只會放進指令籃，貼給 Claude 才會套用。</div>' : "";
+    $right.innerHTML = P.right === "open" ? pg.right() + '<div class="rt-note">This page only shows data. Buttons that change data just add to the basket; paste the basket to Claude to apply it.</div>' : "";
     $left.scrollTop = sc[0]; $center.scrollTop = sc[1]; $right.scrollTop = sc[2];
     if (fid) { var els = document.querySelectorAll("[data-act]"); for (var i = 0; i < els.length; i++) if (els[i].getAttribute("data-act") + "|" + (els[i].getAttribute("data-p") || "") === fid) { els[i].focus(); break; } }
     else if (was) { var e2 = document.getElementById(was); if (e2) e2.focus(); }
@@ -608,82 +613,72 @@
     if (!S.drawer) { $drawer.style.display = "none"; $drawer.innerHTML = ""; return; }
     $drawer.style.display = "flex";
     var ops = B.ops(), txt = ops.length ? B.prompt() : "";
-    $drawer.innerHTML = '<header><h2>指令籃</h2>' + chip(ops.length + " 個操作") + (ops.length ? chip("約 " + Math.ceil(txt.length / 1024) + " KB") : "") + '<span class="sp"></span><button class="btn sm" ' + A("drawer") + ' aria-label="關閉指令籃">✕</button></header><div class="dbody">' +
-      (B.swept ? '<div class="okbar">偵測到上一批已套用，指令籃已清空</div>' : "") + (ops.length > 0 && txt.length > 20480 ? '<div class="warnbar">內容超過 20KB，建議拆成兩批送出。</div>' : "") +
-      (ops.length ? ops.map(function (o, i) { return '<div class="li"><div style="flex:1"><div class="sm13">' + esc(o._label || o.op) + '</div><div class="mono small mute">' + esc(o.op) + '</div></div><button class="btn sm" ' + A("rmop", i) + ' aria-label="移除這個操作">✕</button></div>'; }).join("") : '<div class="empty">空的。在畫面上按主按鈕，操作會先放在這裡。</div>') +
-      (ops.length ? '<label class="fld">備註<input type="text" id="bnote" value="' + esc(B.state.note) + '"></label><label class="fld">衝突時（資料庫已被改過）<select id="bconf"><option value="skip"' + (B.state.on_conflict === "skip" ? " selected" : "") + ">略過該項並回報（建議）</option><option value=\"warn\"" + (B.state.on_conflict === "warn" ? " selected" : "") + ">仍套用並警告</option><option value=\"abort\"" + (B.state.on_conflict === "abort" ? " selected" : "") + ">整批中止</option></select></label><label class=\"fld\">貼給 Cowork 的內容（也可手動全選複製）<textarea id=\"bout\" readonly style=\"min-height:150px\" class=\"mono\">" + esc(txt) + "</textarea></label>" : "") + "</div>" +
-      (ops.length ? "<footer><button class=\"btn pri\" " + A("copyprompt") + ">複製給 Cowork</button><button class=\"btn\" " + A("copyjson") + ">只複製 JSON</button><button class=\"btn\" " + A("clearb") + ">清空</button></footer>" : "") +
-      '<div class="hint" style="padding:0 16px 12px">畫面是唯讀快照（rev ' + D.rev + "）。套用後請 Claude 重建畫面。</div>";
+    $drawer.innerHTML = '<header><h2>Change basket</h2>' + chip(ops.length + " changes") + (ops.length ? chip("~" + Math.ceil(txt.length / 1024) + " KB") : "") + '<span class="sp"></span><button class="btn sm" ' + A("drawer") + ' aria-label="Close the basket">✕</button></header><div class="dbody">' +
+      (B.swept ? '<div class="okbar">The previous batch was already applied, so the basket was emptied</div>' : "") + (ops.length > 0 && txt.length > 20480 ? '<div class="warnbar">Over 20 KB: consider sending two smaller batches.</div>' : "") +
+      (ops.length ? ops.map(function (o, i) { return '<div class="li"><div style="flex:1"><div class="sm13">' + esc(o._label || o.op) + '</div><div class="mono small mute">' + esc(o.op) + '</div></div><button class="btn sm" ' + A("rmop", i) + ' aria-label="Remove this change">✕</button></div>'; }).join("") : '<div class="empty">Empty. Buttons on the page add their changes here first.</div>') +
+      (ops.length ? '<label class="fld">Note<input type="text" id="bnote" value="' + esc(B.state.note) + '"></label><label class="fld">On conflict (the database changed since this snapshot)<select id="bconf"><option value="skip"' + (B.state.on_conflict === "skip" ? " selected" : "") + ">Skip that change and report it (recommended)</option><option value=\"warn\"" + (B.state.on_conflict === "warn" ? " selected" : "") + ">Apply anyway with a warning</option><option value=\"abort\"" + (B.state.on_conflict === "abort" ? " selected" : "") + ">Abort the whole batch</option></select></label><label class=\"fld\">Text to paste into Cowork (or select all and copy)<textarea id=\"bout\" readonly style=\"min-height:150px\" class=\"mono\">" + esc(txt) + "</textarea></label>" : "") + "</div>" +
+      (ops.length ? "<footer><button class=\"btn pri\" " + A("copyprompt") + ">Copy for Cowork</button><button class=\"btn\" " + A("copyjson") + ">Copy JSON only</button><button class=\"btn\" " + A("clearb") + ">Clear</button></footer>" : "") +
+      '<div class="hint" style="padding:0 16px 12px">This page is a read-only snapshot (rev ' + D.rev + "). After applying, ask Claude to rebuild the view.</div>";
     var ta = $drawer.querySelector("#bout"); if (ta) ta.addEventListener("focus", function () { ta.select(); });
   }
 
-  // ---------- 事件 ----------
+  // ---------- events ----------
   function selectItem(page, id, extra) { S.sel[page] = id; if (P.right !== "open") setP("right", "open"); if (extra) extra(); }
-  function doCopy(t) { B.copy(t, function (ok) { if (ok) toast("已複製"); else { toast("無法自動複製，請在文字框全選複製"); var ta = document.getElementById("bout"); if (ta) { ta.value = t; ta.focus(); ta.select(); } } }); }
+  function doCopy(t) { B.copy(t, function (ok) { if (ok) toast("Copied"); else { toast("Could not copy automatically; select the text and copy it"); S.drawer = true; draw(); var ta = document.getElementById("bout"); if (ta) { ta.value = t; ta.focus(); ta.select(); } } }); }
+  function featOptions(skip) { return F.nodes.filter(function (f) { return f.id !== skip; }).map(function (f) { return { v: f.id, l: f.id + " " + f.title }; }); }
   var ACT = {
-    // 外殼
+    // shell
     togLeft: function () { setP("left", P.left === "full" ? "rail" : "full"); },
     togRight: function () { setP("right", P.right === "open" ? "closed" : "open"); },
     focus: function () { if (focusOn()) { setP("left", "full"); setP("right", "open"); } else { setP("left", "rail"); setP("right", "closed"); } },
     drawer: function () { S.drawer = !S.drawer; },
-    // 看板／時程（檢視設定）
+    // board / timeline
     setStage: function (p, el) { setP("stage", el.value); }, setOwner: function (p, el) { setP("owner", el.value); }, setGroup: function (p) { setP("group", p); },
     togPct: function () { setP("showPct", !P.showPct); }, togSpec: function () { setP("showSpec", !P.showSpec); },
     setRange: function (p, el) { setP("tlRange", el.value); }, togPrereq: function () { setP("tlPrereq", !P.tlPrereq); }, togMine: function () { setP("tlMine", !P.tlMine); },
     setShift: function (p) { S.shift = p; },
     selTask: function (p) { selectItem(p[0], p[1]); },
     taskedit: function (p) { taskModal(p); }, newtask: newTaskModal,
+    moveTask: function (p, el) { var v = el.value, t = task(p[0]); if (p[1] === "status" && v === "done" && t.approval === "pending") return toast(p[0] + " is waiting for approval; approve it first"); setTaskField(p[0], p[1], v, p[0] + " → " + (p[1] === "status" ? STATUS[v] : v)); },
+    approve: function (p) { setTaskField(p, "approval", "approved", "Approve " + p); },
     addop: function (p) { add(p[0], p[1]); },
     gohand: function (p) { setP("hScn", D.handoff.scenarios[p] ? p : "task"); },
-    // DAG
-    togDagStatus: function (p, el) { var o = Object.assign({}, P.dagStatus); o[p] = el.checked; setP("dagStatus", o); }, togCrit: function () { setP("dagCrit", !P.dagCrit); },
-    setVer: function (p, el) { setP("dagVer", el.value); }, selFeat: function (p) { selectItem("dag", p); }, togCmp: function () { S.cmp = !S.cmp; },
-    autolayout: function () { toast("座標由程式依層級與上游重心自動排列"); },
-    restore: function (p) { add({ op: "dag.restore", to: p }, "還原到 " + p); },
-    extend: function (p) { add({ op: "feature.add", title: S.newFeat || "（新子需求）", parents: [p] }, "延伸子需求：" + (S.newFeat || "（新子需求）")); S.newFeat = ""; },
-    unlink: function (p) { add({ op: "feature.unlink", src: p[0], dst: p[1] }, "移除依賴 " + p[0] + " → " + p[1]); },
-    link: function (p) { form("新增上游依賴 → " + p, [{ k: "src", label: "上游需求", type: "select", options: D.dag.features.filter(function (f) { return f.id !== p; }).map(function (f) { return { v: f.id, l: f.id + " " + f.title }; }) }], function (v) { add({ op: "feature.link", src: v.src, dst: p }, "新增依賴 " + v.src + " → " + p); }); },
-    featstatus: function (p) { var f = byId(D.dag.features, p); form(p + " 狀態", [{ k: "status", label: "狀態", type: "select", options: ["todo", "draft", "doing", "review", "done"], value: f.status }], function (v) { if (v.status === f.status) return; add({ op: "feature.set", id: p, status: v.status, expect: { status: f.status } }, p + " 狀態 " + f.status + " → " + v.status); }); },
-    featrm: function (p) { add({ op: "feature.remove", id: p }, "刪除需求 " + p); },
-    addfeat: function () { form("新增 Feature", [{ k: "title", label: "標題" }, { k: "summary", label: "說明", type: "textarea" }, { k: "parents", label: "上游（逗號分隔，可留空）", ph: "F1-3" }], function (v) { if (!v.title) { toast("請填標題"); return false; } var o = { op: "feature.add", title: v.title }; if (v.summary) o.summary = v.summary; var ps = v.parents.split(/[,，\s]+/).filter(Boolean); if (ps.length) o.parents = ps; add(o, "新增需求 " + v.title); }); },
-    sddstart: function (p) { add({ op: "sdd.start", feature: p }, "開始 " + p + " 的 SDD 訪談"); },
-    // SDD
-    pickopt: function (p) { S.sddAns = p; var i = document.getElementById("sddans"); if (i) { i.value = p; i.focus(); } },
-    sddsend: function (p) { if (!p) return; var a = (document.getElementById("sddans").value || "").trim(); if (!a) return toast("請先輸入或選一個答案"); add({ op: "sdd.answer", session: p[0], seq: p[1], answer: a }, "Q" + p[1] + " → " + a); S.sddAns = ""; },
-    sddskip: function (p) { if (p) add({ op: "sdd.skip", session: p[0], seq: p[1] }, "略過 Q" + p[1]); },
-    askq: function (p) { form("新問題", [{ k: "q", label: "問題", type: "textarea" }], function (v) { if (!v.q) return false; add({ op: "sdd.ask", session: p, question: v.q }, "新問題：" + v.q); }); },
-    skilllib: function () { var c = D.sdd.current; form("從技能庫加入", [{ k: "skill", label: "技能名稱", ph: "elephant-goldfish-doc-reviewer" }], function (v) { if (!v.skill) return false; add({ op: "sdd.skill", session: c.id, skill: v.skill, injected: 1 }, "注入 " + v.skill); }); },
-    togPlan: function () { S.planPrev = !S.planPrev; },
-    // 規格
-    setSpecStatus: function (p, el) { setP("specStatus", el.value); }, togSpecChanged: function () { setP("specChanged", !P.specChanged); },
-    expandall: function () { var ed = D.expand_draft; ed.steps.forEach(function (s) { var o = { op: "task.add", title: s.title, stage: s.stage, spec_id: ed.spec, note: "預估 " + s.workdays + " 工作天" }; if (ed.parent_task) o.parent_id = ed.parent_task; B.addOp(o, "新增任務：" + s.title); }); toast("已放進 " + ed.steps.length + " 個任務"); },
-    // 架構
+    // feature map
+    setFmView: function (p) { setP("fmView", p); }, setFmStatus: function (p, el) { setP("fmStatus", el.value); }, togFmDone: function () { setP("fmHideDone", !P.fmHideDone); },
+    selFeat: function (p) { selectItem("features", p); },
+    setFeatStatus: function (p, el) { var f = feat(p); if (el.value === f.status) return; add({ op: "feature.set", id: p, status: el.value, expect: { status: f.status } }, p + " status " + f.status + " → " + el.value); },
+    addfeat: function () { form("New feature", [{ k: "title", label: "Title" }, { k: "summary", label: "What it does", type: "textarea" }, { k: "parent", label: "Parent feature (optional)", type: "select", options: [{ v: "", l: "(top level)" }].concat(featOptions()) }], function (v) { if (!v.title) { toast("Please enter a title"); return false; } var o = { op: "feature.add", title: v.title }; if (v.summary) o.summary = v.summary; if (v.parent) o.parent = v.parent; add(o, "New feature " + v.title); }); },
+    addSub: function (p) { form("New sub-feature of " + p, [{ k: "title", label: "Title" }, { k: "summary", label: "What it does", type: "textarea" }], function (v) { if (!v.title) { toast("Please enter a title"); return false; } var o = { op: "feature.add", title: v.title, parent: p }; if (v.summary) o.summary = v.summary; add(o, "New sub-feature " + v.title + " under " + p); }); },
+    addDep: function (p) { form(p + " needs…", [{ k: "after", label: "Build this first", type: "select", options: featOptions(p) }], function (v) { add({ op: "feature.dep.add", feature: p, after: v.after }, p + " needs " + v.after); }); },
+    unlinkDep: function (p) { add({ op: "feature.dep.remove", feature: p[0], after: p[1] }, p[0] + " no longer needs " + p[1]); },
+    linkTask: function (p) { var f = feat(p); form("Link a task to " + p, [{ k: "task", label: "Task", type: "select", options: D.tasks.filter(function (t) { return f.own_tasks.indexOf(t.id) < 0; }).map(function (t) { return { v: t.id, l: t.id + " " + t.title }; }) }], function (v) { if (!v.task) return false; add({ op: "feature.tasks", id: p, add: [v.task] }, "Link " + v.task + " to " + p); }); },
+    unlinkTask: function (p) { add({ op: "feature.tasks", id: p[0], remove: [p[1]] }, "Unlink " + p[1] + " from " + p[0]); },
+    featRemove: function (p) { add({ op: "feature.remove", id: p, confirm: true }, "Delete feature " + p); },
+    featRequest: function (p) { var f = feat(p); add({ op: "request.start", title: f.title, feature: p }, "Start a request for " + p + " " + f.title); },
+    // request & design
+    selReq: function (p) { selectItem("request", p); },
+    newreq: function () { form("New request", [{ k: "title", label: "Title" }, { k: "feature", label: "Related feature (optional)", type: "select", options: [{ v: "", l: "(none)" }].concat(featOptions()) }], function (v) { if (!v.title) { toast("Please enter a title"); return false; } var o = { op: "request.start", title: v.title }; if (v.feature) o.feature = v.feature; add(o, "Start request " + v.title); }); },
+    cpq: function (p) { doCopy(reqPrompt(p[0], p[1] ? R.detail[p[1]] : null)); },
+    setReqSkill: function (p, el) { var r = R.detail[p[0]]; if (el.value === r.skills[p[1]]) return; add({ op: "request.skill", request: p[0], role: p[1], skill: el.value }, p[0] + " " + p[1] + " skill → /" + el.value); },
+    setReqStatus: function (p, el) { var r = R.detail[p]; if (el.value === r.status) return; add({ op: "request.set", id: p, status: el.value, expect: { status: r.status } }, p + " status " + r.status + " → " + el.value); },
+    finding: function (p) { add({ op: "finding.set", id: p[0], status: p[1] }, "Finding #" + p[0] + " " + p[1]); },
+    proposal: function (p) { add({ op: "request.proposal", request: p[0], temp_id: p[1], decision: p[2] }, p[1] + " " + p[2]); },
+    expandall: function () { var ed = D.expand_draft; ed.steps.forEach(function (st) { var o = { op: "task.add", title: st.title, stage: st.stage, spec_id: ed.spec, note: "Estimated " + st.workdays + " working days" }; if (ed.parent_task) o.parent_id = ed.parent_task; B.addOp(o, "New task: " + st.title); }); toast(ed.steps.length + " tasks added to the basket"); },
+    // architecture
     archnode: function (p) { S.archNode = S.archNode === p ? null : p; if (S.archNode && P.right !== "open") setP("right", "open"); },
     diff: function (p) { S.diff = p; if (p && P.right !== "open") setP("right", "open"); },
-    addnode: function (p) { form("新增方塊", [{ k: "id", label: "編號" }, { k: "name", label: "名稱" }, { k: "descr", label: "說明" }, { k: "kind", label: "類型", type: "select", options: [{ v: "self", l: "自建" }, { v: "infra", l: "公司 infra" }, { v: "external", l: "外部" }] }, { k: "col", label: "欄（0 起）", type: "number", value: 0 }, { k: "y", label: "中心 y", type: "number", value: 300 }], function (v) { if (!v.id || !v.name) { toast("請填編號與名稱"); return false; } add({ op: "arch.node.add", diagram: p, id: v.id, name: v.name, descr: v.descr, kind: v.kind, col: +v.col, y: +v.y }, "新增方塊 " + v.name); }); },
-    addedge: function (p) { var d = D.arch.diagrams[0], o = d.nodes.map(function (n) { return { v: n.id, l: n.id + " " + n.name }; }); form("新增箭頭", [{ k: "src", label: "從", type: "select", options: o }, { k: "dst", label: "到", type: "select", options: o }, { k: "label", label: "標籤（可留空）" }, { k: "style", label: "線型", type: "select", options: [{ v: "solid", l: "實線" }, { v: "dashed", l: "虛線" }] }], function (v) { if (v.src === v.dst) { toast("起點與終點相同"); return false; } add({ op: "arch.edge.add", diagram: p, src: v.src, dst: v.dst, label: v.label || null, style: v.style }, "新增箭頭 " + v.src + " → " + v.dst); }); },
-    textnode: function (p) { var d = D.arch.diagrams[0], did = Array.isArray(p) ? p[0] : p, nid = Array.isArray(p) ? p[1] : S.archNode; if (!nid) return toast("先點選一個方塊"); var n = byId(d.nodes, nid); form("改方塊文字 " + nid, [{ k: "name", label: "名稱", value: n.name }, { k: "descr", label: "說明", value: n.descr || "" }], function (v) { add({ op: "arch.node.set", diagram: did, id: nid, name: v.name, descr: v.descr }, "改文字 " + nid); }); },
-    redraw: function (p) { var d = D.arch.diagrams[0], sk = document.getElementById("redraw"), s = sk && sk.value !== "用技能重繪" ? sk.value : (d && d.skill) || "diagram-design"; add({ op: "arch.redraw", diagram: p || d.id, skill: s }, "請 Claude 用 " + s + " 重畫架構圖"); },
-    upload: function (p, el) { toast("無法在唯讀畫面上傳。把檔案放進 arch/" + (p === "skill" ? "skills" : "reference") + "/，再請 Claude 登記"); el.value = ""; },
-    infrasync: function () { form("同步 infra 目錄", [{ k: "file", label: "目錄檔路徑", value: "arch/reference/infra-catalog-next.json" }], function (v) { add({ op: "infra.sync", file: v.file }, "同步 " + v.file); }); },
-    needclaude: function (p) { toast("「" + p + "」要由 Claude 在 Cowork 執行：請直接在聊天裡說"); },
-    // Dreaming
-    togJob: function (p) { var j = byId(D.dream.jobs, p); add({ op: "dream.job", id: p, enabled: j.enabled ? 0 : 1, expect: { enabled: j.enabled } }, (j.enabled ? "停用 " : "啟用 ") + p); },
-    togScope: function (p, el) { var o = Object.assign({}, P.dreamScope); o[p] = el.checked; setP("dreamScope", o); },
-    runall: function () { D.dream.jobs.forEach(function (j) { B.addOp({ op: "dream.run", job: j.id }, "請 Claude 跑 " + j.id); }); toast("已放進 " + D.dream.jobs.length + " 個執行請求"); },
-    jobedit: function (p) { var j = byId(D.dream.jobs, p); form("編輯排程 " + p, [{ k: "cron", label: "排程（顯示用）", value: j.cron }], function (v) { if (v.cron === j.cron) return; add({ op: "dream.job", id: p, cron: v.cron, expect: { cron: j.cron } }, p + " 排程 → " + v.cron); }); },
-    setRes: function (p, el) { S.resolution[p] = el.value; },
-    approve: function (p) { if (p[1]) { var r = S.resolution[p[0]]; if (!r) return toast("這項與舊內容衝突，請先選處理方式"); return add({ op: "review.approve", id: p[0], resolution: r }, "核准 " + p[2] + "（" + r + "）"); } add({ op: "review.approve", id: p[0] }, "核准 " + p[2]); },
-    reject: function (p) { form("退回 " + p[1], [{ k: "reason", label: "原因（可留空）" }], function (v) { var o = { op: "review.reject", id: p[0] }; if (v.reason) o.reason = v.reason; add(o, "退回 " + p[1]); }); },
-    // 交接
+    pickAsset: function (p) { var a = byId(AR.assets, p[0]); if (p[1] === "reference") add({ op: "asset.select", id: p[0], kind: "reference", selected: !p[2] }, (p[2] ? "Turn off " : "Turn on ") + a.name); else if (!p[2]) add({ op: "asset.select", id: p[0], kind: p[1] }, "Use /" + a.name + " as the " + (p[1] === "drawing_skill" ? "drawing" : "system-design") + " skill"); },
+    designArch: function () { var ds = AR.design_skills.filter(assetSelected)[0], dr = AR.drawing_skills.filter(assetSelected)[0]; add({ op: "arch.design" }, "Ask the agent to design the architecture with /" + (ds ? ds.name : "plan-system-design") + " and draw it with /" + (dr ? dr.name : "diagram-design")); },
+    infrasync: function () { form("Sync the infra catalog", [{ k: "file", label: "Catalog file path", value: "arch/reference/infra-catalog-next.json" }], function (v) { add({ op: "infra.sync", file: v.file }, "Sync " + v.file); }); },
+    // handoff
     setScn: function (p) { setP("hScn", p); S.sent = false; },
     hitem: function (p) { var sc = D.handoff.scenarios[p[0]], ids = stagedIds(p[0], sc).slice(), i = ids.indexOf(p[1]); if (i >= 0) ids.splice(i, 1); else ids.push(p[1]); setStaged(p[0], ids); },
     hprev: function () { S.h.preview = !S.h.preview; },
-    hsend: function (p) { add(p, "交接給 " + p.to + "：" + D.handoff.scenarios[P.hScn].label); S.sent = true; },
+    hsend: function (p) { add(p, "Hand off to " + p.to + ": " + D.handoff.scenarios[hScn()].label); S.sent = true; },
     copypk: function (p) { var o = byId(D.handoff.outbox_unacked.map(function (x) { return { id: x.file, text: x.text }; }), p); if (o) doCopy(o.text); },
-    // 報告
+    // report
     setAlgo: function (p) { setP("algo", p); }, togRem: function () { setP("showRem", !P.showRem); },
-    // 指令籃
+    // basket
     rmop: function (p) { B.removeAt(p); }, clearb: function () { B.clear(); },
     copyprompt: function () { doCopy(B.prompt()); }, copyjson: function () { doCopy(B.json()); }
   };
@@ -691,8 +686,13 @@
   document.addEventListener("click", function (e) {
     var row = e.target.closest && e.target.closest(".trow[data-row]");
     var el = e.target; while (el && el !== document && !(el.getAttribute && el.getAttribute("data-act"))) el = el.parentNode;
-    if (el && el !== document) { if (el.tagName === "SELECT" || (el.tagName === "INPUT" && el.type !== "button")) return; if (el.tagName === "A") { run(el); return; } return run(el); }
+    if (el && el !== document) { if (el.tagName === "SELECT" || (el.tagName === "INPUT" && el.type !== "button") || el.disabled) return; return run(el); }
     if (row && !(e.target.closest && e.target.closest("a"))) { selectItem("timeline", row.getAttribute("data-row")); draw(); }
+  });
+  document.addEventListener("keydown", function (e) {
+    var t = e.target;
+    if ((e.key === "Enter" || e.key === " ") && t.getAttribute && t.getAttribute("role") === "button" && t.tagName === "DIV" && t.getAttribute("data-act")) { e.preventDefault(); run(t); return; }
+    if (e.key === "Escape" && S.drawer && !$over.firstChild) { S.drawer = false; draw(); }
   });
   document.addEventListener("change", function (e) {
     var el = e.target;
@@ -705,10 +705,31 @@
   });
   document.addEventListener("input", function (e) {
     var el = e.target, bind = el.getAttribute && el.getAttribute("data-bind");
-    if (bind && el.type !== "checkbox" && el.tagName !== "SELECT") { setBind(bind, el.value); var pv = document.getElementById("oppreview"); if (pv && bind === "newFeat") { var f = byId(D.dag.features, S.sel.dag); pv.textContent = opJson({ op: "feature.add", title: S.newFeat || "（新子需求）", parents: [f.id] }); } }
+    if (bind && el.type !== "checkbox" && el.tagName !== "SELECT") setBind(bind, el.value);
   });
   function setBind(path, v) { var p = path.split("."), o = S; for (var i = 0; i < p.length - 1; i++) o = o[p[i]]; o[p[p.length - 1]] = v; }
-  document.addEventListener("keydown", function (e) { if (e.key === "Escape" && S.drawer && !$over.firstChild) { S.drawer = false; draw(); } });
+
+  // ---------- board drag and drop (adds changes to the basket only) ----------
+  function colOf(t) { while (t && t !== document && !(t.getAttribute && t.getAttribute("data-col"))) t = t.parentNode; return t && t !== document ? t : null; }
+  function clearOver() { var o = document.querySelectorAll(".bcol.over"); for (var i = 0; i < o.length; i++) o[i].classList.remove("over"); }
+  document.addEventListener("dragstart", function (e) {
+    var c = e.target.closest && e.target.closest(".kcard[data-card]"); if (!c) return;
+    S.drag = c.getAttribute("data-card"); c.classList.add("dragging");
+    try { e.dataTransfer.setData("text/plain", S.drag); e.dataTransfer.effectAllowed = "move"; } catch (x) { /* ignore */ }
+  });
+  document.addEventListener("dragover", function (e) { var c = colOf(e.target); if (!c || !S.drag) return; e.preventDefault(); try { e.dataTransfer.dropEffect = "move"; } catch (x) { /* ignore */ } if (!c.classList.contains("over")) { clearOver(); c.classList.add("over"); } });
+  document.addEventListener("dragleave", function (e) { var c = colOf(e.target); if (c && !c.contains(e.relatedTarget)) c.classList.remove("over"); });
+  document.addEventListener("dragend", function () { S.drag = null; clearOver(); var d = document.querySelectorAll(".kcard.dragging"); for (var i = 0; i < d.length; i++) d[i].classList.remove("dragging"); });
+  document.addEventListener("drop", function (e) {
+    var c = colOf(e.target); if (!c || !S.drag) return;
+    e.preventDefault(); var id = S.drag, key = c.getAttribute("data-col"), field = P.group === "stage" ? "stage" : "status", t = task(id); S.drag = null; clearOver();
+    if (!t) return;
+    if (eff(t)[field] === key) return draw();
+    if (field === "status" && key === "done" && t.approval === "pending") { toast(id + " is waiting for approval; approve it first"); return draw(); }
+    setTaskField(id, field, key, id + " → " + (field === "status" ? STATUS[key] : key));
+    S.sel.main = id; draw();
+  });
+
   B.on(function () { if (!$over.querySelector(".modal")) draw(); });
   window.addEventListener("hashchange", function () { setP("page", route()); draw(); window.scrollTo(0, 0); $center.scrollTop = 0; });
   draw();

@@ -1,4 +1,4 @@
-"""任務、依賴、設計建議、規格同步、交接確認相關的 op。"""
+"""Ops for tasks, dependencies, design advice, spec sync and handoff confirmation."""
 import json
 import re
 from datetime import date
@@ -13,7 +13,7 @@ TASK_FIELDS = ("title", "stage", "status", "pct", "owner", "approval", "start_da
 def _get_task(cx, tid):
     row = cx.execute("SELECT * FROM tasks WHERE id=?", (tid,)).fetchone()
     if row is None:
-        raise OpError(f"找不到任務 {tid}")
+        raise OpError(f"task {tid} not found")
     return row
 
 
@@ -25,7 +25,7 @@ def _update(cx, o, row, sets):
 
 
 def _reaches(cx, start, target):
-    """start 是否（遞移地）依賴 target。"""
+    """Does start depend (transitively) on target?"""
     seen, stack = set(), [start]
     while stack:
         u = stack.pop()
@@ -40,11 +40,11 @@ def _reaches(cx, start, target):
 
 def _add_dep(cx, task, after):
     if task == after:
-        raise OpError("任務不能依賴自己")
+        raise OpError("a task cannot depend on itself")
     _get_task(cx, task)
     _get_task(cx, after)
     if _reaches(cx, after, task):
-        raise OpError(f"相依會形成環：{after} 已（直接或間接）依賴 {task}")
+        raise OpError(f"dependency would create a cycle: {after} already depends (directly or indirectly) on {task}")
     cur = cx.execute("INSERT OR IGNORE INTO task_deps(task_id, depends_on) VALUES (?,?)", (task, after))
     return cur.rowcount > 0
 
@@ -63,10 +63,15 @@ def task_add(cx, o, ctx):
             "start_date": o.get("start_date"), "end_date": o.get("end_date"),
             "parent_id": o.get("parent_id"), "pct": o.get("pct", 0), "note": o.get("note")}
     cx.execute(f"INSERT INTO tasks({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})", tuple(cols.values()))
-    out = [chg(tid, "task.add", f"新增 {o['title']}（{o['stage']}）")]
+    out = [chg(tid, "task.add", f"added {o['title']} ({o['stage']})")]
     for a in o.get("after") or []:
         _add_dep(cx, tid, a)
-        out.append(chg(tid, "dep.add", f"前置 {a}"))
+        out.append(chg(tid, "dep.add", f"prerequisite {a}"))
+    if o.get("feature"):                                     # link to a feature in the same op
+        if not cx.execute("SELECT 1 FROM features WHERE id=?", (o["feature"],)).fetchone():
+            raise OpError(f"feature {o['feature']} not found")
+        cx.execute("INSERT OR IGNORE INTO feature_tasks(feature_id, task_id) VALUES (?,?)", (o["feature"], tid))
+        out.append(chg(o["feature"], "feature.tasks", f"linked {tid}"))
     ctx["outputs"].append({"op": "task.add", "id": tid})
     return out
 
@@ -75,22 +80,22 @@ def task_add(cx, o, ctx):
 def task_set(cx, o, ctx):
     sets = {k: o[k] for k in TASK_FIELDS if k in o}
     if not sets:
-        raise OpError("task.set 沒有可修改的欄位")
+        raise OpError("task.set has no field to change")
     row = _get_task(cx, o["id"])
     check_expect(ctx, o, row)
     if sets.get("status") == "done":
         sets["pct"] = 100
-    if "approval" in sets:                                   # 進入 pending 時記下時間；回到 none 時清掉
+    if "approval" in sets:                                   # remember the time when entering pending; clear when back to none
         sets["approval_at"] = ctx["today"] if sets["approval"] == "pending" else (
             row["approval_at"] if sets["approval"] == "approved" else None)
     if sets.get("pct") == 100 and sets.get("status", row["status"]) != "done":
-        ctx["warnings"].append(f"{row['id']} 進度 100% 但狀態不是 done")
+        ctx["warnings"].append(f"{row['id']} is at 100% but its status is not done")
     if sets.get("status") == "doing":
         undone = [r[0] for r in cx.execute(
             "SELECT p.id FROM task_deps d JOIN tasks p ON p.id=d.depends_on WHERE d.task_id=? AND p.status<>'done'",
             (row["id"],))]
         if undone:
-            ctx["warnings"].append(f"{row['id']} 的前置 {', '.join(undone)} 尚未完成")
+            ctx["warnings"].append(f"prerequisites of {row['id']} are not done yet: {', '.join(undone)}")
     return _update(cx, o, row, sets)
 
 
@@ -100,7 +105,7 @@ def task_shift(cx, o, ctx):
     row = _get_task(cx, o["id"])
     check_expect(ctx, o, row)
     if not (row["start_date"] and row["end_date"]):
-        raise OpError(f"{o['id']} 沒有開始／結束日，無法順延")
+        raise OpError(f"{o['id']} has no start/end date, so it cannot be shifted")
     hol, n = ctx["holidays"], int(o["days"])
     new_s = add_workdays(date.fromisoformat(row["start_date"]), n, hol)
     new_e = add_workdays(date.fromisoformat(row["end_date"]), n, hol)
@@ -111,7 +116,8 @@ def task_shift(cx, o, ctx):
 
 
 def _settle(cx, o, tid, ctx):
-    """規則：後續任務的開始日必須晚於所有前置任務的結束日；違反者整段平移到前置結束日的下一個工作日，工期不變。"""
+    """Rule: a follower must start after every prerequisite ends; violators move as a block to the next
+    workday after the latest prerequisite end, keeping their duration."""
     hol, changes = ctx["holidays"], []
     for s in cx.execute("SELECT t.* FROM task_deps d JOIN tasks t ON t.id=d.task_id "
                         "WHERE d.depends_on=? ORDER BY t.id", (tid,)).fetchall():
@@ -134,35 +140,35 @@ def _settle(cx, o, tid, ctx):
 def task_remove(cx, o, ctx):
     need(o, "id")
     if o.get("confirm") is not True:
-        raise OpError("刪除任務需要 confirm=true")
+        raise OpError("removing a task needs confirm=true")
     row = _get_task(cx, o["id"])
     kids = [r[0] for r in cx.execute("SELECT id FROM tasks WHERE parent_id=?", (row["id"],))]
     if kids:
-        raise OpError(f"{row['id']} 還有子任務 {', '.join(kids)}，請先刪除或改掛")
+        raise OpError(f"{row['id']} still has sub-tasks {', '.join(kids)}; remove or re-parent them first")
     cx.execute("DELETE FROM tasks WHERE id=?", (row["id"],))
-    return [chg(row["id"], "task.remove", f"刪除 {row['title']}")]
+    return [chg(row["id"], "task.remove", f"removed {row['title']}")]
 
 
 @op("dep.add")
 def dep_add(cx, o, ctx):
     need(o, "task", "after")
-    return [chg(o["task"], "dep.add", f"前置 + {o['after']}")] if _add_dep(cx, o["task"], o["after"]) else []
+    return [chg(o["task"], "dep.add", f"prerequisite + {o['after']}")] if _add_dep(cx, o["task"], o["after"]) else []
 
 
 @op("dep.remove")
 def dep_remove(cx, o, ctx):
     need(o, "task", "after")
     cur = cx.execute("DELETE FROM task_deps WHERE task_id=? AND depends_on=?", (o["task"], o["after"]))
-    return [chg(o["task"], "dep.remove", f"前置 - {o['after']}")] if cur.rowcount else []
+    return [chg(o["task"], "dep.remove", f"prerequisite - {o['after']}")] if cur.rowcount else []
 
 
 @op("advice.add")
 def advice_add(cx, o, ctx):
     need(o, "body", "source_skill")
-    cur = cx.execute("INSERT INTO design_advice(task_id, spec_id, body, source_skill, approved) VALUES (?,?,?,?,0)",
-                     (o.get("task"), o.get("spec"), o["body"], o["source_skill"]))
+    cur = cx.execute("INSERT INTO design_advice(task_id, spec_id, request_id, body, source_skill, approved) VALUES (?,?,?,?,?,0)",
+                     (o.get("task"), o.get("spec"), o.get("request"), o["body"], o["source_skill"]))
     ctx["outputs"].append({"op": "advice.add", "id": cur.lastrowid})
-    return [chg(f"advice:{cur.lastrowid}", "advice.add", f"新增建議（{o['source_skill']}，草稿）")]
+    return [chg(f"advice:{cur.lastrowid}", "advice.add", f"added advice ({o['source_skill']}, draft)")]
 
 
 @op("advice.adopt")
@@ -170,14 +176,14 @@ def advice_adopt(cx, o, ctx):
     need(o, "id")
     row = cx.execute("SELECT * FROM design_advice WHERE id=?", (o["id"],)).fetchone()
     if row is None:
-        raise OpError(f"找不到建議 #{o['id']}")
+        raise OpError(f"advice #{o['id']} not found")
     if row["approved"]:
         return []
     cx.execute("UPDATE design_advice SET approved=1 WHERE id=?", (o["id"],))
-    return [chg(f"advice:{o['id']}", "advice.adopt", "採納建議", "approved", 0, 1)]
+    return [chg(f"advice:{o['id']}", "advice.adopt", "adopted advice", "approved", 0, 1)]
 
 
-# ---------- 規格同步（檔案是真實來源，db 只記路徑、版本、hash）----------
+# ---------- spec sync (the file is the source of truth; the db keeps path, version, hash) ----------
 def scan_specs():
     root = common.root()
     found = {}
@@ -190,6 +196,12 @@ def scan_specs():
             f = d / "spec.md"
             if d.is_dir() and f.exists():
                 found[d.name] = ("openspec", f)
+    base = root / "specs" / "requests"
+    if base.exists():
+        for d in sorted(base.iterdir()):
+            f = d / "spec.md"
+            if d.is_dir() and f.exists() and re.fullmatch(r"REQ-\d+", d.name):
+                found[d.name] = ("request", f)
     return found
 
 
@@ -206,11 +218,11 @@ def spec_sync(cx, o, ctx):
         if row is None:
             cx.execute("INSERT INTO specs(id, kind, path, status, version, hash) VALUES (?,?,?,?,1,?)",
                        (sid, kind, relp, "draft", h))
-            out.append(chg(sid, "spec.sync", f"登記 {relp}（v1，{h}）"))
+            out.append(chg(sid, "spec.sync", f"registered {relp} (v1, {h})"))
         elif row["hash"] != h or row["path"] != relp:
             cx.execute("UPDATE specs SET hash=?, path=?, version=version+1, updated_at=datetime('now','localtime') "
                        "WHERE id=?", (h, relp, sid))
-            out.append(chg(sid, "spec.sync", f"內容變了：v{row['version']} → v{row['version'] + 1}（{row['hash']} → {h}）",
+            out.append(chg(sid, "spec.sync", f"content changed: v{row['version']} -> v{row['version'] + 1} ({row['hash']} -> {h})",
                            "hash", row["hash"], h))
     return out
 
@@ -219,13 +231,14 @@ def spec_sync(cx, o, ctx):
 def spec_expand(cx, o, ctx):
     need(o, "spec")
     ctx["agent_todo"].append({"op": "spec.expand", "spec": o["spec"],
-                              "how": "讀 spec，提出子任務草案給使用者核准；核准後用 task.add（parent_id、spec_id）寫入"})
+                              "how": "read the spec, propose sub-task drafts for the user to approve; "
+                                     "once approved, write them with task.add (parent_id, spec_id, feature)"})
     return []
 
 
 @op("view.refresh", "R")
 def view_refresh(cx, o, ctx):
-    ctx["agent_todo"].append({"op": "view.refresh", "how": "python pm/skills/pm-view/scripts/build_view.py"})
+    ctx["agent_todo"].append({"op": "view.refresh", "how": "python pm/skills/pm-view/scripts/build_view.py, then republish the artifact"})
     return []
 
 
@@ -240,8 +253,8 @@ def handoff_commit(cx, o, ctx):
     need(o, "to")
     ctx["agent_todo"].append({"op": "handoff.commit", "to": o["to"], "items": o.get("items", []),
                               "message": o.get("message"), "stack": bool(o.get("stack")),
-                              "how": "crud.py export-items → handoff.py commit → 輸出單一程式碼框封包；"
-                                     "完成後用 task.set 寫回 handoff_to／handoff_state=pending"})
+                              "how": "crud.py export-items -> handoff.py commit -> output a single code-block packet; "
+                                     "afterwards write handoff_to / handoff_state=pending back with task.set"})
     return []
 
 
@@ -250,6 +263,6 @@ def handoff_confirm(cx, o, ctx):
     need(o, "id")
     row = _get_task(cx, o["id"])
     if row["handoff_state"] != "pending" or not row["handoff_to"]:
-        raise OpError(f"{row['id']} 沒有待確認的交接")
+        raise OpError(f"{row['id']} has no pending handoff")
     sets = {"handoff_state": "accepted", "owner": row["handoff_to"]}
     return _update(cx, o, row, sets)

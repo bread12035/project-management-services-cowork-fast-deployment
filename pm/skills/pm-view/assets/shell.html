@@ -1,9 +1,10 @@
 <!DOCTYPE html>
-<html lang="zh-Hant">
+<html lang="en">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>__TITLE__</title>
+<meta name="claude:search" content="A read-only project management dashboard on warm ivory paper. Pages: Request and Design, a draggable task Board, Timeline, Feature Map, Architecture, Handoff and Report. Changes are collected in a basket that is copied to Claude. Also known as a project board or kanban with specs. All data shown is sample data.">
 <style>
 __CSS__
 </style>
@@ -12,12 +13,12 @@ __CSS__
 <div class="app" id="app">
   <header class="top" id="top"></header>
   <div class="body" id="body">
-    <aside class="left" id="left" aria-label="導覽與檢視設定"></aside>
+    <aside class="left" id="left" aria-label="Navigation and view settings"></aside>
     <main class="center" id="center"></main>
-    <aside class="right" id="right" aria-label="詳情"></aside>
+    <aside class="right" id="right" aria-label="Details"></aside>
   </div>
 </div>
-<aside id="drawer" class="drawer" style="display:none" aria-label="指令籃"></aside>
+<aside id="drawer" class="drawer" style="display:none" aria-label="Change basket"></aside>
 <div id="over"></div>
 <script id="pm-data" type="application/json">__DATA__</script>
 <script>

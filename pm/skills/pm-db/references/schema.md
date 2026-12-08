@@ -1,18 +1,24 @@
-# Schema 摘要
+# Schema summary (v3)
 
-| 表 | 用途 | 重點 |
+| Table | Purpose | Notes |
 |---|---|---|
-| `meta` | `rev`、`schema_version`、`plan_hash` | rev 只在有實際變更時 +1 |
-| `tasks` | 任務 | `T-數字`；stage：需求／設計／開發／Refactor／測試／驗證；status：backlog／todo／doing／review／done |
-| `task_deps` | 任務前置 | 不可自己依賴自己；延後會沿這張表連動 |
-| `design_advice` | 設計建議 | `approved=1` 代表已採用 |
-| `specs` | 規格檔 | version、hash 由 `spec.sync` 更新 |
-| `features`、`feature_edges` | 需求 DAG | 不可有循環；id 形如 `F1`、`F1-3`、`F1-2-1` |
-| `dag_commits` | 線性歷史 | 唯一索引保證只有一條線；tag 唯一；還原＝新 commit |
-| `sdd_*` | SDD session、問答、決策、提案 | 一個需求同時只有一個 active session |
-| `arch_*`、`infra_*` | 架構圖、評估、infra reference、待套用更新 | 評估有 `stale` 旗標 |
-| `dream_*`、`notes`、`wiki_pages`、`review_items`、`domain_knowledge` | Dreaming 流程 | review 有 conflict 時 approve 必須指定 resolution |
-| `events` | 每筆實際變更的紀錄 | 只有真的改了才寫 |
-| `applied_batches` | 已套用的 batch_id | 重貼同一批次會回報 already_applied |
+| `meta` | `rev`, `schema_version` (=3), `project_name`, `sample` | `rev` only goes up on a real change |
+| `tasks` | Tasks | `T-<number>`; stage: Requirements / Design / Build / Refactor / Test / Verify; status: backlog / todo / doing / review / done |
+| `task_deps` | Task prerequisites | no self-dependency, no cycles; a shift cascades along this table |
+| `specs` | Spec files | `version` and `hash` are updated by `spec.sync` and by request ops; kind: plan / openspec / request / design / other |
+| `features` | **Feature Map** nodes | `parent_id` hierarchy (epic > feature > sub-feature); ids look like `F1`, `F1-3`, `F1-2-1` |
+| `feature_deps` | Feature build-order dependencies | no cycles |
+| `feature_tasks` | Feature ↔ task links | a feature's progress is rolled up from its tasks |
+| `requests` | Request & Design workspaces | `status`: intake → clarifying → spec → review → done; holds the agent-written `spec_body` |
+| `request_sources` | Pasted URDs and conversations | each one is backed up as a file under `specs/requests/<id>/backup/` |
+| `request_questions` | Grill-me Q&A | backed up as `grill.md` |
+| `request_items` | Goals / decisions / open questions | feed the spec and the handoff |
+| `request_proposals` | Features a request proposes | accepted ones become features when the request finishes |
+| `request_skills` | Skill per role (clarify / design / review) | defaults come from `pm/config.json` |
+| `doc_reviews`, `review_findings` | Doc-review runs and their findings | report is also written to `reviews/review-<n>.md` |
+| `design_advice` | Design advice drafts | `approved=1` means adopted; may link to a request |
+| `arch_*`, `infra_*` | Architecture diagrams, assessments, infra reference, pending updates | agent-drawn; assessments have a `stale` flag; `arch_assets.selected` marks the chosen drawing / design skill |
+| `events` | One row per real change | only written when something actually changed |
+| `applied_batches` | Applied `batch_id`s | re-pasting a batch reports `already_applied` |
 
-完整 SQL：`../assets/schema.sql`。
+Full SQL: `../assets/schema.sql`. A v2 database cannot be migrated in place; rebuild with `init_db.py --force`.
