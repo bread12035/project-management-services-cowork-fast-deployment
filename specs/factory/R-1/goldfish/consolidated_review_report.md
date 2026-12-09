@@ -147,3 +147,10 @@
 | F15 | Design Critic M10（7）、Structural（7） |
 | F16 | Zoom Out F11（5）、Comprehension 12（6）、Design Critic N5（7） |
 | F17 | Style 1／2／8／9（7）、Zoom Out F10（5）、Design Critic N2／N3（7）、Structural（7） |
+
+---
+
+# Round 2（階段 8 Intermediate Zoom Out，針對 spec v2）
+
+Reviewer Status：Zoom Out（Intermediate）completed；階段 9 skipped。
+結果：13 條（G1–G13）。其中 G1（`_doc` 沒有 `.md.new` 行為）與 G2（現有 `features` 表沒有 `parent_id`；`--migrate` 契約是只加不刪）已由派工者對照原始碼驗證為真。G1、G2 為 Blocker；G3–G8 為 Major；G9–G13 為 Nit。內容見 Step 5 的 review 建議（round 2）。
