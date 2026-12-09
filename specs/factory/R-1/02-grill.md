@@ -54,4 +54,11 @@
 選項：A. 全部英文（跟 v3 一致）：程式碼、畫面、skills、文件、測試都改英文；你輸入的資料（需求、問答、spec 內容）維持原語言／聊天室溝通仍用中文|B. 只有畫面（UI 字串、header、頁名）英文／skills／文件／測試維持中文|C. 不英文化：保留中文／不合入 v3 的英文化部分|D. 其他（請說明）
 
 - 建議：A。v3 已經把其他部分全英文化，只有 Coding Factory 這部分是中文的話，合併後會中英混雜、日後維護成本更高；使用者資料不翻譯，所以不影響你實際輸入與閱讀自己的內容。新增的 Code／Code Review with Eng.／Skills Diagnosis 三頁也直接用英文寫。
+- 答：A。全部英文（跟 v3 一致）：程式碼、畫面、skills、文件、測試都改英文；使用者輸入的資料維持原語言，聊天室溝通仍用中文；新增三頁直接用英文寫。
+
+## Q9　資料模型要怎麼合？我們的 Step 7 目前寫入「需求 DAG」（features + feature_edges + dag_commits）；v3 把 DAG 換成 Feature Map（features 樹狀 + feature_deps 建置順序 + 完成度 roll-up），並新增 requests／request_*／doc_reviews／review_findings 等 Request & Design 資料表，同時移除 Dreaming 的表。Q1 選 A 之後，這些怎麼處理？
+
+選項：A. 採用 v3 的 Feature Map 資料模型（樹狀 + feature_deps）；Step 7 的 factory.map.set 改寫入它；移除 DAG（feature_edges／dag_commits）、整個 pm-request 與 request_* 相關表、Dreaming；cf_* 表保留並沿用 v3 的 schema 版本升級|B. 同 A／但 request_* 相關表先保留（只是不再顯示頁面）／以免舊資料遺失|C. 兩套 feature 模型並存（DAG 給舊頁、Feature Map 給新頁）|D. 其他（請說明）
+
+- 建議：A。Coding Factory 已經取代 Request & Design，留著沒有人寫入的 request_* 表只會讓 schema 越來越亂；兩套 feature 模型並存會造成兩份真相。舊的範例資料庫 project_A.db 隨 v3 的範例資料重建，本專案的 coding_factory.db 只有 cf_* 與 features 需要遷移，目前 features 是空的，風險很低。
 - 答：（尚未回答）
