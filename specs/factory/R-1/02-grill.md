@@ -40,4 +40,11 @@
 選項：A. 獨立頁、不綁需求：每次貼上產生一筆診斷（目的、步驟、建議／存進 .db）；每條建議可採納／駁回（沿用 Step 5 review 的流程）；採納後 agent 產出「修改版 skill」草稿存成檔案／不直接覆蓋原 skill|B. 同 A／但建議只供閱讀／沒有採納／駁回流程|C. 診斷綁在某個需求（R-id）或 feature 底下／隨需求一起管理|D. 其他（請說明）
 
 - 建議：A。skill 是跨專案共用的資產，不該綁在單一需求；沿用 review 的採納／駁回流程可以直接重用既有機制與畫面元件；只出草稿不覆蓋原檔，避免誤改正在使用的 skill。
+- 答：B。獨立頁、不綁需求；每次貼上產生一筆診斷（目的、步驟、建議，存進 .db）；建議只供閱讀，沒有採納／駁回流程。
+
+## Q7　Code 頁面「選 feature 進行開發」：要選的單位是什麼，開發完成後要回寫什麼？（前提：Step 1–8 都完成、已有 Feature Map 與 job card／timeline 才能進入）
+
+選項：A. 選一個 feature：頁面列出 feature（含依賴是否已完成、它的 job cards、對應的驗收標準）／開發完成後把該 feature 的 job cards 標為完成／進度（看板、時程、Feature Map 完成度）自動更新；一次一個 feature|B. 選一張 job card（更細的單位）／完成後只更新該張卡與其 feature 的完成度|C. 可一次選多個 feature 批次開發（照 Feature Map 建置順序）／逐個完成並回寫|D. 其他（請說明）
+
+- 建議：A。feature 是驗收標準與 Feature Map 的單位，開發＋測試＋驗證（階段 3–5）以 feature 為單位才有意義；一次一個也符合 ryan-coding-skills「單一 agent」的做法，且依賴未完成的 feature 可以直接擋下，避免亂序。
 - 答：（尚未回答）
