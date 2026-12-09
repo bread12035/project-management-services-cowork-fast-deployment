@@ -47,6 +47,8 @@ def fresh_factory():
     shutil.copytree(REPO, d / "r", ignore=shutil.ignore_patterns(".git", "backups", "dist", "__pycache__", "factory"))
     root = d / "r"
     shutil.rmtree(root / "specs" / "factory", ignore_errors=True)
+    for d in ("walkthroughs", "skill-diagnoses"):                              # generated output of the live project, not part of a fresh one
+        shutil.rmtree(root / "specs" / d, ignore_errors=True)
     (root / "coding_factory.db").unlink(missing_ok=True)
     rc, out, err = run("init", root, "--factory")
     assert rc == 0, out + err
