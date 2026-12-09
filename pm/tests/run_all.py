@@ -993,6 +993,95 @@ def test_t56_factory_ui_end_to_end():
     ok(p.returncode == 0, "UI end-to-end failed:\n" + p.stdout[-1500:] + p.stderr[-500:])
 
 
+REMOVED_TABLES = {"feature_edges", "dag_commits", "dag_commit_nodes", "sdd_sessions", "sdd_skills", "sdd_questions", "sdd_items", "sdd_proposals", "dream_jobs", "dream_runs",
+                  "notes", "wiki_pages", "wiki_reviews", "domain_knowledge", "requests", "request_sources", "request_questions", "request_items", "request_proposals",
+                  "request_skills", "doc_reviews", "review_findings"}
+
+
+def test_t46_new_database_has_no_removed_tables():
+    import sqlite3
+    for r in (fresh(), fresh_factory()):
+        db = "project_A.db" if (r / "project_A.db").exists() else "coding_factory.db"
+        cx = sqlite3.connect(r / db)
+        names = {x[0] for x in cx.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        ok(not (names & REMOVED_TABLES), f"{db} must not contain removed tables: {sorted(names & REMOVED_TABLES)}")
+        ok({"features", "feature_deps", "cf_code_runs", "cf_walkthroughs", "cf_skill_diagnoses"} <= names, "the v4 tables exist")
+        ok("parent_id" in [c[1] for c in cx.execute("PRAGMA table_info(features)")], "features has parent_id")
+        eq(cx.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "4")
+        cx.close()
+
+
+LEGACY_SQL = """
+PRAGMA foreign_keys = ON;
+CREATE TABLE meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE specs (id TEXT PRIMARY KEY, kind TEXT NOT NULL CHECK (kind IN ('plan','openspec','design','other')), path TEXT NOT NULL,
+  status TEXT NOT NULL DEFAULT 'draft', version INTEGER NOT NULL DEFAULT 1, hash TEXT, updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
+CREATE TABLE tasks (id TEXT PRIMARY KEY CHECK (id GLOB 'T-[0-9]*'), title TEXT NOT NULL,
+  stage TEXT NOT NULL CHECK (stage IN ('\u9700\u6c42','\u8a2d\u8a08','\u958b\u767c','Refactor','\u6e2c\u8a66','\u9a57\u8b49')),
+  status TEXT NOT NULL DEFAULT 'backlog' CHECK (status IN ('backlog','todo','doing','review','done')), owner TEXT, skill TEXT,
+  spec_id TEXT REFERENCES specs(id), start_date TEXT, end_date TEXT, pct INTEGER NOT NULL DEFAULT 0, parent_id TEXT REFERENCES tasks(id),
+  approval TEXT NOT NULL DEFAULT 'none', approval_at TEXT, handoff_to TEXT, handoff_state TEXT NOT NULL DEFAULT 'none', note TEXT,
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')), updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
+CREATE TRIGGER trg_tasks_updated AFTER UPDATE ON tasks FOR EACH ROW WHEN NEW.updated_at = OLD.updated_at
+BEGIN UPDATE tasks SET updated_at = datetime('now','localtime') WHERE id = NEW.id; END;
+CREATE TABLE task_deps (task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, depends_on TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, PRIMARY KEY (task_id, depends_on));
+CREATE TABLE features (id TEXT PRIMARY KEY CHECK (id GLOB 'F[0-9]*'), title TEXT NOT NULL, summary TEXT, status TEXT NOT NULL DEFAULT 'todo',
+  spec_id TEXT REFERENCES specs(id), created_by TEXT, created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')), updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
+CREATE TABLE feature_edges (src TEXT NOT NULL REFERENCES features(id) ON DELETE CASCADE, dst TEXT NOT NULL REFERENCES features(id) ON DELETE CASCADE, PRIMARY KEY (src, dst));
+CREATE TABLE feature_tasks (feature_id TEXT NOT NULL REFERENCES features(id) ON DELETE CASCADE, task_id TEXT NOT NULL REFERENCES tasks(id) ON DELETE CASCADE, PRIMARY KEY (feature_id, task_id));
+CREATE TABLE cf_requirements (id TEXT PRIMARY KEY, title TEXT NOT NULL, status TEXT NOT NULL DEFAULT 'active', created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')), updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')));
+CREATE TABLE cf_steps (req_id TEXT NOT NULL REFERENCES cf_requirements(id) ON DELETE CASCADE, step INTEGER NOT NULL, status TEXT NOT NULL DEFAULT 'todo',
+  skills TEXT NOT NULL DEFAULT '[]', path TEXT, hash TEXT, version INTEGER NOT NULL DEFAULT 0, note TEXT, started_at TEXT, done_at TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')), PRIMARY KEY (req_id, step));
+CREATE TABLE cf_qa (req_id TEXT NOT NULL REFERENCES cf_requirements(id) ON DELETE CASCADE, seq INTEGER NOT NULL, question TEXT NOT NULL, options TEXT, recommend TEXT, answer TEXT,
+  status TEXT NOT NULL DEFAULT 'open', asked_at TEXT NOT NULL DEFAULT (datetime('now','localtime')), answered_at TEXT, PRIMARY KEY (req_id, seq));
+"""
+
+
+def test_t47_migration_keeps_data_and_converts_the_feature_model():
+    import sqlite3
+    r = fresh_factory()
+    db = r / "coding_factory.db"
+    db.unlink()
+    cx = sqlite3.connect(db)
+    cx.executescript(LEGACY_SQL)
+    cx.execute("INSERT INTO meta VALUES ('rev','7'),('project_name','legacy'),('schema_version','3')")
+    cx.execute("INSERT INTO tasks(id, title, stage, status, pct) VALUES ('T-101','a','\u958b\u767c','done',100),('T-102','b','\u6e2c\u8a66','todo',0),('T-103','c','\u9a57\u8b49','backlog',0)")
+    cx.execute("INSERT INTO task_deps VALUES ('T-102','T-101'),('T-103','T-102')")
+    for fid in ("F1", "F1-1", "F1-2", "F2"):
+        cx.execute("INSERT INTO features(id, title) VALUES (?,?)", (fid, "feature " + fid))
+    cx.executemany("INSERT INTO feature_edges VALUES (?,?)", [("F1", "F1-1"), ("F1", "F1-2"), ("F1-1", "F1-2"), ("F1-2", "F2")])
+    cx.execute("INSERT INTO feature_tasks VALUES ('F1-1','T-101')")
+    cx.execute("INSERT INTO cf_requirements(id, title) VALUES ('R-1','legacy requirement')")
+    for n in range(1, 9):
+        cx.execute("INSERT INTO cf_steps(req_id, step, status, path, hash, version) VALUES ('R-1',?,?,?,?,?)", (n, "done" if n <= 6 else "todo", f"specs/factory/R-1/0{n}.md" if n <= 6 else None, f"h{n}" if n <= 6 else None, 1 if n <= 6 else 0))
+    cx.execute("INSERT INTO cf_qa(req_id, seq, question, answer, status) VALUES ('R-1',1,'Q?','A!','answered')")
+    cx.commit(); cx.close()
+    rc, out, err = run("init", r, "--migrate")
+    eq(rc, 0, out + err)
+    cx = sqlite3.connect(db)
+    eq(cx.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "4")
+    eq(cx.execute("SELECT value FROM meta WHERE key='rev'").fetchone()[0], "7", "rev is not touched")
+    eq(dict(cx.execute("SELECT id, stage FROM tasks ORDER BY id").fetchall()), {"T-101": "Build", "T-102": "Test", "T-103": "Verify"}, "stage names are mapped, no task is lost")
+    eq(cx.execute("SELECT COUNT(*) FROM task_deps").fetchone()[0], 2, "task dependencies survive the rebuild")
+    eq(cx.execute("SELECT COUNT(*) FROM feature_tasks").fetchone()[0], 1, "feature-task links survive")
+    eq(dict(cx.execute("SELECT id, parent_id FROM features").fetchall()), {"F1": None, "F1-1": "F1", "F1-2": "F1", "F2": None}, "parent_id is filled from the F number")
+    eq(sorted(cx.execute("SELECT feature_id, depends_on FROM feature_deps").fetchall()), [("F1-2", "F1-1"), ("F2", "F1-2")], "only real dependencies become feature_deps")
+    eq(cx.execute("SELECT COUNT(*) FROM feature_edges").fetchone()[0], 4, "the legacy table is left in place")
+    eq([x[0] for x in cx.execute("SELECT status FROM cf_steps WHERE req_id='R-1' ORDER BY step")], ["done"] * 6 + ["todo"] * 2, "Steps 1-6 of the requirement are kept")
+    eq(cx.execute("SELECT answer FROM cf_qa").fetchone()[0], "A!")
+    ok({"cf_code_runs", "cf_walkthroughs", "cf_skill_diagnoses", "feature_deps"} <= {x[0] for x in cx.execute("SELECT name FROM sqlite_master WHERE type='table'")}, "new tables were added")
+    eq(cx.execute("PRAGMA foreign_key_check").fetchall(), [], "no broken foreign key")
+    ok(cx.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_tasks_updated'").fetchone(), "the tasks trigger is back")
+    cx.execute("INSERT INTO tasks(id, title, stage) VALUES ('T-104','new','Build')")                       # the new CHECK accepts English stages
+    cx.commit(); cx.close()
+    rc, out, err = run("init", r, "--migrate")
+    eq(rc, 0, "migrating twice is harmless: " + out + err)
+    cx = sqlite3.connect(db)
+    eq(cx.execute("SELECT COUNT(*) FROM tasks").fetchone()[0], 4)
+    cx.close()
+
+
 def main():
     only = sys.argv[sys.argv.index("-k") + 1] if "-k" in sys.argv else None
     tests = [(n, f) for n, f in sorted(globals().items()) if n.startswith("test_") and (not only or only in n)]

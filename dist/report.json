@@ -1,16 +1,16 @@
 {
   "as_of": "2026-12-09",
   "kpi": {
-    "completion": 16,
+    "completion": 36,
     "method": "average",
-    "completion_average": 16,
-    "completion_weighted": 17,
+    "completion_average": 36,
+    "completion_weighted": 38,
     "total": 25,
-    "done": 4,
+    "done": 9,
     "review": 0,
     "expected_finish": "2027-01-14",
     "on_track": true,
-    "risks": 21
+    "risks": 16
   },
   "stages": [
     {
@@ -29,10 +29,10 @@
     },
     {
       "stage": "Build",
-      "pct": 23,
+      "pct": 38,
       "n": 13,
-      "pct_average": 23,
-      "pct_weighted": 21
+      "pct_average": 38,
+      "pct_weighted": 42
     },
     {
       "stage": "Refactor",
@@ -43,60 +43,20 @@
     },
     {
       "stage": "Test",
-      "pct": 11,
+      "pct": 22,
       "n": 9,
-      "pct_average": 11,
-      "pct_weighted": 9
+      "pct_average": 22,
+      "pct_weighted": 18
     },
     {
       "stage": "Verify",
-      "pct": 0,
+      "pct": 67,
       "n": 3,
-      "pct_average": 0,
-      "pct_weighted": 0
+      "pct_average": 67,
+      "pct_weighted": 67
     }
   ],
   "risks": [
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-105"
-      ],
-      "title": "T-105 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-106"
-      ],
-      "title": "T-106 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-107"
-      ],
-      "title": "T-107 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-108"
-      ],
-      "title": "T-108 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-109"
-      ],
-      "title": "T-109 has no owner",
-      "detail": "Please assign an owner."
-    },
     {
       "rule": "no_owner",
       "tasks": [
@@ -314,9 +274,6 @@
   ],
   "advice": [],
   "next": [
-    "When T-106 is done, let the owner start T-107 遷移測試：舊庫升級、R-1 的 Step 1–6 資料完整保留",
-    "When T-107 is done, let the owner start T-110 Code 資料與 op：cf_code_runs、meta 預設 repo、code.repo.set／start／verify／complete、factory.py code-*",
-    "When T-107 is done, let the owner start T-118 診斷資料與 op：cf_skill_diagnoses、skilldiag.add、source.md／diagnosis.md",
     "When T-118 is done, let the owner start T-119 診斷測試：每次一筆、原 skill 檔 hash 不變"
   ]
 }
