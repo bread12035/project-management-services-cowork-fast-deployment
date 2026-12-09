@@ -68,4 +68,4 @@
 選項：A. 在我們的工作分支 claude/sharp-shannon-ih6vz7 上 git merge origin/v3-request-design-feature-map／逐檔解衝突（保留 v3 的 Feature Map／拖曳看板／英文化／Coding Factory 的 8 步驟疊上去並翻成英文）；合併歷史完整保留；不動 v3 分支與 main／也不開 PR（你要才開）|B. 以 v3 為底重做：從 v3 分支開新分支／把 Coding Factory 的功能手動移植上去（歷史不連續／但衝突較少、結果較乾淨）|C. 只挑 v3 的部分檔案（Feature Map、拖曳看板）cherry-pick／不整個合併|D. 其他（請說明）
 
 - 建議：A。保留兩邊完整歷史，日後追溯誰改了什麼比較容易；衝突雖多但都在已知的幾個檔案，而且我們有 49 個測試可以逐步驗證解衝突有沒有弄壞東西。成果只放在工作分支，不會影響 v3 或 main。
-- 答：（尚未回答）
+- 答：A。在工作分支 claude/sharp-shannon-ih6vz7 上 git merge origin/v3-request-design-feature-map，逐檔解衝突；不動 v3 分支與 main。整合完成後再開 PR 到 main（使用者已明確要求）。
