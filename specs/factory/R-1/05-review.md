@@ -22,52 +22,52 @@
 
 ## 第 2 輪（審 spec v2）
 
-- #18 [必改] G1 §5.2「沿用 _doc 機制、手冊被改過寫到 .md.new」不是事實（已驗證）：_doc 綁死 cf_steps 與 specs/factory/<rid>/ 路徑；.md.new 與 hand-edit 偵測只存在於 ops_sdd.write_plan（比對 meta.plan_hash），而 pm-sdd／ops_sdd 本輪會被移除。建議：不做 .md.new；手冊 save 時若檔案 hash ≠ 記錄的 hash 就拒絕並提示（工程師會直接編輯手冊檔，所以這個保護才有意義）；如實寫成新程式，不說「複用」。　— 待處理
+- #18 [必改] G1 §5.2「沿用 _doc 機制、手冊被改過寫到 .md.new」不是事實（已驗證）：_doc 綁死 cf_steps 與 specs/factory/<rid>/ 路徑；.md.new 與 hand-edit 偵測只存在於 ops_sdd.write_plan（比對 meta.plan_hash），而 pm-sdd／ops_sdd 本輪會被移除。建議：不做 .md.new；手冊 save 時若檔案 hash ≠ 記錄的 hash 就拒絕並提示（工程師會直接編輯手冊檔，所以這個保護才有意義）；如實寫成新程式，不說「複用」。　— 已寫進 spec
 
 ## 第 3 輪（審 spec v2）
 
-- #19 [必改] G2 §9 遷移與既有 --migrate 語意互斥，且漏掉 features 加欄（已驗證：現有 features 表沒有 parent_id）。--migrate 現有契約是「只加不刪」；spec 把它改成備份→檢查→刪表→還原。建議：保持 --migrate 只加不刪；明列 ALTER TABLE features ADD COLUMN parent_id 等 v3 欄位差異，使 AC-13 成立；移除 --drop-data 與還原邏輯（備份已由 common.backup_db 自動做、空表留著無害；表有資料則跳過並警告）。　— 待處理
+- #19 [必改] G2 §9 遷移與既有 --migrate 語意互斥，且漏掉 features 加欄（已驗證：現有 features 表沒有 parent_id）。--migrate 現有契約是「只加不刪」；spec 把它改成備份→檢查→刪表→還原。建議：保持 --migrate 只加不刪；明列 ALTER TABLE features ADD COLUMN parent_id 等 v3 欄位差異，使 AC-13 成立；移除 --drop-data 與還原邏輯（備份已由 common.backup_db 自動做、空表留著無害；表有資料則跳過並警告）。　— 已寫進 spec
 
 ## 第 4 輪（審 spec v2）
 
-- #20 [建議] G3 §5.1「repo 第一次執行前要使用者同意」沒有儲存位置，無法強制，也無法測試；風險表該列後半句語意不通。建議：刪掉 per-repo 首次同意，信任假設只留「只對使用者自己的 repo」，指令執行交給 session 既有的權限提示；補一句 Semgrep 不可用時依規則 8 明說（不填 0）。　— 待處理
+- #20 [建議] G3 §5.1「repo 第一次執行前要使用者同意」沒有儲存位置，無法強制，也無法測試；風險表該列後半句語意不通。建議：刪掉 per-repo 首次同意，信任假設只留「只對使用者自己的 repo」，指令執行交給 session 既有的權限提示；補一句 Semgrep 不可用時依規則 8 明說（不填 0）。　— 已寫進 spec
 
 ## 第 5 輪（審 spec v2）
 
-- #21 [建議] G4 §5.1 run 狀態機過度：failed／abandoned／retry_of 與 factory.code.abandon 可由既有機制取代；併發風險站不住（apply_batch 以 BEGIN IMMEDIATE 序列化）。建議：狀態只有 running／passed；verify 不達標時 run 維持 running 並回 agent_todo（失敗清單），agent 修完再 verify；已有 running 時 start 視為 resume；保留部分唯一索引當資料層保險；op 8→7；刪相關兩條風險列。　— 待處理
+- #21 [建議] G4 §5.1 run 狀態機過度：failed／abandoned／retry_of 與 factory.code.abandon 可由既有機制取代；併發風險站不住（apply_batch 以 BEGIN IMMEDIATE 序列化）。建議：狀態只有 running／passed；verify 不達標時 run 維持 running 並回 agent_todo（失敗清單），agent 修完再 verify；已有 running 時 start 視為 resume；保留部分唯一索引當資料層保險；op 8→7；刪相關兩條風險列。　— 已寫進 spec
 
 ## 第 6 輪（審 spec v2）
 
-- #22 [建議] G5 §5.1 verify 的「檔案存在＋hash＋覆蓋率門檻」是假保證（agent 自填即可通過）；owner/name 型 repo 下 op 無法在交易內檢查檔案；verification_hash 與 cf_code_runs.repo_commit 沒有消費者；coverage 為 null 的處理未定義；70 無來源。建議：承認 verify 是自我申報，verification_path 記為 repo 內相對路徑字串（op 不讀檔），畫面顯示路徑與原始結果給使用者判斷；刪 verification_hash 與 cf_code_runs.repo_commit；覆蓋率改成「若回報了就必須 ≥ 70」，不做 config 旋鈕。　— 待處理
+- #22 [建議] G5 §5.1 verify 的「檔案存在＋hash＋覆蓋率門檻」是假保證（agent 自填即可通過）；owner/name 型 repo 下 op 無法在交易內檢查檔案；verification_hash 與 cf_code_runs.repo_commit 沒有消費者；coverage 為 null 的處理未定義；70 無來源。建議：承認 verify 是自我申報，verification_path 記為 repo 內相對路徑字串（op 不讀檔），畫面顯示路徑與原始結果給使用者判斷；刪 verification_hash 與 cf_code_runs.repo_commit；覆蓋率改成「若回報了就必須 ≥ 70」，不做 config 旋鈕。　— 已寫進 spec
 
 ## 第 7 輪（審 spec v2）
 
-- #23 [建議] G6 §5.3 UNIQUE(source_hash) 去重＋無更新 op＝診斷永遠無法重做；64 KB 上限是為想像的濫用加的；hash 正規化與「逐字」原文有輕微不一致。建議：id 用流水號，每次診斷一筆；去掉 UNIQUE 與 64 KB 上限；source_hash 只留作資訊欄位。　— 待處理
+- #23 [建議] G6 §5.3 UNIQUE(source_hash) 去重＋無更新 op＝診斷永遠無法重做；64 KB 上限是為想像的濫用加的；hash 正規化與「逐字」原文有輕微不一致。建議：id 用流水號，每次診斷一筆；去掉 UNIQUE 與 64 KB 上限；source_hash 只留作資訊欄位。　— 已寫進 spec
 
 ## 第 8 輪（審 spec v2）
 
-- #24 [建議] G7 §10 風險表混入重複與不成立的列；附錄「review 建議對照」是審查過程殘留（編號與階段 5 報告對不上、「原 §8」指向已不存在的章節）。建議：風險表縮到 4–5 列（merge 衝突、遷移資料遺失、repo 執行任意程式碼、prompt injection，加 G3 後保留的一項）；刪附錄與頂部「版本 v2」說明（git 歷史就是對照）。　— 待處理
+- #24 [建議] G7 §10 風險表混入重複與不成立的列；附錄「review 建議對照」是審查過程殘留（編號與階段 5 報告對不上、「原 §8」指向已不存在的章節）。建議：風險表縮到 4–5 列（merge 衝突、遷移資料遺失、repo 執行任意程式碼、prompt injection，加 G3 後保留的一項）；刪附錄與頂部「版本 v2」說明（git 歷史就是對照）。　— 已寫進 spec
 
 ## 第 9 輪（審 spec v2）
 
-- #25 [建議] G8 §5.1 complete 與既有程式的邊界沒說清：feature.set 來自尚未合併的 v3；complete 內部是呼叫函式還是在 batch 發多個 op；現有 task.set 不擋依賴，AC-2 的擋下是新邏輯。建議：寫明「complete 內部直接呼叫 ops_task 的更新函式與 feature 更新函式，不經 apply_batch 巢狀；依賴擋下是新增的檢查」。　— 待處理
+- #25 [建議] G8 §5.1 complete 與既有程式的邊界沒說清：feature.set 來自尚未合併的 v3；complete 內部是呼叫函式還是在 batch 發多個 op；現有 task.set 不擋依賴，AC-2 的擋下是新邏輯。建議：寫明「complete 內部直接呼叫 ops_task 的更新函式與 feature 更新函式，不經 apply_batch 巢狀；依賴擋下是新增的檢查」。　— 已寫進 spec
 
 ## 第 10 輪（審 spec v2）
 
-- #26 [小事] G9 §7 部分唯一索引寫成 table constraint，SQLite 語法不成立。建議：CREATE UNIQUE INDEX ux_code_running ON cf_code_runs(feature_id) WHERE status=running，沿用 ux_* 命名。　— 待處理
+- #26 [小事] G9 §7 部分唯一索引寫成 table constraint，SQLite 語法不成立。建議：CREATE UNIQUE INDEX ux_code_running ON cf_code_runs(feature_id) WHERE status=running，沿用 ux_* 命名。　— 已寫進 spec
 
 ## 第 11 輪（審 spec v2）
 
-- #27 [小事] G10 §5.2／§7：repo_commit 在導讀頁只用來顯示；project scope 的過期規則沒定義。建議：保留 repo_commit（成本低），並寫明過期提示只對 feature scope。　— 待處理
+- #27 [小事] G10 §5.2／§7：repo_commit 在導讀頁只用來顯示；project scope 的過期規則沒定義。建議：保留 repo_commit（成本低），並寫明過期提示只對 feature scope。　— 已寫進 spec
 
 ## 第 12 輪（審 spec v2）
 
-- #28 [小事] G11 §5.1／§7：算 hash 應寫成呼叫 common.text_hash／common.file_hash（PM_AGENT 規則 6 的 hash.py 是包裝），避免實作者自己 subprocess。　— 待處理
+- #28 [小事] G11 §5.1／§7：算 hash 應寫成呼叫 common.text_hash／common.file_hash（PM_AGENT 規則 6 的 hash.py 是包裝），避免實作者自己 subprocess。　— 已寫進 spec
 
 ## 第 13 輪（審 spec v2）
 
-- #29 [小事] G12 §6／AC-16／§9：「8 個 op」寫死會過期。建議：改寫成「§6 列出的 op」；套用 G4 後為 7 個。　— 待處理
+- #29 [小事] G12 §6／AC-16／§9：「8 個 op」寫死會過期。建議：改寫成「§6 列出的 op」；套用 G4 後為 7 個。　— 已寫進 spec
 
 ## 第 14 輪（審 spec v2）
 
-- #30 [小事] G13 §5.1 執行第 2 點「在記憶中組出 plan／feature list 等價輸入」是執行細節；且 ryan-coding-skills 階段 3–5 是否能在沒有 plan.md／feature_list.json 時運作未驗證。建議：保留「不在目標 repo 另寫這兩個檔」的邊界決定，刪「在記憶中」，把「依賴 ryan-coding-skills 接受口述輸入（未驗證）」放進 §12 待釐清。　— 待處理
+- #30 [小事] G13 §5.1 執行第 2 點「在記憶中組出 plan／feature list 等價輸入」是執行細節；且 ryan-coding-skills 階段 3–5 是否能在沒有 plan.md／feature_list.json 時運作未驗證。建議：保留「不在目標 repo 另寫這兩個檔」的邊界決定，刪「在記憶中」，把「依賴 ryan-coding-skills 接受口述輸入（未驗證）」放進 §12 待釐清。　— 已寫進 spec
