@@ -1,91 +1,86 @@
-# PM_AGENT.md：Coding Factory 專案管理入口
+# PM_AGENT.md: entry point of the Coding Factory project-management system
 
-> **每次對話先讀這份。** 它只做兩件事：告訴你「這個要求該讀哪個 skill」，以及「全域規則」。
-> 細節在各 skill 的 `SKILL.md` 與 `references/`，需要時才讀。資料庫是 `coding_factory.db`（專案「實作優化」，第一個需求 R-1「優化 Coding Factory」）；舊的範例資料「訂單通知服務」還在 `project_A.db`（把 `pm/config.json` 的 `db` 改回去即可）。
+> **Read this first in every conversation.** It does two things: it tells you which skill to read for a request, and it holds the global rules.
+> Details are in each skill's `SKILL.md` and `references/`; read them only when needed. For a step-by-step walkthrough of a whole session (change the `.db`, rebuild and republish the artifact, commit) read `instruction.md`.
+> The live database is `coding_factory.db` (the project name is in `pm/config.json`; the first requirement is R-1). The sample data (project "Order Notification Service") lives in `project_A.db`.
 
-## 1. 全域規則（任何要求都適用）
+## 0. Before you start
 
-1. 只用 Python 3 標準函式庫，不 pip install、不連網。
-2. 資料庫只能經由 `pm/lib/ops.py` 的 `apply_batch()` 修改。不要直接用 sqlite3 寫入。各 CLI（`crud.py`、`factory.py`、`dag.py`、`sdd.py`、`spec.py`、`arch.py`、`dream.py`…）都是它的單一 op 包裝；例外只有 `init_db.py`、`pm/lib/sample.py` 與測試。
-3. HTML 只由 `build_view.py` 產生，不要手寫。畫面是唯讀的，畫面上的修改只會變成 `pm-changes/1` JSON，貼回來由你套用。
-4. 套用 JSON 前先看 `batch_id`：已套用過的不重複套用。`expect` 不符時依 `--on-conflict`（預設 `skip`：略過衝突的 op、其餘照做）處理，把回傳的 `skipped` 與 `retry` 告訴使用者，由他決定要不要重貼 `retry`。
-5. 文字內容（plan.md、spec、筆記、wiki、domain）以**檔案**為準，db 只記路徑、hash、狀態。`dist/` 與 `plan.md` 是衍生檔，可重建。
-6. 算 hash 一律呼叫 `pm/skills/pm-handoff/scripts/hash.py`，不要自己寫第二份。
-7. 資料庫不開 WAL；`.db` 不放在 OneDrive／Dropbox 同步資料夾。
-8. 做不到的事要明說並改用備案，不要假裝成功。
-9. 與使用者溝通用繁體中文；程式碼與識別字用英文。範例資料一律標「範例資料」。
-10. 畫面樣式與版面：依 PM-PoC-UI-Spec 第 1、2、4 章（暖紙 Ivory、header＋左欄＋中欄＋右欄；顏色只用 `:root` token；不用外部字型）。header 固定顯示「Coding Factory: Project <專案名>, spec」，**每一頁中欄最上方都有 Step 1 – Step 8 的進度圖**。主題與左右欄預設值放 `pm/config.json` 的 `theme`／`layout`，細節見 `pm/skills/pm-view/references/layout-rules.md`。
+Several `.db` files may exist in the repo. At the start of a session **list the available `.db` files and ask which one to use**, unless the user already said. `pm/config.json` (`db`) names the default.
 
-## 2. 意圖 → skill
+## 1. Global rules (apply to every request)
 
-| 分類 | 使用者說的話 | 讀這個 skill | 主要腳本 |
+1. Python 3 standard library only: no pip install, no network.
+2. The database changes only through `apply_batch()` in `pm/lib/ops.py`. Do not write with sqlite3 directly. The CLIs (`crud.py`, `factory.py`, `feature.py`, `spec.py`, `arch.py`, ...) are single-op wrappers of it; the only exceptions are `init_db.py`, `pm/lib/sample.py` and tests.
+3. HTML is produced only by `build_view.py`; never write it by hand. The view is read-only: edits on a page (a board drag-and-drop included) only become `pm-changes/1` JSON that is pasted back for you to apply. The Requirement Clarification page has no command basket at all: its steps are driven from the chat.
+4. Before applying JSON, check the `batch_id`: do not apply a batch twice. If `expect` does not match, follow `--on-conflict` (default `skip`: skip the conflicting op, apply the rest) and tell the user about `skipped` and `retry`.
+5. Text content (step documents, specs, reports) is **file-first**: the db keeps path, hash and status. `dist/` is derived and can be rebuilt.
+6. Always compute hashes with `pm/skills/pm-handoff/scripts/hash.py`; do not write a second one.
+7. The database does not use WAL; do not keep the `.db` in a OneDrive / Dropbox synced folder.
+8. Say plainly what you cannot do and use the fallback; never pretend it worked.
+9. Everything shipped in the repo (code, view strings, skills, references, docs, tests, sample data) is English. Only user data may be in another language (the project name, the requirement and its step documents). Talk to the user in the language they write in (usually Chinese); identifiers stay English.
+10. View style and layout: warm-paper Ivory, header + left + centre + right columns; colors only from the `:root` tokens; no external fonts. The header reads "Coding Factory: Project <name>, <phase>". Details in `pm/skills/pm-view/references/layout-rules.md`.
+11. **Version control is the repo's git.** After a change that should be kept, rebuild the view, then commit the `.db`, the step documents, `dist/` and the code together on the branch you were given; push when asked or when the work is done. Never rewrite history.
+
+## 2. Intent -> skill
+
+| Category | What the user says | Read this skill | Main script |
 |---|---|---|---|
-| **A. 任務與時程** | 貼上 `pm-changes/1` JSON；`T-106 → 進行中`；新增／延後／刪除任務 | `pm-crud` | `crud.py` |
-| | 重複貼上、衝突、指令籃怎麼用 | `pm-basket` | `crud.py`（`basket.js` 在前端） |
-| **B. 畫面與報告** | 更新畫面、重建 artifact | `pm-view` | `build_view.py` |
-| | 更新報告、專案進度、風險 | `pm-report` | `report.py` |
-| **G. Coding Factory 流程** | 開始 Step N、Approve、新增需求、驗收標準、review spec、Final Spec、Feature Map、Job Card；畫面上的步驟操作貼回來 | `pm-factory`（會依步驟載入 `grill-me`、`set-acceptance-criteria`、`elephant-goldfish-doc-reviewer`、`plan-system-design`、`diagram-design`…） | `factory.py` |
-| **C. 需求與設計** | 展開 refactor、套用設計建議、同步規格 | `pm-spec` | `spec.py` |
-| | 開始 SDD、繼續 grill、拆子需求 | `pm-sdd`（會用 `grill-me`） | `sdd.py` |
-| | DAG、拆需求、commit、還原到 v0.2、關鍵路徑（歷史是一條線，沒有分支與合併） | `pm-dag` | `dag.py` |
-| | 評估架構、同步 infra、重畫架構圖 | `pm-arch`（會用 `diagram-design`） | `arch.py` |
-| **D. 知識** | 執行 Dreaming 1／2、核准 review、輸出 domain knowledge | `pm-dream` | `dream.py` |
-| **E. 交接** | 交接、commit、push 給 Code；貼上封包或回條 | `pm-handoff` | `handoff.py`、`hash.py` |
-| **F. 環境** | 初始化、重建、升級資料庫；載入範例資料 | `pm-db` | `init_db.py` |
+| **A. Coding Factory flow** | "Start Step N", "Q1 answer: ...", "Confirm AC-3", "Adopt suggestion 2", "Approve Final Spec", "New requirement: ..." | `pm-factory` (uses `grill-me`, `set-acceptance-criteria`, `elephant-goldfish-doc-reviewer`, `plan-system-design`, `diagram-design`) | `factory.py` |
+| **B. Tasks and schedule** | A pasted `pm-changes/1` JSON; `T-106 -> doing`; add / delay / delete a task | `pm-crud` | `crud.py` |
+| | Repeated paste, conflicts, how the basket works | `pm-basket` | `crud.py` (`basket.js` is the front end) |
+| **C. View and report** | Update the view, rebuild and republish the artifact | `pm-view` | `build_view.py` |
+| | Update the report, project progress, risks | `pm-report` | `report.py` |
+| **D. Features, specs, architecture** | Feature Map, add a feature, build order, what is blocked, link tasks | `pm-feature` | `feature.py` |
+| | Expand refactor, sync specs, adopt advice | `pm-spec` | `spec.py` |
+| | Design / redraw the architecture, assess features, sync infra, pick the drawing or design skill | `pm-arch` | `arch.py` |
+| **E. Handoff** | Hand off, commit, push to Code; a pasted packet or report | `pm-handoff` | `handoff.py`, `hash.py` |
+| **F. Environment** | Initialise, rebuild, upgrade the database; load sample data | `pm-db` | `init_db.py` |
 
-**搭配的既有 skills**（SDD 各階段才注入，不要一開始就全載）：
-需求→`grill-me`、`ryan-coding-skills`；驗收標準→`set-acceptance-criteria`；設計→`plan-system-design`、`diagram-design`；規格寫完→`elephant-goldfish-doc-reviewer`；驗證→`code-sanity-security-check`。Coding Factory 每個步驟要載入哪些 skill，由使用者在畫面方塊的「技能設定」選（存在 `cf_steps.skills`）。
+**Existing skills used with a step:** clarify -> `grill-me`; acceptance criteria -> `set-acceptance-criteria`; design -> `plan-system-design`, `diagram-design`; spec written -> `elephant-goldfish-doc-reviewer`; build -> `ryan-coding-skills`; verification -> `code-sanity-security-check`. Load them when that step starts, not all at once.
 
-**聽不出分類時**：先問一句「你要改任務、看畫面、整理需求、交接，還是跑 Dreaming？」，不要猜。
+**When the category is unclear:** ask one line, "Do you want to move a requirement forward, change tasks, look at the view, or hand something off?", and do not guess.
 
-## 3. 寫入路徑（一張圖記住）
+## 3. Write path (one picture)
 
 ```
-畫面操作 ──► 指令籃（localStorage）──► 複製 JSON ──► 貼給 agent
-聊天文字 ──► crud.py parse ───────────────────────────┤
-                                                      ▼
-                                       ops.apply_batch()  ← 唯一寫入口
-                                        │  冪等（batch_id）、整批原子、rev +1、寫 events
-                                        ▼
-                              coding_factory.db ──► build_view.py ──► dist/view.html
+page action --> basket (localStorage) --> copy JSON --> paste to the agent
+chat text   --> factory.py / crud.py parse --------------+
+                                                         v
+                                          ops.apply_batch()  <- the only write entry
+                                           |  idempotent (batch_id), atomic, rev +1, writes events
+                                           v
+                                coding_factory.db --> build_view.py --> dist/view.html --> artifact
 ```
 
-- 操作分三種：**W**（寫入）、**R**（請求，回傳 `agent_todo`，由你做完後用新的 batch 寫回）、**W+R**。
-- 交接是另一條路：`handoff.py` 自成一體，不讀 db。資料由 `crud.py export-items` 提供。
-- 每次 apply 之後，若使用者要看結果：`python pm/skills/pm-view/scripts/build_view.py`（有 artifact 功能就更新同一個）。
+- Ops come in three kinds: **W** (write), **R** (request: returns `agent_todo`, which you finish and write back with a new batch), **W+R**.
+- Handoff is a separate path: `handoff.py` is self-contained and does not read the db. `crud.py export-items` supplies the data.
+- After each write: `python pm/skills/pm-view/scripts/build_view.py`, then republish the **same** artifact (`factory.artifact.slug` in `pm/config.json`; see `pm-view`).
 
-## 4. 資料夾速查
+## 4. Folder map
 
-| 路徑 | 用途 |
+| Path | Purpose |
 |---|---|
-| `coding_factory.db` | 資料庫（Coding Factory，rev 0 起；只經 ops 寫入）；舊範例在 `project_A.db` |
-| `pm/lib/` | 核心邏輯（`ops.py`、`dagcore.py`…） |
-| `pm/skills/<skill>/` | 每個 skill 的 SKILL.md、scripts、references |
-| `specs/factory/<R-id>/` | Coding Factory 各步驟的文件（01-requirement … 06-final-spec、feature_list.json） |
-| `specs/plan.md`、`specs/openspec/<id>/spec.md` | 舊流程的需求與規格（內容的真實來源） |
-| `arch/`、`dreaming/`、`domain/` | 架構圖與參考、筆記與 wiki、domain knowledge |
-| `handoff/{inbox,outbox,archive}/` | 交接封包、回條、`remotes.json` |
-| `dist/` | `view.html`、`report.*`（衍生檔，可重建） |
-| `backups/` | 每批次前的 db 備份（預設留 10 份，不進版控） |
+| `coding_factory.db` | The live database (written only through ops); `project_A.db` is the sample database |
+| `instruction.md` | How a future session walks the flow, changes the `.db`, republishes the artifact and uses git |
+| `pm/lib/` | Core logic (`ops.py`, `ops_factory.py`, `featuremap.py`, ...) |
+| `pm/skills/<skill>/` | SKILL.md, scripts and references of every skill |
+| `specs/factory/<R-id>/` | The documents of the 8 steps (`01-requirement.md` ... `06-final-spec.md`, `feature_list.json`) |
+| `specs/openspec/<id>/spec.md` | OpenSpec specs |
+| `arch/` | `skills/` (drawing and design skill stubs), `reference/` (infra catalog, patterns), diagrams |
+| `handoff/{inbox,outbox,archive}/` | Handoff packets, reports, `remotes.json` |
+| `dist/` | `view.html`, `report.*` (derived, can be rebuilt) |
+| `backups/` | db backup before every batch (10 kept by default, not in version control) |
 
-## 5. Coding Factory 的 8 個步驟（先看這個）
+## 5. The 8 steps
 
-需求輸入 → Grill-me → Acceptance Criteria（`/set-acceptance-criteria`）→ Spec → Review（反覆）→ Final Spec（**Approve** → Feature Map）→ Architecture ＋ Feature Map（**Approve** → 展開）→ Job Card ＋ Timeline。
+Requirement Input -> Grill-me -> Acceptance Criteria (`/set-acceptance-criteria`) -> Spec -> Doc Review (repeat) -> Final Spec (**Approve** -> Feature Map) -> Architecture + Feature Map (**Approve** -> expand) -> Job Cards + Timeline.
 
-- 畫面（`#req` Requirement Clarification）一個步驟一個方塊，一開始都是「尚未完成」；使用者在聊天室說「開始 Step N」你就 `factory.py start --step N`。
-- **每個步驟兩種改法**：① 畫面改 → 指令籃 → 貼給你（`crud.py apply-batch`）；② 直接在聊天室說（`factory.py`）。兩種都改 `coding_factory.db`。
-- 每次寫入後重建畫面並更新同一個 artifact。細節見 `pm/skills/pm-factory/SKILL.md`。
+- The page `#req` (Requirement Clarification) has one box per step, all "Not done yet" at first. When the user says "Start Step N" run `factory.py start --step N`.
+- Every step is driven from the chat with `factory.py`; the page only shows the result. The stepper on top of every page follows the `.db`.
+- Step 1 has no skill settings. Approve in Steps 6 and 7 only comes from the user.
+- Details: `pm/skills/pm-factory/SKILL.md`.
 
-## 5b. 舊流程的操作練習（需要 `project_A.db` 的範例資料）
+## 6. Current state
 
-1. 說「列出任務」→ `crud.py list`。
-2. 說「T-105 延後 3 天」→ `crud.py parse` 看解析結果 → `apply-batch --dry-run` → 正式套用；注意 T-108／T-109／T-110 會連動順延。
-3. 打開 `dist/view.html`（或 artifact）→ 在畫面上改幾件事 → 開「指令籃」→ 複製 → 貼給你 → 套用；同一份再貼一次會是 `already_applied`。
-4. 說「同步 infra」→ `arch.py infra-sync arch/reference/infra-catalog-next.json` → 看差異 → 套用更新 → 重新評估。
-5. 說「開始 SDD」或「繼續 grill」→ 回答 `sdd-2026-12-07-a` 的問題 → 採用子需求提案 → 結束並寫入 DAG。
-6. 說「交接 T-105 給 Code」→ `handoff.py commit` → 把封包貼到 Claude Code → 取回回條 → `handoff.py apply`。
-7. 想重來：Coding Factory 用 `python pm/skills/pm-db/scripts/init_db.py --factory --force`；舊範例資料用 `--sample --force`（先把 `pm/config.json` 的 `db` 改成 `project_A.db`）。
-
-## 6. 目前狀態
-
-PoC 原型：資料庫（schema v3）、操作登記表、12 個 skill（SKILL.md＋腳本，含 `pm-factory`）、九頁畫面（含 Requirement Clarification）與每頁進度圖、指令籃、handoff/2；`coding_factory.db` 已建好第一個需求「優化 Coding Factory」（8 個步驟都尚未完成，具體內容等使用者在 Step 1 填入）。自動化測試在 `pm/tests/run_all.py`。
+Database schema v4, ops registry, skills (SKILL.md + scripts), the view with the Requirement Clarification page and the stepper on every page, Feature Map, Board with drag and drop, Timeline, Architecture, Handoff and Report. Automated tests: `python pm/tests/run_all.py`. Earlier versions' DAG, SDD, Dreaming and Request & Design parts were removed.

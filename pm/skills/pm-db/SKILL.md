@@ -1,26 +1,27 @@
 ---
 name: pm-db
-description: 建立或升級專案管理資料庫 coding_factory.db（舊範例 project_A.db）、載入起始資料。要初始化、重建、遷移資料庫時使用。
+description: Create or upgrade the project-management database coding_factory.db (sample data in project_A.db) and load starting data. Use to initialise, rebuild or migrate the database.
 ---
 
-# pm-db：資料庫
+# pm-db: the database
 
-`coding_factory.db`（`pm/config.json` 的 `db`）是唯一真實來源（SQLite，無 WAL）。其他檔案（`plan.md`、畫面、報告）都是由它產生的衍生物。舊的範例資料「訂單通知服務」還在 `project_A.db`，把 `db` 改回去就能看。
+`coding_factory.db` (`db` in `pm/config.json`) is the single source of truth (SQLite, no WAL). Every other file (`specs/`, the view, the report) is derived from it.
 
-> 通則：**所有寫入都走 `ops.apply_batch`**（腳本只是單一 op 的包裝）。不要直接對資料庫下 INSERT／UPDATE／DELETE。
+> Rule: **every write goes through `ops.apply_batch`** (the scripts are single-op wrappers). Never run INSERT / UPDATE / DELETE against the database directly.
 
-## 什麼時候用
-- 第一次建立 Coding Factory：`python pm/skills/pm-db/scripts/init_db.py --factory`（專案名稱、Dreaming 兩條排程、第一個需求 R-1，8 個步驟都尚未完成；rev 維持 0）。
-- 舊範例資料：`--sample`（只能用在剛建立、rev=0 的空庫；與 `--factory` 擇一）。
-- 想砍掉重練：`--force`（會先備份到 `backups/`）。
-- 版本升級、只補缺的表／索引／trigger：`--migrate`（不動既有資料；v2 的庫會多出 `cf_*` 六張表）。
+## When to use
+- First creation of a Coding Factory: `python pm/skills/pm-db/scripts/init_db.py --factory` (project name and the first requirement R-1; all 8 steps "not done"; rev 0).
+- Sample data: `--sample` (only for a freshly created, rev = 0 database; use either `--sample` or `--factory`).
+- Start over: `--force` (backs up to `backups/` first).
+- Version upgrade, only add missing tables / indexes / triggers: `--migrate` (existing data untouched).
 
-## 規則
-- 已存在的 db，沒有 `--force` 不覆蓋。
-- 允許不經 ops 寫入的只有：`init_db.py`（`--factory` 直接呼叫 `ops_factory.req_add`，不動 rev）、`pm/lib/sample.py`、測試。其他一律走 `crud.py apply-batch`。
-- `.db` 不要放在 OneDrive／Dropbox 這類同步資料夾（同步程式可能在寫入中途複製檔案）。
-- 每次套用批次前，`common.backup_db()` 會備份，保留最近 `backup_keep`（預設 10）份。
-- `meta.rev` 只在批次真的改了東西時 +1；`meta.schema_version` 標示 schema 版本（目前 3）。
+## Rules
+- An existing db is not overwritten without `--force`.
+- Only `init_db.py` (`--factory` calls `ops_factory.req_add` directly and does not move rev), `pm/lib/sample.py` and tests may write without ops. Everything else goes through ops.
+- Do not keep the `.db` in a synced folder (OneDrive, Dropbox): the sync client may copy the file mid-write.
+- Before every batch, `common.backup_db()` makes a backup and keeps the latest `backup_keep` (default 10).
+- `meta.rev` goes up by 1 only when a batch really changed something; `meta.schema_version` marks the schema version (now 3).
+- Several `.db` files may exist in one repo (`coding_factory.db`, `project_A.db`). The project instruction asks the agent to list them and ask which one to use before working.
 
-## 細節
-欄位、狀態機與規則見 `references/schema.md`；SQL 在 `assets/schema.sql`。
+## Details
+Columns, state machines and rules: `references/schema.md`; the SQL is in `assets/schema.sql`.

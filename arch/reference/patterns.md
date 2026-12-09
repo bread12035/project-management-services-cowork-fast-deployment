@@ -1,5 +1,5 @@
-# 架構 pattern 清單（範例資料）
+# Architecture pattern list (sample data)
 - Outbox
 - Saga
-- 重試（retry 表）
-- 排程
+- Retry (retry table)
+- Scheduling

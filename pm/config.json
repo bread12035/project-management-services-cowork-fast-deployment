@@ -4,31 +4,6 @@
   "holidays": [],
   "backup_keep": 10,
   "completion_method": "average",
-  "dag_autocommit": true,
-  "dag_slice": "focus+descendants+upstream1",
-  "sdd_refresh_every": 3,
-  "stage_skills": {
-    "requirement": [
-      "grill-me",
-      "ryan-coding-skills"
-    ],
-    "spec": [
-      "ryan-coding-skills",
-      "elephant-goldfish-doc-reviewer"
-    ],
-    "design": [
-      "plan-system-design"
-    ],
-    "tasks": [
-      "ryan-coding-skills"
-    ],
-    "impl": [
-      "ryan-coding-skills"
-    ],
-    "verify": [
-      "code-sanity-security-check"
-    ]
-  },
   "side": "cowork",
   "theme": "ivory",
   "layout": {
@@ -43,48 +18,46 @@
       {
         "name": "grill-me",
         "label": "grill-me",
-        "desc": "一次一題訪談，追問到沒有模糊地帶"
+        "desc": "One question at a time; keeps asking until nothing is vague"
       },
       {
         "name": "set-acceptance-criteria",
         "label": "/set-acceptance-criteria",
-        "desc": "依 Goal／Context／Constraints 產生功能面與系統面驗收標準（feature list，最多 20 條）"
+        "desc": "Builds functional and system acceptance criteria (a feature list, at most 20) from Goal / Context / Constraints"
       },
       {
         "name": "ryan-coding-skills",
         "label": "ryan-coding-skills",
-        "desc": "需求→設計→開發→測試→驗證五階段流程"
+        "desc": "Five-stage flow: requirements, design, build, test, verify"
       },
       {
         "name": "plan-system-design",
         "label": "plan-system-design",
-        "desc": "深模組、seam、鎖、快取、Outbox 等設計準則"
+        "desc": "Design rules: deep modules, seams, locks, caching, outbox and more"
       },
       {
         "name": "elephant-goldfish-doc-reviewer",
         "label": "elephant-goldfish-doc-reviewer",
-        "desc": "全新 context 的唯讀審查者，五階段審設計文件"
+        "desc": "A fresh-context, read-only reviewer that audits a design document in five stages"
       },
       {
         "name": "diagram-design",
         "label": "diagram-design",
-        "desc": "把架構圖、流程圖畫成 HTML／SVG"
+        "desc": "Draws architecture and flow diagrams as HTML / SVG"
       },
       {
         "name": "flow-chart-drawing",
         "label": "flow-chart-drawing",
-        "desc": "網格式流程／架構圖，動作寫在箭頭上"
+        "desc": "Grid-style flow / architecture diagrams with the action written on the arrow"
       },
       {
         "name": "code-sanity-security-check",
         "label": "code-sanity-security-check",
-        "desc": "逐項 grill 完成標準、產生測試、Semgrep 與 security review"
+        "desc": "Grills each completion criterion, generates tests, runs Semgrep and a security review"
       }
     ],
     "step_skills": {
-      "1": [
-        "ryan-coding-skills"
-      ],
+      "1": [],
       "2": [
         "grill-me"
       ],

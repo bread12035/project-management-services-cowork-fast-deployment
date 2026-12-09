@@ -1,6 +1,7 @@
-/* ui_factory.js：Coding Factory 畫面端到端測試（由 run_all.py 呼叫；沒有 node 或 playwright 時會被略過）。
- * 用法：node ui_factory.js <專案暫存副本> <python>
- * 流程：畫面按鈕 → 指令籃 → 「複製給 Cowork」（攔截 clipboard）→ crud.py apply-batch → 重建畫面 → 檢查。 */
+/* ui_factory.js: end-to-end test of the Coding Factory view (called by run_all.py; skipped when node or playwright is missing).
+ * Usage: node ui_factory.js <temporary copy of the project> <python>
+ * Flow: drive the steps from the chat path (factory.py) -> rebuild the view -> check what the page shows.
+ * The Requirement Clarification page is read-only and has no command basket. */
 const { chromium } = require("playwright");
 const cp = require("child_process");
 const fs = require("fs");
@@ -9,10 +10,11 @@ const path = require("path");
 const root = process.argv[2], PY = process.argv[3];
 const env = Object.assign({}, process.env, { PM_ROOT: root, PM_TODAY: "2026-12-09", PYTHONIOENCODING: "utf-8" });
 const py = (script, args, input) => cp.execFileSync(PY, [path.join(root, script), ...args], { env, input, encoding: "utf8", cwd: root });
-const FAC = "pm/skills/pm-factory/scripts/factory.py", CRUD = "pm/skills/pm-crud/scripts/crud.py", VIEW = "pm/skills/pm-view/scripts/build_view.py";
+const FAC = "pm/skills/pm-factory/scripts/factory.py", VIEW = "pm/skills/pm-view/scripts/build_view.py";
 const status = () => JSON.parse(py(FAC, ["status", "--json"]))[0];
+const cfg = JSON.parse(fs.readFileSync(path.join(root, "pm/config.json"), "utf8"));
 const fails = [];
-const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  ✗ " + msg); } else console.log("  ✓ " + msg); };
+const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg); } else console.log("  ok " + msg); };
 
 (async () => {
   py(VIEW, []);
@@ -21,74 +23,57 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  ✗ " + ms
   const page = await b.newPage({ viewport: { width: 1360, height: 900 } });
   const errs = [];
   page.on("pageerror", e => errs.push(String(e)));
-  await page.addInitScript(() => { Object.defineProperty(navigator, "clipboard", { value: { writeText: async t => { window.__copied = t; } }, configurable: true }); });
   const open = async (hash) => { await page.goto(url + hash); await page.reload(); await page.waitForTimeout(150); };
-  const apply = async () => {                       // 指令籃 → 複製給 Cowork → apply-batch → 重建
-    await page.click('button:has-text("指令籃")');
-    await page.click('button:has-text("複製給 Cowork")');
-    const text = await page.evaluate(() => window.__copied);
-    const m = /```json\n([\s\S]*?)\n```/.exec(text || "");
-    if (!m) throw new Error("複製的內容裡沒有 JSON：" + text);
-    const res = JSON.parse(py(CRUD, ["apply-batch"], m[1]));
-    if (res.status !== "applied") throw new Error("套用失敗：" + JSON.stringify(res).slice(0, 400));
-    py(VIEW, []);
-    await open("#req");
-    return res;
-  };
+  const rebuild = async (hash) => { py(VIEW, []); await open(hash || "#req"); };
   const stepState = (n) => page.evaluate((n) => { const li = document.querySelectorAll(".fs-n")[n - 1]; return li ? li.className : ""; }, n);
 
-  // 1. 初始：全部「尚未完成」、header、進度圖
+  // 1. start: everything "Not done yet", header, stepper, no basket
   await open("#req");
-  check((await page.innerText(".top .name")) === "Coding Factory: Project 實作優化, spec", "header：Coding Factory: Project 實作優化, spec");
-  check((await page.innerText("#left .nav a[aria-current=page]")).includes("Requirement Clarification"), "導覽名稱是 Requirement Clarification");
-  check((await page.locator(".fbox").count()) === 8 && (await page.locator(".fbox.fb-todo").count()) === 8, "8 個步驟方塊，一開始都是「尚未完成」");
-  check((await page.locator(".fs-n").count()) === 8 && (await stepState(1)).includes("cur"), "進度圖 8 個節點，目前在 Step 1");
-  check((await page.locator("#fbox-1").innerText()).includes("尚未完成"), "Step 1 顯示「尚未完成」");
-  check(await page.locator('button:has-text("放進指令籃：開始 Step 2")').isDisabled(), "Step 2 要等 Step 1 完成才能開始");
+  check((await page.innerText(".top .name")) === "Coding Factory: Project " + cfg.project_name + ", spec", "header: Coding Factory: Project <name>, spec");
+  check((await page.innerText("#left .nav a[aria-current=page]")).includes("Requirement Clarification"), "the page is named Requirement Clarification");
+  check((await page.locator(".fbox").count()) === 8 && (await page.locator(".fbox.fb-todo").count()) === 8, "8 step boxes, all \"Not done yet\" at first");
+  check((await page.locator(".fs-n").count()) === 8 && (await stepState(1)).includes("cur"), "stepper with 8 nodes, now at Step 1");
+  check((await page.locator("#fbox-1").innerText()).includes("Not done yet"), "Step 1 says \"Not done yet\"");
+  check((await page.locator("#top button:has-text(\"Basket\")").count()) === 0, "no command basket in the header of this page");
+  check((await page.locator("#center button:has-text(\"basket\")").count()) === 0 && (await page.locator("#center button:has-text(\"Add to basket\")").count()) === 0, "no basket buttons in the step boxes");
+  check((await page.locator("#fbox-1 .fsk").count()) === 0, "Step 1 has no skill settings");
+  check((await page.locator("#fbox-2 .fsk").count()) === 1, "Step 2 shows its skills");
+  check((await page.locator("#fbox-5 h2").innerText()).includes("Doc Review"), "Step 5 is called Doc Review");
 
-  // 2. 路徑 ①：畫面 → 指令籃 → 貼到聊天室（apply-batch）
-  await page.click('button:has-text("放進指令籃：開始 Step 1")');
-  check((await page.innerText(".badge")) === "1", "按下開始之後指令籃有 1 個操作");
-  await apply();
-  check((await stepState(1)).includes("fs-doing"), "套用後 Step 1 進行中（進度圖更新）");
-  await page.fill("#fbox-1 textarea", "優化 Coding Factory：讓需求到 Job Card 的流程更快、更不容易漏。");
-  await page.click('button:has-text("存入 Step 1 文件")');
-  await apply();
-  check(fs.readFileSync(path.join(root, "specs/factory/R-1/01-requirement.md"), "utf8").includes("更不容易漏"), "需求文字寫進檔案，hash 記進 .db");
-  await page.click('button:has-text("完成 Step 1")');
-  await apply();
-  check((await stepState(1)).includes("fs-done") && status().steps[0].status === "done", "Step 1 完成（.db 與畫面一致）");
+  // 2. Step 1 from the chat
+  py(FAC, ["start", "--step", "1"]);
+  py(FAC, ["save", "--step", "1", "--text", "Optimize Coding Factory: make the path from requirement to Job Card faster and harder to get wrong."]);
+  await rebuild();
+  check((await stepState(1)).includes("fs-doing"), "Step 1 is in progress (stepper updated)");
+  check((await page.locator("#fbox-1").innerText()).includes("harder to get wrong"), "the requirement text shows in the box");
+  check(fs.readFileSync(path.join(root, "specs/factory/R-1/01-requirement.md"), "utf8").includes("harder to get wrong"), "the text is in the file and its hash is in the .db");
+  py(FAC, ["done", "--step", "1"]);
+  await rebuild();
+  check((await stepState(1)).includes("fs-done") && status().steps[0].status === "done", "Step 1 is done (the .db and the view agree)");
+  check((await page.locator("#fbox-1 .fsk").count()) === 0, "Step 1 still has no skills row after it ran");
 
-  // 3. Step 2：路徑 ②（直接在聊天室改 = CLI）＋ 路徑 ①（畫面回答）
-  await page.click('button:has-text("放進指令籃：開始 Step 2")');
-  await apply();
-  py(FAC, ["ask", "--question", "最痛的環節是哪一段？", "--options", "需求釐清,Spec 審查", "--recommend", "Spec 審查"]);
-  py(VIEW, []); await open("#req");
-  check((await page.locator("#fbox-2").innerText()).includes("最痛的環節是哪一段？"), "聊天室新增的問題出現在畫面");
-  await page.click('#fbox-2 button:has-text("Spec 審查")');
-  await page.click('#fbox-2 button:has-text("送出答案")');
-  await apply();
-  check(status().qa === "1/1", "畫面回答 → .db 記成已回答");
+  // 3. Step 2 from the chat; the page only shows it
+  py(FAC, ["start", "--step", "2"]);
+  py(FAC, ["ask", "--question", "Which part hurts most?", "--options", "Clarify the requirement,Spec review", "--recommend", "Spec review"]);
+  await rebuild();
+  check((await page.locator("#fbox-2").innerText()).includes("Which part hurts most?"), "the question added from the chat shows on the page");
+  check((await page.locator("#fbox-2 button.pri").count()) === 0 && (await page.locator("#fbox-2 input[type=text]").count()) === 0, "the box has no input or action buttons (read-only)");
+  py(FAC, ["answer", "--seq", "1", "--answer", "Spec review"]);
+  await rebuild();
+  check(status().qa === "1/1" && (await page.locator("#fbox-2").innerText()).includes("Answer: Spec review"), "the answer shows and the .db says answered");
 
-  // 4. 技能設定
-  await page.click('#fbox-2 button:has-text("技能設定")');
-  await page.uncheck('#fbox-2 input[type=checkbox] >> nth=0');   // grill-me 取消
-  await page.check('#fbox-2 .fsklist label:has-text("ryan-coding-skills") input');
-  await page.click('#fbox-2 button:has-text("套用技能設定")');
-  await apply();
-  check(JSON.stringify(status().steps[1].skills) === JSON.stringify(["ryan-coding-skills"]), "技能設定寫進 .db");
-
-  // 5. 每一頁上方都有進度圖，點進度圖回到 Requirement Clarification
-  for (const pg of ["main", "timeline", "dag", "sdd", "req", "arch", "dreaming", "handoff", "report"]) {
+  // 4. every page has the stepper; clicking a node returns to Requirement Clarification; Basket exists on the other pages
+  for (const pg of ["req", "features", "main", "timeline", "arch", "report", "handoff"]) {
     await open("#" + pg);
-    check((await page.locator("#center .fstep .fs-n").count()) === 8, "頁面 " + pg + " 上方有 8 步進度圖");
+    check((await page.locator("#center .fstep .fs-n").count()) === 8, "page " + pg + " has the 8-step stepper at the top");
   }
   await open("#main");
+  check((await page.locator("#top button:has-text(\"Basket\")").count()) === 1, "the Board page still has the basket");
   await page.click('.fstep a[aria-label^="Step 2"]');
   await page.waitForTimeout(200);
-  check((await page.evaluate(() => location.hash)) === "#req", "點進度圖的節點會回到 Requirement Clarification");
+  check((await page.evaluate(() => location.hash)) === "#req", "clicking a stepper node returns to Requirement Clarification");
 
-  check(errs.length === 0, "頁面沒有 JS 錯誤" + (errs.length ? "：" + errs.join(" | ") : ""));
+  check(errs.length === 0, "no JS errors on the page" + (errs.length ? ": " + errs.join(" | ") : ""));
   await b.close();
-  if (fails.length) { console.log("失敗 " + fails.length + " 項"); process.exit(1); }
-})().catch(e => { console.error("例外：" + e.message); process.exit(2); });
+  if (fails.length) { console.log(fails.length + " failed"); process.exit(1); }
+})().catch(e => { console.error("exception: " + e.message); process.exit(2); });

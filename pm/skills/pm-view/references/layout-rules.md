@@ -1,33 +1,34 @@
-# 畫面版面規則（對應 PM-PoC-UI-Spec v2／Requirements v2.3）
+# View layout rules
 
-## 主題
-- 本期只實作 `ivory`（暖紙）。`pm/config.json` 的 `theme` 設成別的值時，`common.theme()` 會警告並退回 `ivory`。
-- 顏色只用 `style.css` 的 `:root` token；固定色票（chip、狀態、圖的類別色）集中在檔尾 `PALETTE-CLASSES` 區塊。元件不要寫色碼。
-- 不用外部字型、`@import`、`<link>`；標題用 serif 系統字堆疊。
+## Theme
+- Only `ivory` (warm paper) is implemented. If `theme` in `pm/config.json` has another value, `common.theme()` warns and falls back to `ivory`.
+- Colors come only from the `:root` tokens of `style.css`; fixed palette classes (chips, statuses, diagram kinds) live in the `PALETTE-CLASSES` block at the end of the file. Components must not hold color codes.
+- No external fonts, `@import` or `<link>`; headings use a serif system font stack.
 
-## 外殼
-- 上方 header：左欄開關、「Coding Factory: Project <專案名>, spec」、`範例資料` chip、`本機 SQLite · <db>`、`rev N · 時間 · 唯讀快照`、指令籃（有數量徽章）、專注模式、右欄開關。
-- 左欄：導覽（九頁）＋該頁「檢視設定」。寬 240px，收合成 56px 的 rail（只剩圖示）。
-- 中欄：最小寬 560px，頁面標題＋說明＋主要操作。
-- 右欄：寬 320px，收起時**內容從 DOM 移除**。選取任務、Feature、方塊時自動展開。
-- 專注模式＝左欄 rail ＋ 右欄收起；再按一次還原。
-- 視窗 <1100px：右欄預設收起（只在第一次載入決定）；<800px：三欄改為上下堆疊；0.2 秒動畫在 `prefers-reduced-motion` 下關閉；可按控制項至少 44px 高。
+## Shell
+- Top header: left-panel toggle, project name, `Sample data` chip, `Local SQLite · <db>`, `rev N · time · read-only snapshot`, Basket (with a count badge), Focus mode, right-panel toggle.
+- Left panel: navigation (seven pages: Request & Design, Board, Timeline, Feature Map, Architecture, Handoff, Report) + the page's "View settings". 240 px wide; collapses to a 56 px rail (icons only).
+- Centre: minimum 560 px; page title, subtitle and the main actions.
+- Right panel: 320 px; when closed its **content is removed from the DOM**. It opens automatically when a task, feature or box is selected.
+- Focus mode = left rail + right closed; press again to restore.
+- Viewport < 1100 px: right panel closed by default (decided on the first load only); < 800 px: the three columns stack; the 0.2 s transitions are off under `prefers-reduced-motion`; clickable controls are at least 44 px tall.
 
-## 檢視設定（prefs）
-- 四種控制項：下拉選單、兩顆一組的切換鈕、開關列、核取方塊列。
-- 存在 `localStorage` 的 `pm:<project>:prefs`；不可用時退回記憶體並在 header 顯示「本次不保存」。
-- 不寫 db、不產生 op、`rev` 不變。左欄 Dreaming 的排程開關例外：它改的是資料（`dream.job`），所以走指令籃。
+## View settings (prefs)
+- Four control kinds: select, two-button segment, switch row, checkbox row.
+- Stored in `localStorage` under `pm:<project>:prefs`; when unavailable they fall back to memory and the header shows "Not saved this session".
+- No db write, no op, `rev` unchanged.
 
-## 操作
-- 右欄主按鈕只把 op（附 `expect`）放進指令籃，先顯示「放進指令籃的內容」預覽。
-- 已在籃子裡的項目用「待送出」標記，不覆蓋原本的值。
-- 沒有對應 op 的動作（匯出 PNG、存成設計文件…）只顯示提示「要由 Claude 執行」。
+## Actions
+- Buttons that change data only put an op (with `expect`) into the basket.
+- Items already in the basket carry a "pending" mark and the page shows the value as it will be after applying (a dragged card sits in its new column) without touching the saved value.
+- Board drag and drop uses native HTML5 drag events on `.kcard[draggable]` and `.bcol[data-col]`; the details panel has a "Move to" select for keyboard and touch use. Dragging back to the saved column removes the change.
+- Actions the user cannot trigger from the page (the Cowork chat does URD / conversation intake and the Grill-me Q&A) are offered as **copy-prompt cards**.
 
-## 圖
-- DAG／架構圖用絕對定位的 div 當節點，每一段連線一個小 `<svg>`（水平段、垂直段分開，各自有唯一的 marker），箭頭停在節點外緣。
-- DAG 座標來自資料的 `features[].layout`（左上角 x,y）；畫布寬＝最大 x＋200＋32。
+## Diagrams
+- The architecture diagram is read-only: absolutely positioned div nodes and one small `<svg>` per line segment (horizontal and vertical segments separate, each with its own unique marker).
+- The Feature Map is plain nested HTML (cards with indentation), not a drawn graph.
 
-## Coding Factory 進度圖與步驟方塊
-- 進度圖（`.fstep`）在**每一頁**中欄最上方：8 個節點（✓＝完成、實心橘＝進行中並跳動、琥珀＝需重做、空心＝尚未完成），已完成的節點之間連線變綠；Requirement Clarification 頁會黏在上方。`prefers-reduced-motion` 下不跳動。
-- Requirement Clarification 頁 = 8 個方塊（`.fbox`），一個步驟一個；尚未開始的方塊是虛線外框、顯示「尚未完成」，每個方塊都有「技能設定」。
-- 打開頁面時自動捲到目前這一步。方塊與進度圖都只用 `:root` token。
+## Coding Factory progress stepper and step boxes
+- The stepper (`.fstep`) sits at the top of the centre column on **every page**: 8 nodes (check = done, filled orange and pulsing = in progress, amber = needs redo, hollow = not done); the connector between finished nodes turns green; on the Requirement Clarification page it sticks to the top. No pulsing under `prefers-reduced-motion`.
+- The Requirement Clarification page has 8 boxes (`.fbox`), one per step, and **no command basket**: every step is driven from the chat. A step not yet started has a dashed border and says "Not done yet". Step 1 has no skill settings; the other steps do.
+- The page scrolls to the current step on open. Boxes and stepper use only `:root` tokens.

@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""factory.py：Coding Factory 流程（需求 → … → Job Card）。每個寫入命令都是「一個 op 的批次」，經 ops.apply_batch 寫進 .db。
+"""factory.py: the Coding Factory flow (requirement -> ... -> Job Cards). Every write command is a batch of one op, written to the .db through ops.apply_batch.
 
-  status [--req R-1]                         進度總覽（唯讀）
-  context --req R-1 --step 4                 這一步要用的素材（Markdown，唯讀）
+  status [--req R-1]                         progress overview (read-only)
+  context --req R-1 --step 4                 the material for this step (Markdown, read-only)
   req-add --title T [--body-file F | --body TEXT]      req-set --id R-1 [--title T] [--status active|done|archived]
-  start|reopen|run --req R-1 --step N        開始／重新開啟／請 Claude 做這一步（只回 agent_todo）
-  skills --req R-1 --step N --set a,b        設定這一步用的技能
+  start|reopen|run --req R-1 --step N        start / reopen / ask Claude to do this step (only returns an agent_todo)
+  skills --req R-1 --step N --set a,b        set the skills this step uses
   save --req R-1 --step 1|4|6 [--file F | --text T | stdin | --from-spec] [--applies 1,2]
   done --req R-1 --step N [--force]
   ask --req R-1 --question Q [--options a,b] [--recommend R]    answer --req R-1 --seq N --answer A    skip --req R-1 --seq N
@@ -14,8 +14,8 @@
   review-add --req R-1 --body B [--severity must|should|nit] [--skill S] [--round new|N] | --clean     review-set --req R-1 --id N --status adopted|dismissed
   approve --req R-1 --gate spec|design
   map-set|arch-set|jobs-set --req R-1 --file F.json [--replace] [--start YYYY-MM-DD]
-  parse "開始 Step 2"                         文字捷徑 → ops JSON（只解析，不寫入）
---req 省略時：只有一個進行中的需求就用它。退出碼：0 成功、1 驗證失敗、2 系統錯誤。
+  parse "Start Step 2"                       chat shortcut -> ops JSON (parses only, writes nothing). Chinese chat words work too.
+When --req is left out, the only active requirement is used. Exit codes: 0 success, 1 validation failure, 2 system error.
 """
 import argparse
 import json
@@ -34,53 +34,57 @@ def default_req(cx, given):
         return given
     order = "ORDER BY CAST(substr(id,3) AS INTEGER)"
     rows = [r[0] for r in cx.execute(f"SELECT id FROM cf_requirements WHERE status='active' {order}")]
-    if not rows:                                   # 都做完了：只有一個需求就用它
+    if not rows:                                   # all done: if there is only one requirement, use it
         rows = [r[0] for r in cx.execute(f"SELECT id FROM cf_requirements {order}")]
     if len(rows) == 1:
         return rows[0]
-    raise SystemExit(json.dumps({"ok": False, "errors": ["有 %d 個候選需求，請用 --req 指定：%s" % (len(rows), "、".join(rows) or "（沒有）")]}, ensure_ascii=False))
+    raise SystemExit(json.dumps({"ok": False, "errors": ["%d candidate requirements, pick one with --req: %s" % (len(rows), ", ".join(rows) or "(none)")]}, ensure_ascii=False))
 
 
-STEP_WORD = r"(?:step|步驟|第)\s*(\d)\s*(?:步)?"
+STEP_WORD = r"(?:step|\u6b65\u9a5f|\u7b2c)\s*(\d)\s*(?:\u6b65)?"
 
 
 def parse_text(text):
-    """文字捷徑。一行一個；解析不了的列在 unparsed。需求 id 省略時用 req="@"，由呼叫端換成預設需求。"""
+    """Chat shortcuts, one per line; lines that cannot be parsed are listed in unparsed. Chinese chat words are written as unicode escapes so the source stays English. A missing requirement id is req="@", replaced by the caller with the default requirement."""
     ops, bad = [], []
     for line in text.splitlines():
         s = line.strip()
         if not s:
             continue
         req = "@"
-        m = re.match(r"(R-\d+)\s*[:：,，]?\s*(.*)", s)
+        m = re.match(r"(R-\d+)\s*[:\uff1a,\uff0c]?\s*(.*)", s)
         if m:
             req, s = m.group(1), m.group(2)
         low = s.lower()
-        if m := re.fullmatch(r"(?:開始|start)\s*" + STEP_WORD, low):
+        if m := re.fullmatch(r"(?:\u958b\u59cb|start)\s*" + STEP_WORD, low):
             ops.append({"op": "factory.step.start", "req": req, "step": int(m.group(1))})
-        elif m := re.fullmatch(r"(?:重新開啟|重開|reopen)\s*" + STEP_WORD, low):
+        elif m := re.fullmatch(r"(?:\u91cd\u65b0\u958b\u555f|\u91cd\u958b|reopen)\s*" + STEP_WORD, low):
             ops.append({"op": "factory.step.reopen", "req": req, "step": int(m.group(1))})
-        elif m := re.fullmatch(STEP_WORD + r"\s*(?:完成|done)", low):
+        elif m := re.fullmatch(STEP_WORD + r"\s*(?:\u5b8c\u6210|done)", low):
             ops.append({"op": "factory.step.done", "req": req, "step": int(m.group(1))})
-        elif m := re.fullmatch(STEP_WORD + r"\s*(?:技能|skills?)\s*[:：]?\s*(.*)", low):
-            raw = re.fullmatch(r".*?(?:技能|[sS]kills?)\s*[:：]?\s*(.*)", s).group(1)
+        elif m := re.fullmatch(STEP_WORD + r"\s*(?:\u6280\u80fd|skills?)\s*[:\uff1a]?\s*(.*)", low):
+            raw = re.fullmatch(r".*?(?:\u6280\u80fd|[sS]kills?)\s*[:\uff1a]?\s*(.*)", s).group(1)
             ops.append({"op": "factory.step.skills", "req": req, "step": int(m.group(1)),
-                        "skills": [x.strip() for x in re.split(r"[,，、]", raw) if x.strip()]})
-        elif m := re.fullmatch(r"(ac-\d+)\s*(確認|丟棄|待確認)", low):
-            ops.append({"op": "factory.ac.set", "req": req, "id": m.group(1).upper(), "status": {"確認": "confirmed", "丟棄": "dropped", "待確認": "proposed"}[m.group(2)]})
-        elif re.fullmatch(r"(?:確認全部驗收標準|確認所有驗收標準|confirm all)", low):
+                        "skills": [x.strip() for x in re.split(r"[,\uff0c\u3001]", raw) if x.strip()]})
+        elif m := re.fullmatch(r"(ac-\d+)\s*(\u78ba\u8a8d|\u4e1f\u68c4|\u5f85\u78ba\u8a8d)", low):
+            ops.append({"op": "factory.ac.set", "req": req, "id": m.group(1).upper(), "status": {"\u78ba\u8a8d": "confirmed", "\u4e1f\u68c4": "dropped", "\u5f85\u78ba\u8a8d": "proposed"}[m.group(2)]})
+        elif m := re.fullmatch(r"(confirm|drop)\s+(ac-\d+)", low):
+            ops.append({"op": "factory.ac.set", "req": req, "id": m.group(2).upper(), "status": {"confirm": "confirmed", "drop": "dropped"}[m.group(1)]})
+        elif re.fullmatch(r"(?:\u78ba\u8a8d\u5168\u90e8\u9a57\u6536\u6a19\u6e96|\u78ba\u8a8d\u6240\u6709\u9a57\u6536\u6a19\u6e96|confirm all(?: criteria)?)", low):
             ops.append({"op": "factory.ac.confirm", "req": req, "ids": "all"})
-        elif m := re.fullmatch(r"(?:建議|review)\s*#?(\d+)\s*(採納|略過|待處理)", low):
-            ops.append({"op": "factory.review.set", "req": req, "id": int(m.group(1)), "status": {"採納": "adopted", "略過": "dismissed", "待處理": "open"}[m.group(2)]})
-        elif m := re.fullmatch(r"(?:跳過|略過)\s*q(\d+)", low):
+        elif m := re.fullmatch(r"(?:\u5efa\u8b70|review|suggestion|finding)\s*#?(\d+)\s*(\u63a1\u7d0d|\u7565\u904e|\u5f85\u8655\u7406)", low):
+            ops.append({"op": "factory.review.set", "req": req, "id": int(m.group(1)), "status": {"\u63a1\u7d0d": "adopted", "\u7565\u904e": "dismissed", "\u5f85\u8655\u7406": "open"}[m.group(2)]})
+        elif m := re.fullmatch(r"(adopt|dismiss|reopen)\s+(?:review|suggestion|finding)\s*#?(\d+)", low):
+            ops.append({"op": "factory.review.set", "req": req, "id": int(m.group(2)), "status": {"adopt": "adopted", "dismiss": "dismissed", "reopen": "open"}[m.group(1)]})
+        elif m := re.fullmatch(r"(?:\u8df3\u904e|\u7565\u904e|skip)\s*q(\d+)", low):
             ops.append({"op": "factory.qa.skip", "req": req, "seq": int(m.group(1))})
-        elif m := re.fullmatch(r"q(\d+)\s*(?:答|回答)\s*[:：]\s*(.+)", s, re.I):
+        elif m := re.fullmatch(r"q(\d+)\s*(?:\u7b54|\u56de\u7b54|answer)\s*[:\uff1a]\s*(.+)", s, re.I):
             ops.append({"op": "factory.qa.answer", "req": req, "seq": int(m.group(1)), "answer": m.group(2).strip()})
-        elif re.fullmatch(r"(?:approve|核准)\s*(?:final\s*)?(?:spec|規格)", low):
+        elif re.fullmatch(r"(?:approve|\u6838\u51c6)\s*(?:final\s*)?(?:spec|\u898f\u683c)", low):
             ops.append({"op": "factory.approve", "req": req, "gate": "spec"})
-        elif re.fullmatch(r"(?:approve|核准)\s*(?:design|設計|architecture|架構|feature\s*map)", low):
+        elif re.fullmatch(r"(?:approve|\u6838\u51c6)\s*(?:the\s*)?(?:design|\u8a2d\u8a08|architecture|\u67b6\u69cb|feature\s*map)", low):
             ops.append({"op": "factory.approve", "req": req, "gate": "design"})
-        elif m := re.fullmatch(r"新增需求\s*[:：]\s*(.+)", s):
+        elif m := re.fullmatch(r"(?:\u65b0\u589e\u9700\u6c42|new requirement)\s*[:\uff1a]\s*(.+)", s, re.I):
             ops.append({"op": "factory.req.add", "title": m.group(1).strip()})
         else:
             bad.append(line)
@@ -155,10 +159,10 @@ def main(argv=None):
                     print(json.dumps(res, ensure_ascii=False, indent=2))
                 else:
                     for r in res:
-                        print(f"{r['id']} {r['title']}　進度 {r['progress']}　目前：Step {r['current_step']} {r['current_title']}（{r['current_status']}）")
+                        print(f"{r['id']} {r['title']}  progress {r['progress']}  now: Step {r['current_step']} {r['current_title']} ({r['current_status']})")
                         for s in r["steps"]:
-                            print(f"  Step {s['n']} {s['title']:<28} {s['status']:<6} {'、'.join(s['skills'])}")
-                        print(f"  問答 {r['qa']}　驗收標準已確認 {r['criteria']}　待處理 review {r['reviews_open']}　features {r['features']}　圖 {r['diagrams']}　job cards {r['jobs']}")
+                            print(f"  Step {s['n']} {s['title']:<28} {s['status']:<6} {', '.join(s['skills'])}")
+                        print(f"  Q&A {r['qa']}  criteria confirmed {r['criteria']}  open findings {r['reviews_open']}  features {r['features']}  diagrams {r['diagrams']}  job cards {r['jobs']}")
                 return 0
             try:
                 print(factorycore.context_md(cx, default_req(cx, a.req), a.step))
@@ -181,7 +185,7 @@ def main(argv=None):
         if c == "run" and a.note:
             o["note"] = a.note
     elif c == "skills":
-        o = {"op": "factory.step.skills", "req": rid, "step": a.step, "skills": [x.strip() for x in re.split(r"[,，]", a.set) if x.strip()]}
+        o = {"op": "factory.step.skills", "req": rid, "step": a.step, "skills": [x.strip() for x in re.split(r"[,\uff0c]", a.set) if x.strip()]}
     elif c == "save":
         o = {"op": "factory.step.save", "req": rid, "step": a.step}
         if a.from_spec:
@@ -199,7 +203,7 @@ def main(argv=None):
     elif c == "ask":
         o = {"op": "factory.qa.ask", "req": rid, "question": a.question}
         if a.options:
-            o["options"] = [x.strip() for x in re.split(r"[,，]", a.options) if x.strip()]
+            o["options"] = [x.strip() for x in re.split(r"[,\uff0c]", a.options) if x.strip()]
         if a.recommend:
             o["recommend"] = a.recommend
     elif c == "answer":

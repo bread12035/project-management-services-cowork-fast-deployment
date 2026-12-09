@@ -1,33 +1,30 @@
-# ops 一覽（`pm-changes/1` 的 `ops[]`）
+# Ops reference (`ops[]` of `pm-changes/1`)
 
-W＝寫資料庫；R＝只回 `agent_todo`。必填欄位以 **粗體** 表示。
+W = writes the database; R = only returns `agent_todo`. Required fields are in **bold**.
 
-## 任務
-| op | 欄位 |
+## Tasks
+| op | Fields |
 |---|---|
-| `task.add` | **title**、**stage**、status、owner、skill、spec_id、start_date、end_date、parent_id、pct、note、after[]、id |
-| `task.set` | **id**、title、stage、status、pct、owner、approval、start_date、end_date、…、expect{} |
-| `task.shift` | **id**、**days**（正＝延後、負＝提前，工作天）、cascade（預設 true） |
-| `task.remove` | **id**、**confirm: true** |
-| `dep.add` / `dep.remove` | **task**、**after** |
-| `advice.add` | **body**、**source_skill**、task、spec |
+| `task.add` | **title**, **stage**, status, owner, skill, spec_id, start_date, end_date, parent_id, pct, note, after[], id |
+| `task.set` | **id**, title, stage, status, pct, owner, approval, start_date, end_date, ..., expect{} |
+| `task.shift` | **id**, **days** (positive = later, negative = earlier, working days), cascade (default true) |
+| `task.remove` | **id**, **confirm: true** |
+| `dep.add` / `dep.remove` | **task**, **after** |
+| `advice.add` | **body**, **source_skill**, task, spec, request |
 | `advice.adopt` | **id** |
-| `handoff.confirm` | **id**（handoff_state pending → accepted，負責人改成對方） |
+| `handoff.confirm` | **id** (handoff_state pending -> accepted, the owner becomes the receiver) |
 
-## 規格與畫面（R）
-`spec.sync`（W，可帶 `paths[]`）、`spec.expand`(R, **spec**)、`view.refresh`(R)、`report.refresh`(R)、`handoff.commit`(R, **to**、items[]、message、stack)
+## Specs and the view (R)
+`spec.sync` (W, optional `paths[]`), `spec.expand` (R, **spec**), `view.refresh` (R), `report.refresh` (R), `handoff.commit` (R, **to**, scenario, task_id, feature, items[], message, stack)
 
-## DAG
-`feature.add`（**title**、summary、status、spec_id、parents[]、tasks[]）、`feature.set`（**id**、title／summary／status／spec_id、expect）、`feature.remove`（**id**）、`feature.link`／`feature.unlink`（**src**、**dst**）、`feature.tasks`（**id**、add[]、remove[]）、`dag.commit`（**title**、tag、note）、`dag.tag`（**name**、commit）、`dag.restore`（**to**）
+## Feature Map
+`feature.add` (**title**, summary, status, spec_id, parent, depends[], tasks[], request, id), `feature.set` (**id**, title / summary / status / spec_id / parent_id / request_id, expect), `feature.remove` (**id**, **confirm: true**; refuses while sub-features or dependents exist), `feature.dep.add` / `feature.dep.remove` (**feature**, **after**; cycles rejected), `feature.tasks` (**id**, add[], remove[])
 
-## SDD
-`sdd.start`（**feature**、task、q_total）、`sdd.ask`（**session**、**question**、options[]）、`sdd.answer`（**session**、**seq**、**answer**）、`sdd.skip`、`sdd.skill`（**session**、**skill**）、`sdd.stage`（**session**、**stage**）、`sdd.item`（**session**、**kind**、**text**、from_seq）、`sdd.propose`（**session**、**temp_id**、**title**、**parents**）、`sdd.proposal`（**session**、**temp_id**、**decision** accept|reject）、`sdd.finish`（**session**）
+## Request & Design
+`request.start` (**title**, feature, runner, skills{}), `request.set` (**id**, title / feature_id / status / runner, expect), `request.source.add` (**request**, **kind** urd|conversation, **title**, **text**), `request.source.remove` (**id**), `request.ask` (**request**, **question**, options[]), `request.answer` (**request**, **seq**, **answer**), `request.skip` (**request**, **seq**), `request.item` (**request**, **kind** goal|decision|open, **text**, from_seq), `request.skill` (**request**, **role** clarify|design|review, **skill**), `request.spec.set` (**request**, **body**), `request.design` (R, **request**, skill), `request.review` (**request**, skill; needs a spec), `request.review.add` (**request**, **verdict**, **summary**, report, findings[]), `finding.set` (**id**, **status** open|accepted|rejected|fixed, expect), `request.propose` (**request**, **temp_id**, **title**, parent, depends[], summary), `request.proposal` (**request**, **temp_id**, **decision** accept|reject), `request.finish` (**request**; accepted proposals become features)
 
-## 架構
-`arch.node.add`／`set`／`remove`、`arch.edge.add`／`remove`、`arch.diagram.set`、`arch.assess`（**feature**、**diagram**、**verdict** ok|ok_optimize|adjust|gap、**rationale**）、`arch.reassess`(R)、`arch.redraw`(R, **diagram**、**skill**)、`asset.register`（**file**、**kind**）、`asset.set`（**id**、mounted、note）、`infra.sync`（**file**）、`infra.apply`／`infra.dismiss`（ids[]，省略＝全部）
+## Architecture
+`arch.node.add` / `set` / `remove`, `arch.edge.add` / `remove`, `arch.diagram.set`, `arch.assess` (**feature**, **diagram**, **verdict** ok|ok_optimize|adjust|gap, rationale, nodes[]).
 
-## Dreaming
-`dream.run.start`／`finish`、`dream.run`(R, **job**)、`dream.sync`、`note.add`（**path**、**title**、**source_kind**）、`review.add`（**page**、**kind**、**proposed**、**confidence**）、`review.approve`（**id**、resolution）、`review.reject`（**id**、reason）、`domain.draft`（**name**、**path**）、`domain.approve`（**id**）、`dream.job`（**id**、enabled、cron）
-
-## Coding Factory（細節見 `pm-factory`）
-`factory.req.add`（**title**、body）、`factory.req.set`（**id**、title／status）、`factory.step.start`／`reopen`／`done`（**req**、**step**、force）、`factory.step.run`(R, **req**、**step**)、`factory.step.skills`（**req**、**step**、**skills[]**、expect{skills}）、`factory.step.save`（**req**、**step** 1／4／6、**text** 或 from=spec、applies[]、expect{hash}）、`factory.qa.ask`（**req**、**question**、options[]、recommend）、`factory.qa.answer`（**req**、**seq**、**answer**、expect{answer}）、`factory.qa.skip`、`factory.ac.add`（**req**、**kind** functional|system、**text**）、`factory.ac.set`（**req**、**id**、text／kind／status、expect）、`factory.ac.confirm`（**req**、ids[]）、`factory.ac.remove`、`factory.review.add`（**req**、**body**／clean、severity、skill、round）、`factory.review.set`（**req**、**id**、status、note）、`factory.approve`（**req**、**gate** spec|design）、`factory.map.set`（**req**、**features[]**、replace）、`factory.arch.set`（**req**、**nodes[]**、diagram{}、edges[]、assess[]、replace）、`factory.jobs.set`（**req**、**cards[]**、start、replace）
+## Coding Factory (details in `pm-factory`)
+`factory.req.add` / `set`, `factory.step.start` / `reopen` / `done` / `run` / `skills` / `save`, `factory.qa.ask` / `answer` / `skip`, `factory.ac.add` / `set` / `confirm` / `remove`, `factory.review.add` / `set`, `factory.approve` (gate spec|design), `factory.map.set`, `factory.arch.set`, `factory.jobs.set`.
