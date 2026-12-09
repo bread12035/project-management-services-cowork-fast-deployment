@@ -26,4 +26,11 @@
 選項：A. 放進 Code Review with Eng. 頁面：每個 feature 先顯示 agent 跑出的測試／覆蓋率／security 報告（對照 Feature Map 與驗收標準）／再接著帶工程師導讀 codebase|B. 在 Code 頁面開發完成後多一個「驗證」按鈕（仍在 Code 頁面／只是不屬於開發階段）|C. 這一輪不做／測試與驗證維持在聊天室手動叫 skill／之後再排|D. 其他（請說明）
 
 - 建議：A。工程師要熟悉 codebase，先看到「這個 feature 驗證過什麼、結果如何」是最好的導讀起點，且仍然保持三個頁面（Code／Code Review with Eng.／Skills Diagnosis），不必新增頁面或擴大 Code 頁面範圍。
+- 答：D。測試與驗證也和開發一起在 Code 頁面完成（ryan-coding-skills 階段 3–5 都在 Code 頁面做完，含 code-sanity-security-check 的測試／Semgrep／security review 與 docs/verification.md）。這取代 Q3 的「Code 頁面只做開發」；Code Review with Eng. 只負責帶工程師熟悉 codebase，不再做測試或驗證。
+
+## Q5　Code Review with Eng. 頁面（目的：讓工程師熟悉 codebase）要產出什麼、怎麼互動？輸入是 repo＋Feature Map（可選一個 feature 或整個專案）。
+
+選項：A. 導讀手冊：agent 依 Feature Map 為每個 feature 產出 walkthrough（建議閱讀順序、對應檔案與關鍵函式、資料流、對應的驗收標準與測試、已知取捨）／頁面顯示並存成文件；工程師的提問與備註記錄在 .db|B. 互動問答：agent 一題一題考／問工程師（像 grill-me）／工程師答錯或不懂的地方轉成待補說明／並存進 .db|C. A＋B：先出導讀手冊／再用問答確認工程師理解／未理解的項目回寫到手冊|D. 其他（請說明）
+
+- 建議：C。導讀手冊解決「從哪裡看起」，問答解決「真的看懂了嗎」；兩者都沿用既有機制（文件放 specs、問答沿用 cf_qa 的一題一答），開發成本低，也最貼近「讓工程師熟悉 codebase」的目的。
 - 答：（尚未回答）
