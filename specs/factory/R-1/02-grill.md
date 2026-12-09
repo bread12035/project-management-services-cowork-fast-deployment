@@ -12,4 +12,11 @@
 選項：A. 專案層級預設 repo 存進 .db／每次開發某個 feature 時可覆寫；兩邊都沒有就在聊天室反問／使用者回答後寫回 .db|B. 只存在每個 feature 的開發紀錄（每次都要輸入）|C. 只放在 pm/config.json／不進 .db|D. 其他（請說明）
 
 - 建議：A。多數 feature 都在同一個 repo，預設值免得每次重打；覆寫則涵蓋少數跨 repo 的 feature。repo 寫進 .db，才能讓畫面、指令籃、聊天室三條路徑共用同一份真相，也符合「所有寫入只走 ops」。
+- 答：A。專案層級預設 repo 存進 .db，開發某個 feature 時可覆寫；兩邊都沒有就在聊天室反問，使用者回答後寫回 .db。
+
+## Q3　ryan-coding-skills 有五階段：需求（grill、plan.md、feature_list）→ 系統設計 → 開發 → 測試 → 驗證（docs/verification.md、security-review）。前兩階段與我們的 Step 2–7 重複，沿用即可。Code 頁面要負責後面哪幾個階段？（Code Review 頁面另外用 code-sanity-security-check 對照 Feature Map 做 review）
+
+選項：A. Code 頁面 = 開發＋測試（階段 3–4）；驗證（階段 5）交給 Code Review 頁面|B. Code 頁面只做開發（階段 3）；測試與驗證都交給 Code Review 頁面|C. Code 頁面做完整後三階段（開發＋測試＋驗證）／Code Review 頁面是獨立的事後審查|D. 其他（請說明）
+
+- 建議：A。開發與測試是同一個 agent 在同一個 repo 連著做的工作；驗證（含 security-review）本質上是「對照 Feature Map 與驗收標準檢查成果」，正好和 Code Review 頁面（code-sanity-security-check）是同一件事，不必做兩次。
 - 答：（尚未回答）
