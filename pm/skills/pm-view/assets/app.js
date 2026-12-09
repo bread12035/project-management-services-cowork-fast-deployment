@@ -45,16 +45,23 @@
   function bar(p, big) { return '<div class="bar' + (big ? " big" : "") + (p === 100 ? " ok" : "") + '"><i style="width:' + p + '%"></i></div>'; }
   // very small markdown renderer for spec text and reports (headings, bullets, `code`, paragraphs)
   function mdHtml(t) {
-    var out = [], inList = false;
+    var out = [], inList = false, code = null, tbl = null;
     function inl(s) { return esc(s).replace(/`([^`]+)`/g, "<code>$1</code>").replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>"); }
+    function endList() { if (inList) { out.push("</ul>"); inList = false; } }
+    function endTbl() { if (tbl) { out.push('<div class="scrollx"><table>' + tbl.map(function (r, i) { return "<tr>" + r.map(function (c) { return (i ? "<td>" : "<th>") + inl(c) + (i ? "</td>" : "</th>"); }).join("") + "</tr>"; }).join("") + "</table></div>"); tbl = null; } }
     String(t || "").split("\n").forEach(function (ln) {
       var m;
-      if ((m = /^(#{1,4})\s+(.*)$/.exec(ln))) { if (inList) { out.push("</ul>"); inList = false; } out.push("<h" + (m[1].length + 2) + ' class="mdh">' + inl(m[2]) + "</h" + (m[1].length + 2) + ">"); }
-      else if ((m = /^\s*[-*]\s+(.*)$/.exec(ln))) { if (!inList) { out.push("<ul>"); inList = true; } out.push("<li>" + inl(m[1]) + "</li>"); }
-      else if (!ln.trim()) { if (inList) { out.push("</ul>"); inList = false; } }
-      else { if (inList) { out.push("</ul>"); inList = false; } out.push("<p>" + inl(ln) + "</p>"); }
+      if (code) { if (/^```/.test(ln)) { out.push('<pre class="fdoc">' + esc(code.join("\n")) + "</pre>"); code = null; } else code.push(ln); return; }
+      if (/^```/.test(ln)) { endList(); endTbl(); code = []; return; }
+      if (/^\s*\|.*\|\s*$/.test(ln)) { endList(); var cells = ln.trim().replace(/^\||\|$/g, "").split("|").map(function (c) { return c.trim(); }); if (cells.every(function (c) { return /^:?-{2,}:?$/.test(c); })) return; (tbl = tbl || []).push(cells); return; }
+      endTbl();
+      if ((m = /^(#{1,4})\s+(.*)$/.exec(ln))) { endList(); out.push("<h" + (m[1].length + 2) + ' class="mdh">' + inl(m[2]) + "</h" + (m[1].length + 2) + ">"); }
+      else if ((m = /^\s*(?:[-*]|\d+\.)\s+(.*)$/.exec(ln))) { if (!inList) { out.push("<ul>"); inList = true; } out.push("<li>" + inl(m[1]) + "</li>"); }
+      else if (!ln.trim()) endList();
+      else { endList(); out.push("<p>" + inl(ln) + "</p>"); }
     });
-    if (inList) out.push("</ul>");
+    if (code) out.push('<pre class="fdoc">' + esc(code.join("\n")) + "</pre>");
+    endList(); endTbl();
     return '<div class="md">' + out.join("") + "</div>";
   }
 
