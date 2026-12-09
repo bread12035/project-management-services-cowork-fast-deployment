@@ -47,4 +47,11 @@
 選項：A. 選一個 feature：頁面列出 feature（含依賴是否已完成、它的 job cards、對應的驗收標準）／開發完成後把該 feature 的 job cards 標為完成／進度（看板、時程、Feature Map 完成度）自動更新；一次一個 feature|B. 選一張 job card（更細的單位）／完成後只更新該張卡與其 feature 的完成度|C. 可一次選多個 feature 批次開發（照 Feature Map 建置順序）／逐個完成並回寫|D. 其他（請說明）
 
 - 建議：A。feature 是驗收標準與 Feature Map 的單位，開發＋測試＋驗證（階段 3–5）以 feature 為單位才有意義；一次一個也符合 ryan-coding-skills「單一 agent」的做法，且依賴未完成的 feature 可以直接擋下，避免亂序。
+- 答：A。選一個 feature：頁面列出 feature（依賴是否完成、job cards、對應驗收標準），開發完成後把該 feature 的 job cards 標為完成，看板／時程／Feature Map 進度自動更新；一次一個 feature，依賴未完成的擋下。
+
+## Q8　你在 Q1 選 A，包含合入 v3 的「全英文」。v3 把 UI、skills、references、scripts、範例資料、測試全改成英文；我們的 Coding Factory（Requirement Clarification、8 步驟、進度圖、pm-factory skill、step-protocol、測試）目前是中文。英文化的範圍要多大？
+
+選項：A. 全部英文（跟 v3 一致）：程式碼、畫面、skills、文件、測試都改英文；你輸入的資料（需求、問答、spec 內容）維持原語言／聊天室溝通仍用中文|B. 只有畫面（UI 字串、header、頁名）英文／skills／文件／測試維持中文|C. 不英文化：保留中文／不合入 v3 的英文化部分|D. 其他（請說明）
+
+- 建議：A。v3 已經把其他部分全英文化，只有 Coding Factory 這部分是中文的話，合併後會中英混雜、日後維護成本更高；使用者資料不翻譯，所以不影響你實際輸入與閱讀自己的內容。新增的 Code／Code Review with Eng.／Skills Diagnosis 三頁也直接用英文寫。
 - 答：（尚未回答）
