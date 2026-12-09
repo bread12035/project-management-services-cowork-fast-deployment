@@ -14,6 +14,13 @@
   review-add --req R-1 --body B [--severity must|should|nit] [--skill S] [--round new|N] | --clean     review-set --req R-1 --id N --status adopted|dismissed
   approve --req R-1 --gate spec|design
   map-set|arch-set|jobs-set --req R-1 --file F.json [--replace] [--start YYYY-MM-DD]
+  code-repo --repo X [--expect OLD]          set the project's default repo
+  code-start --feature F1-2 [--repo X]       start (or resume) developing a leaf feature; returns an agent_todo for ryan-coding-skills
+  code-verify --feature F1-2 | --run N --file result.json     record the agent's self-reported verification result
+  code-complete --feature F1-2 | --run N     mark the job cards and the feature done (the run must have passed)
+  walkthrough-request --scope F1-2|project [--repo X]     ask for a codebase walkthrough (agent_todo)
+  walkthrough-save --scope S --file F.md [--repo X] [--repo-commit SHA] [--force]
+  skilldiag-add --name N --source F --diagnosis F          record one skill diagnosis (files under specs/skill-diagnoses/)
   parse "Start Step 2"                       chat shortcut -> ops JSON (parses only, writes nothing). Chinese chat words work too.
 When --req is left out, the only active requirement is used. Exit codes: 0 success, 1 validation failure, 2 system error.
 """
@@ -84,6 +91,14 @@ def parse_text(text):
             ops.append({"op": "factory.approve", "req": req, "gate": "spec"})
         elif re.fullmatch(r"(?:approve|\u6838\u51c6)\s*(?:the\s*)?(?:design|\u8a2d\u8a08|architecture|\u67b6\u69cb|feature\s*map)", low):
             ops.append({"op": "factory.approve", "req": req, "gate": "design"})
+        elif m := re.fullmatch(r"(?:\u958b\u767c|develop)\s+(f\d+(?:-\d+)*)", low):
+            ops.append({"op": "factory.code.start", "feature": m.group(1).upper()})
+        elif m := re.fullmatch(r"(?:\u5b8c\u6210|complete|finish)\s+(f\d+(?:-\d+)*)", low):
+            ops.append({"op": "factory.code.complete", "feature": m.group(1).upper()})
+        elif m := re.fullmatch(r"repo\s*(?:\u8a2d\u70ba|\u8a2d\u5b9a\u70ba|set to|=|:|\uff1a)\s*(\S.*)", s, re.I) or re.fullmatch(r"set repo\s*(?:to)?\s*(\S.*)", s, re.I):
+            ops.append({"op": "factory.code.repo.set", "repo": m.group(1).strip()})
+        elif m := re.fullmatch(r"(?:\u5c0e\u8b80|walkthrough)\s+(f\d+(?:-\d+)*|project)", low):
+            ops.append({"op": "factory.walkthrough.request", "scope": m.group(1) if m.group(1) == "project" else m.group(1).upper()})
         elif m := re.fullmatch(r"(?:\u65b0\u589e\u9700\u6c42|new requirement)\s*[:\uff1a]\s*(.+)", s, re.I):
             ops.append({"op": "factory.req.add", "title": m.group(1).strip()})
         else:
@@ -94,6 +109,19 @@ def parse_text(text):
 def _read_json(path):
     raw = Path(path).read_text(encoding="utf-8") if path else sys.stdin.read()
     return json.loads(raw)
+
+
+def _read_text(path):
+    with open(path, encoding="utf-8", newline="") as f:                 # keep the text verbatim (no newline translation)
+        return f.read()
+
+
+def _run_ref(a):
+    if a.run is not None:
+        return {"run": a.run}
+    if a.feature:
+        return {"feature": a.feature}
+    raise SystemExit(json.dumps({"ok": False, "errors": ["give --run N or --feature F"]}))
 
 
 def main(argv=None):
@@ -132,6 +160,13 @@ def main(argv=None):
     P("approve", REQ, ("--gate", {"required": True}))
     for n in ("map-set", "arch-set", "jobs-set"):
         P(n, REQ, "--file", ("--replace", {"action": "store_true"}), "--start")
+    P("code-repo", ("--repo", {"required": True}), "--expect")
+    P("code-start", ("--feature", {"required": True}), "--repo")
+    P("code-verify", "--feature", ("--run", {"type": int}), ("--file", {"required": True}))
+    P("code-complete", "--feature", ("--run", {"type": int}))
+    P("walkthrough-request", ("--scope", {"required": True}), "--repo")
+    P("walkthrough-save", ("--scope", {"required": True}), ("--file", {"required": True}), "--repo", "--repo-commit", ("--force", {"action": "store_true"}))
+    P("skilldiag-add", ("--name", {"required": True}), ("--source", {"required": True}), ("--diagnosis", {"required": True}))
     p = P("parse"); p.add_argument("text", nargs="?")
     a = ap.parse_args(argv)
     c = a.cmd
@@ -244,6 +279,25 @@ def main(argv=None):
             o["replace"] = True
         if c == "jobs-set" and a.start:
             o["start"] = a.start
+    elif c == "code-repo":
+        o = {"op": "factory.code.repo.set", "repo": a.repo, **({"expect": {"repo": a.expect}} if a.expect is not None else {})}
+    elif c == "code-start":
+        o = {"op": "factory.code.start", "feature": a.feature, **({"repo": a.repo} if a.repo else {})}
+    elif c == "code-verify":
+        o = {"op": "factory.code.verify", **_run_ref(a), **_read_json(a.file)}
+    elif c == "code-complete":
+        o = {"op": "factory.code.complete", **_run_ref(a)}
+    elif c == "walkthrough-request":
+        o = {"op": "factory.walkthrough.request", "scope": a.scope, **({"repo": a.repo} if a.repo else {})}
+    elif c == "walkthrough-save":
+        o = {"op": "factory.walkthrough.save", "scope": a.scope, "text": _read_text(a.file)}
+        for k, v in (("repo", a.repo), ("repo_commit", a.repo_commit)):
+            if v:
+                o[k] = v
+        if a.force:
+            o["force"] = True
+    elif c == "skilldiag-add":
+        o = {"op": "factory.skilldiag.add", "name": a.name, "source": _read_text(a.source), "diagnosis": _read_text(a.diagnosis)}
     return common.cli_op(o, actor=a.actor, dry_run=a.dry_run)
 
 
