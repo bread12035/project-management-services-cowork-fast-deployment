@@ -556,18 +556,17 @@ def test_t42_skills_have_frontmatter():
 
 
 def test_t43_committed_db_is_clean():
+    """project_A.db 是範例資料，版控中維持 rev 0；coding_factory.db 是正在使用的專案資料庫，只確認起始需求 R-1 還在。"""
     import sqlite3
-    for name in ("project_A.db", "coding_factory.db"):
-        cx = sqlite3.connect(f"file:{REPO / name}?mode=ro", uri=True)
-        try:
-            rv = cx.execute("SELECT value FROM meta WHERE key='rev'").fetchone()
-            eq(int(rv[0]), 0, f"版控中的 {name} 應是 rev 0（乾淨）")
-        finally:
-            cx.close()
+    cx = sqlite3.connect(f"file:{REPO / 'project_A.db'}?mode=ro", uri=True)
+    try:
+        eq(int(cx.execute("SELECT value FROM meta WHERE key='rev'").fetchone()[0]), 0, "版控中的 project_A.db 應是 rev 0（乾淨）")
+    finally:
+        cx.close()
     cx = sqlite3.connect(f"file:{REPO / 'coding_factory.db'}?mode=ro", uri=True)
     try:
-        eq([tuple(r) for r in cx.execute("SELECT id, title FROM cf_requirements")], [("R-1", "優化 Coding Factory")], "起始需求")
-        eq([r[0] for r in cx.execute("SELECT status FROM cf_steps ORDER BY step")], ["todo"] * 8, "8 個步驟都尚未完成")
+        ok(("R-1", "優化 Coding Factory") in [tuple(r) for r in cx.execute("SELECT id, title FROM cf_requirements")], "起始需求 R-1 在")
+        eq(cx.execute("SELECT COUNT(*) FROM cf_steps WHERE req_id='R-1'").fetchone()[0], 8, "R-1 有 8 個步驟")
     finally:
         cx.close()
 
