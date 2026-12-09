@@ -19,4 +19,11 @@
 選項：A. Code 頁面 = 開發＋測試（階段 3–4）；驗證（階段 5）交給 Code Review 頁面|B. Code 頁面只做開發（階段 3）；測試與驗證都交給 Code Review 頁面|C. Code 頁面做完整後三階段（開發＋測試＋驗證）／Code Review 頁面是獨立的事後審查|D. 其他（請說明）
 
 - 建議：A。開發與測試是同一個 agent 在同一個 repo 連著做的工作；驗證（含 security-review）本質上是「對照 Feature Map 與驗收標準檢查成果」，正好和 Code Review 頁面（code-sanity-security-check）是同一件事，不必做兩次。
+- 答：B。Code 頁面只做開發（ryan-coding-skills 階段 3）。另外：Code Review 頁面的定位是「與工程師一起 code review」，目的是讓工程師熟悉 codebase；頁面名稱改為 Code Review with Eng.
+
+## Q4　Code 頁面只做開發後，ryan-coding-skills 的測試（階段 4）與驗證（階段 5，含 code-sanity-security-check 的測試、Semgrep、security review）要放在哪裡？Code Review with Eng. 的目的已改成「讓工程師熟悉 codebase」，不再是檢查品質。
+
+選項：A. 放進 Code Review with Eng. 頁面：每個 feature 先顯示 agent 跑出的測試／覆蓋率／security 報告（對照 Feature Map 與驗收標準）／再接著帶工程師導讀 codebase|B. 在 Code 頁面開發完成後多一個「驗證」按鈕（仍在 Code 頁面／只是不屬於開發階段）|C. 這一輪不做／測試與驗證維持在聊天室手動叫 skill／之後再排|D. 其他（請說明）
+
+- 建議：A。工程師要熟悉 codebase，先看到「這個 feature 驗證過什麼、結果如何」是最好的導讀起點，且仍然保持三個頁面（Code／Code Review with Eng.／Skills Diagnosis），不必新增頁面或擴大 Code 頁面範圍。
 - 答：（尚未回答）
