@@ -5,4 +5,11 @@
 選項：A. 以 Coding Factory 為主：Requirement Clarification 取代 Request & Design 頁／只合入 v3 其餘部分（Feature Map、拖曳看板、移除 Dreaming、英文化）|B. 以 v3 為主：保留 Request & Design／8 步驟改接在它上面|C. 兩頁並存：Request & Design 當輕量入口／Requirement Clarification 當完整流程|D. 其他（請說明）
 
 - 建議：A。Coding Factory 的 8 步驟已涵蓋 v3 Request & Design 的全部功能（來源輸入、grill、spec、review），還多了驗收標準與 approve 關卡；v3 獨有、值得合入的是 Feature Map 樹狀/建置順序、拖曳看板、移除 Dreaming 與英文化。
+- 答：A。以 Coding Factory 為主：Requirement Clarification 取代 Request & Design 頁，只合入 v3 其餘部分（Feature Map、拖曳看板、移除 Dreaming、英文化）。
+
+## Q2　Code 頁面的「repo」要怎麼輸入與保存？（你說沒有輸入就反問）
+
+選項：A. 專案層級預設 repo 存進 .db／每次開發某個 feature 時可覆寫；兩邊都沒有就在聊天室反問／使用者回答後寫回 .db|B. 只存在每個 feature 的開發紀錄（每次都要輸入）|C. 只放在 pm/config.json／不進 .db|D. 其他（請說明）
+
+- 建議：A。多數 feature 都在同一個 repo，預設值免得每次重打；覆寫則涵蓋少數跨 repo 的 feature。repo 寫進 .db，才能讓畫面、指令籃、聊天室三條路徑共用同一份真相，也符合「所有寫入只走 ops」。
 - 答：（尚未回答）
