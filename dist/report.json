@@ -1,16 +1,16 @@
 {
   "as_of": "2026-12-09",
   "kpi": {
-    "completion": 92,
+    "completion": 100,
     "method": "average",
-    "completion_average": 92,
-    "completion_weighted": 94,
+    "completion_average": 100,
+    "completion_weighted": 100,
     "total": 25,
-    "done": 23,
+    "done": 25,
     "review": 0,
-    "expected_finish": "2027-01-14",
+    "expected_finish": null,
     "on_track": true,
-    "risks": 2
+    "risks": 0
   },
   "stages": [
     {
@@ -29,10 +29,10 @@
     },
     {
       "stage": "Build",
-      "pct": 92,
+      "pct": 100,
       "n": 13,
-      "pct_average": 92,
-      "pct_weighted": 94
+      "pct_average": 100,
+      "pct_weighted": 100
     },
     {
       "stage": "Refactor",
@@ -50,79 +50,14 @@
     },
     {
       "stage": "Verify",
-      "pct": 67,
+      "pct": 100,
       "n": 3,
-      "pct_average": 67,
-      "pct_weighted": 67
+      "pct_average": 100,
+      "pct_weighted": 100
     }
   ],
-  "risks": [
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-124"
-      ],
-      "title": "T-124 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-125"
-      ],
-      "title": "T-125 has no owner",
-      "detail": "Please assign an owner."
-    }
-  ],
+  "risks": [],
   "reminders": [
-    {
-      "kind": "blocked",
-      "text": "F1-2 移除 DAG／Dreaming／pm-request，Step 7 改寫 Feature Map 模型 is blocked by unfinished features: F1-1 (todo)"
-    },
-    {
-      "kind": "blocked",
-      "text": "F1-3 Schema 升版 4 與遷移 is blocked by unfinished features: F1-1 (todo)"
-    },
-    {
-      "kind": "blocked",
-      "text": "F1-4 全英文化 is blocked by unfinished features: F1-2 (todo)"
-    },
-    {
-      "kind": "blocked",
-      "text": "F2-1 Code 資料與 op is blocked by unfinished features: F1-3 (todo)"
-    },
-    {
-      "kind": "blocked",
-      "text": "F2-2 Code 頁畫面 is blocked by unfinished features: F2-1 (todo)"
-    },
-    {
-      "kind": "blocked",
-      "text": "F3-1 導讀資料與 op is blocked by unfinished features: F2-1 (todo)"
-    },
-    {
-      "kind": "blocked",
-      "text": "F3-2 導讀頁畫面 is blocked by unfinished features: F3-1 (todo)"
-    },
-    {
-      "kind": "blocked",
-      "text": "F4-1 診斷資料與 op is blocked by unfinished features: F1-3 (todo)"
-    },
-    {
-      "kind": "blocked",
-      "text": "F4-2 診斷頁畫面 is blocked by unfinished features: F4-1 (todo)"
-    },
-    {
-      "kind": "blocked",
-      "text": "F5-1 進度圖與兩條改法涵蓋三個新頁 is blocked by unfinished features: F2-2 (todo), F3-2 (todo), F4-2 (todo)"
-    },
-    {
-      "kind": "blocked",
-      "text": "F5-2 品質閘門與測試 is blocked by unfinished features: F5-1 (todo)"
-    },
-    {
-      "kind": "blocked",
-      "text": "F5-3 文件與 PR is blocked by unfinished features: F5-2 (todo)"
-    },
     {
       "kind": "arch",
       "text": "F1-1 architecture assessment: needs adjustment (衝突集中在 app.js／style.css／ops.py／schema／tests，需逐檔解)"

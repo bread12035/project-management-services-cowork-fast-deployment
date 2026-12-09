@@ -5,7 +5,7 @@
   show [--diagram D]   infra-diff [--component ID]   stale   nodes-json --diagram D   assets
   infra-sync FILE      register-asset FILE --kind drawing_skill|design_skill|reference [--name N] [--note N] [--selected]
   select-asset ID      choose the drawing skill / system-design skill (one per kind)
-  design [--diagram D] [--request REQ-1] [--skill S] [--draw-skill S]   ask the agent to design the architecture
+  design [--diagram D] [--skill S] [--draw-skill S]   ask the agent to design the architecture
   redraw --diagram D [--skill S]                                       ask the agent to redraw with a drawing skill
 """
 import sys
@@ -29,7 +29,7 @@ def main(argv=None):
     p = sub.add_parser("register-asset"); p.add_argument("file"); p.add_argument("--kind", required=True, choices=["drawing_skill", "design_skill", "reference"]); p.add_argument("--name"); p.add_argument("--note"); p.add_argument("--selected", action="store_true")
     sub.add_parser("assets")
     p = sub.add_parser("select-asset"); p.add_argument("id", type=int)
-    p = sub.add_parser("design"); p.add_argument("--diagram"); p.add_argument("--request"); p.add_argument("--skill"); p.add_argument("--draw-skill", dest="draw_skill")
+    p = sub.add_parser("design"); p.add_argument("--diagram"); p.add_argument("--skill"); p.add_argument("--draw-skill", dest="draw_skill")
     p = sub.add_parser("redraw"); p.add_argument("--diagram", required=True); p.add_argument("--skill")
     a = ap.parse_args(argv)
     if a.cmd == "infra-sync":
@@ -44,7 +44,7 @@ def main(argv=None):
         return common.cli_op({"op": "asset.select", "id": a.id}, actor=a.actor)
     if a.cmd == "design":
         o = {"op": "arch.design"}
-        for k in ("diagram", "request", "skill", "draw_skill"):
+        for k in ("diagram", "skill", "draw_skill"):
             if getattr(a, k): o[k] = getattr(a, k)
         return common.cli_op(o, actor=a.actor)
     if a.cmd == "redraw":

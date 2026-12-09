@@ -10,7 +10,8 @@ All data is in `coding_factory.db` (SQLite). The view is the read-only `dist/vie
 
 1. Open the view (`dist/view.html` or the artifact) -> **Requirement Clarification**. The header reads "Coding Factory: Project <name>, spec".
 2. In the chat say **"Start Step 1"** and paste the requirement. Then in order: Step 2 grill-me (one question at a time), Step 3 `/set-acceptance-criteria` (functional + system criteria, at most 20, confirmed one by one), Step 4 spec, Step 5 Doc Review (repeat until nothing is open), Step 6 Final Spec and **Approve**, Step 7 Feature Map + Architecture and **Approve**, Step 8 Job Cards + Timeline.
-3. Each step has the skills it uses (Step 1 has none); the Feature Map shows on the Feature Map page, the Architecture on the Architecture page and the Job Cards on the Board and the Timeline.
+3. After Step 8 the **Code** page develops one feature at a time in a repo (`Develop F1-2`), **Code Review with Eng.** writes a codebase walkthrough for engineers (`Walkthrough F1-2`), and **Skills Diagnosis** explains a pasted skill (read-only).
+4. Each step has the skills it uses (Step 1 has none); the Feature Map shows on the Feature Map page, the Architecture on the Architecture page and the Job Cards on the Board and the Timeline.
 
 ```bash
 python pm/skills/pm-factory/scripts/factory.py status            # progress overview

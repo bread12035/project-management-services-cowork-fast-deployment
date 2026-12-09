@@ -8,7 +8,7 @@ and never imports pm/lib, so it can be pasted unchanged into a Claude Code envir
   verify [FILE|stdin]            verify only, write nothing
   apply  [FILE|stdin]            write and log only if verification passes; a report updates acked
   make-report --reply-to HO-0007 --status applied [--progress T-106=100:review] [--notes ...]
-  head --item spec:REQ-1         hash and version of a local item
+  head --item spec:factory-R-1         hash and version of a local item
   log                            packets recorded so far
   bundle                         print the bundle text to paste into Claude Code
 Common options: --root DIR (default: env PM_ROOT, else the current folder), --me NAME (default: side in handoff/config.json)

@@ -16,9 +16,6 @@ One command per line; anything that cannot be parsed is listed in `unparsed` and
 | `F1-3 needs F1-1` | `feature.dep.add` |
 | `add task: Title; stage=Build; owner=Claude; after=T-105,T-106; start=12/10; end=12/18` | `task.add` (`stage` is required) |
 | `add feature: Title; parent=F1; needs=F1-1; summary=...` | `feature.add` |
-| `new request: Title; feature=F1-3` | `request.start` |
-| `accept finding 3` / `reject finding 3` / `fix finding 3` | `finding.set` |
-| `review REQ-1` / `design REQ-1` | `request.review` / `request.design` (R) |
 | `adopt advice 2` | `advice.adopt` |
 | `expand notify-api` | `spec.expand` (R) |
 | `remove T-109` | `task.remove`, but needs the user's confirmation |

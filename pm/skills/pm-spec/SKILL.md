@@ -5,7 +5,7 @@ description: Manage spec files (OpenSpec and request specs), sync versions and h
 
 # pm-spec: specs
 
-Spec files live in `specs/`: OpenSpec specs in `specs/openspec/<id>/spec.md`, and the spec of each request in `specs/requests/REQ-n/spec.md` (written by pm-request). The database records the version and hash of every spec.
+Spec files live in `specs/`: OpenSpec specs in `specs/openspec/<id>/spec.md`, and the Coding Factory documents of each requirement in `specs/factory/<R-id>/` (written by pm-factory). The database records the version and hash of every spec.
 
 ## Flow
 - **Sync**: "sync specs" -> `python pm/skills/pm-spec/scripts/spec.py sync` (or the batch op `spec.sync`). If the content changed: version +1 and the hash is updated; if tasks are tied to the spec, remind the user of their status.
@@ -13,7 +13,7 @@ Spec files live in `specs/`: OpenSpec specs in `specs/openspec/<id>/spec.md`, an
 - **Adopt design advice**: `advice.adopt` (marks the advice as adopted; whether to change a spec or tasks because of it is a separate `task.set` or a request).
 
 ## Rules
-- Request specs are **derived** from the database (body + traceability); edit them through pm-request, not by hand (a hand edit is detected by the hash guard and written to `spec.md.new`).
+- The Coding Factory spec (`specs/factory/<R-id>/`) is written by `factory.py save`; do not edit it by hand.
 - Always compute hashes with `pm-handoff/scripts/hash.py` (NFC, LF, trailing whitespace stripped, first 8 digits of SHA-256); do not write a second algorithm.
 - Specs above 50 KB should be split (a handoff warns about it).
 

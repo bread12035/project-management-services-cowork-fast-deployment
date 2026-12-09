@@ -591,6 +591,10 @@ def test_t45_english_only_and_no_removed_features():
         ok(not (REPO / gone).exists(), f"{gone}/ was removed")
     js = (REPO / SK / "pm-view/assets/app.js").read_text(encoding="utf-8")
     ok(not re.search(r"dreaming|Dreaming", js), "the view no longer has a Dreaming page")
+    old_name = re.compile(r"Code Review(?! with Eng\.)")
+    stale = [f.relative_to(REPO).as_posix() for f in REPO.rglob("*") if f.is_file() and f.suffix in (".py", ".js", ".md", ".html", ".css", ".json", ".sql")
+             and not f.relative_to(REPO).as_posix().startswith((".git/", "backups/", "dist/", "specs/factory/", "pm/tests/")) and old_name.search(f.read_text(encoding="utf-8", errors="ignore"))]
+    ok(not stale, "the page is called Code Review with Eng. everywhere (AC-9); found the old name in " + ", ".join(stale))
 
 
 # ================= T44: view layout rules =================

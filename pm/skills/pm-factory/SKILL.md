@@ -1,6 +1,6 @@
 ---
 name: pm-factory
-description: The Coding Factory flow in 8 steps (requirement input, grill-me, acceptance criteria, spec, Doc Review, Final Spec, Architecture + Feature Map, Job Cards + Timeline). Use when the user says "Start Step N", "Approve", "new requirement", "acceptance criteria" or "review the spec".
+description: The Coding Factory flow in 8 steps (requirement input, grill-me, acceptance criteria, spec, Doc Review, Final Spec, Architecture + Feature Map, Job Cards + Timeline) and the pages after it (Code, Code Review with Eng., Skills Diagnosis). Use when the user says "Start Step N", "Approve", "new requirement", "develop F1-2", "walkthrough" or pastes a skill to diagnose.
 ---
 
 # pm-factory: the Coding Factory flow (Requirement Clarification)
@@ -42,6 +42,15 @@ python pm/skills/pm-factory/scripts/factory.py approve --gate spec|design
 python pm/skills/pm-factory/scripts/factory.py map-set|arch-set|jobs-set --file F.json [--replace]
 ```
 When `--req` is left out, the only active requirement is used.
+
+## After the 8 steps: Code, Code Review with Eng., Skills Diagnosis
+Three more pages sit after Timeline. Read `references/code-pages.md` when the user says "Develop F1-2", "Complete F1-2", "Repo = ...", "Walkthrough F1-2 / project" or pastes a skill to diagnose.
+```
+python pm/skills/pm-factory/scripts/factory.py code-repo --repo X | code-start --feature F1-2 [--repo X] | code-verify --feature F1-2 --file result.json | code-complete --feature F1-2
+python pm/skills/pm-factory/scripts/factory.py walkthrough-request --scope F1-2|project | walkthrough-save --scope S --file F.md [--repo X --repo-commit SHA --force]
+python pm/skills/pm-factory/scripts/factory.py skilldiag-add --name N --source F --diagnosis F
+```
+`factory.py parse` understands "Develop F1-2", "Complete F1-2", "Repo = X", "Walkthrough F1-2" (and Chinese equivalents). The skill diagnosis shortcut is handled by you in the chat, because the pasted text is multi-line.
 
 ## Rules
 - Skills are stored in `cf_steps.skills`; the catalog is `factory.skill_catalog` in `pm/config.json` and the defaults are `factory.step_skills`. Step 1 uses no skills and refuses to take any. Skills are changed from the chat (`factory.py skills --step N --set a,b`), not on the page.

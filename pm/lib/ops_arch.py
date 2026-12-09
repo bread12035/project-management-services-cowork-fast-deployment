@@ -196,7 +196,7 @@ def arch_design(cx, o, ctx):
     """Ask the agent to design (or revise) the system architecture with the selected system-design skill."""
     skill = o.get("skill") or selected_skill(cx, "design_skill")
     draw = o.get("draw_skill") or selected_skill(cx, "drawing_skill")
-    ctx["agent_todo"].append({"op": "arch.design", "diagram": o.get("diagram"), "request": o.get("request"), "skill": skill, "draw_skill": draw,
+    ctx["agent_todo"].append({"op": "arch.design", "diagram": o.get("diagram"), "skill": skill, "draw_skill": draw,
                               "how": f"load /{skill}; design from the approved spec(s) and the infra reference; write nodes and arrows with "
                                      f"arch.node.add / arch.edge.add; then draw the file with {draw or 'the selected drawing skill'} and register it with arch.diagram.set"})
     return []

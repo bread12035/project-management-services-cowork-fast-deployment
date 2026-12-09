@@ -25,7 +25,7 @@ python pm/skills/pm-arch/scripts/arch.py show [--diagram D] | stale | infra-diff
 python pm/skills/pm-arch/scripts/arch.py infra-sync FILE
 python pm/skills/pm-arch/scripts/arch.py register-asset FILE --kind drawing_skill|design_skill|reference [--name N] [--note N] [--selected]
 python pm/skills/pm-arch/scripts/arch.py select-asset ID
-python pm/skills/pm-arch/scripts/arch.py design [--diagram D] [--request REQ-1] [--skill S] [--draw-skill S]
+python pm/skills/pm-arch/scripts/arch.py design [--diagram D] [--skill S] [--draw-skill S]
 python pm/skills/pm-arch/scripts/arch.py redraw --diagram D [--skill S]
 ```
 

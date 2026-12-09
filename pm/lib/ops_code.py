@@ -1,7 +1,7 @@
 """Coding Factory: Code page, Code Review with Eng. and Skills Diagnosis ops.
 
 Code            factory.code.repo.set / code.start / code.verify / code.complete   (cf_code_runs)
-Code Review     factory.walkthrough.request / walkthrough.save                      (cf_walkthroughs)
+Walkthrough      factory.walkthrough.request / walkthrough.save                      (cf_walkthroughs)
 Skills Diagnosis factory.skilldiag.add                                              (cf_skill_diagnoses)
 
 The agent does the real work in the target repo (ryan-coding-skills stages 3-5); these ops only record it.

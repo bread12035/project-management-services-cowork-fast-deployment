@@ -18,13 +18,13 @@ W = writes the database; R = only returns `agent_todo`. Required fields are in *
 `spec.sync` (W, optional `paths[]`), `spec.expand` (R, **spec**), `view.refresh` (R), `report.refresh` (R), `handoff.commit` (R, **to**, scenario, task_id, feature, items[], message, stack)
 
 ## Feature Map
-`feature.add` (**title**, summary, status, spec_id, parent, depends[], tasks[], request, id), `feature.set` (**id**, title / summary / status / spec_id / parent_id / request_id, expect), `feature.remove` (**id**, **confirm: true**; refuses while sub-features or dependents exist), `feature.dep.add` / `feature.dep.remove` (**feature**, **after**; cycles rejected), `feature.tasks` (**id**, add[], remove[])
-
-## Request & Design
-`request.start` (**title**, feature, runner, skills{}), `request.set` (**id**, title / feature_id / status / runner, expect), `request.source.add` (**request**, **kind** urd|conversation, **title**, **text**), `request.source.remove` (**id**), `request.ask` (**request**, **question**, options[]), `request.answer` (**request**, **seq**, **answer**), `request.skip` (**request**, **seq**), `request.item` (**request**, **kind** goal|decision|open, **text**, from_seq), `request.skill` (**request**, **role** clarify|design|review, **skill**), `request.spec.set` (**request**, **body**), `request.design` (R, **request**, skill), `request.review` (**request**, skill; needs a spec), `request.review.add` (**request**, **verdict**, **summary**, report, findings[]), `finding.set` (**id**, **status** open|accepted|rejected|fixed, expect), `request.propose` (**request**, **temp_id**, **title**, parent, depends[], summary), `request.proposal` (**request**, **temp_id**, **decision** accept|reject), `request.finish` (**request**; accepted proposals become features)
+`feature.add` (**title**, summary, status, spec_id, parent, depends[], tasks[], id), `feature.set` (**id**, title / summary / status / spec_id / parent_id, expect), `feature.remove` (**id**, **confirm: true**; refuses while sub-features or dependents exist), `feature.dep.add` / `feature.dep.remove` (**feature**, **after**; cycles rejected), `feature.tasks` (**id**, add[], remove[])
 
 ## Architecture
 `arch.node.add` / `set` / `remove`, `arch.edge.add` / `remove`, `arch.diagram.set`, `arch.assess` (**feature**, **diagram**, **verdict** ok|ok_optimize|adjust|gap, rationale, nodes[]).
 
 ## Coding Factory (details in `pm-factory`)
 `factory.req.add` / `set`, `factory.step.start` / `reopen` / `done` / `run` / `skills` / `save`, `factory.qa.ask` / `answer` / `skip`, `factory.ac.add` / `set` / `confirm` / `remove`, `factory.review.add` / `set`, `factory.approve` (gate spec|design), `factory.map.set`, `factory.arch.set`, `factory.jobs.set`.
+
+## Code, Code Review with Eng., Skills Diagnosis (details in `pm-factory/references/code-pages.md`)
+`factory.code.repo.set` (**repo**, expect{repo}), `factory.code.start` (**feature**, repo, expect{status}; resumes a running run; asks for a repo through `agent_todo` when none is set), `factory.code.verify` (**run** or **feature**, **tests**{passed,failed}, **verification_path**, coverage, semgrep{error,warning}|null, security), `factory.code.complete` (**run** or **feature**; job cards and the feature become done), `factory.walkthrough.request` (R, **scope** `F1-2`|`project`, repo), `factory.walkthrough.save` (**scope**, **text**, repo, repo_commit, force), `factory.skilldiag.add` (**name**, **source**, **diagnosis**).

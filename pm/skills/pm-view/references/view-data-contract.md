@@ -8,11 +8,10 @@
 | `events[]`, `feature_events[]` | Recent change log; the feature part of it |
 | `specs[]`, `advice[]`, `expand_draft(s)` | Specs (`changed` = content hash differs from the last handoff) and design advice |
 | `features` | `nodes[]` (feature fields + `depth`, `children`, `deps`, `needed_by`, `layer`, `blocked_by`, `open_n`, `own_tasks`, `task_ids`, `progress`, `n_tasks`, `n_done`, `n_doing`), `roots[]`, `order[]`, `deps[]` (pairs `[feature, needs]`), `layers[]`, `blocked[]` |
-| `requests` | `list[]`, `detail{REQ-n}` (`sources[]` with label/file/preview, `questions[]`, `items[]`, `proposals[]`, `skills{clarify,design,review}`, `advice[]`, `reviews[]` with `findings[]` and `stale`, `spec{text,body,version,spec_status}`, `feature`), `default_skills`, `current`, `steps[]` |
 | `arch` | `diagrams[]` (nodes, edges, assessments), `infra[]`, `infra_updates[]`, `assets[]` (+ `drawing_skills[]`, `design_skills[]`, `references[]`, each with `selected`), `last_sync` |
 | `report` | `kpi` (also `completion_average`, `completion_weighted`), `stages[]` (also `pct_average`, `pct_weighted`), `risks[]`, `reminders[]`, `advice[]`, `next[]` |
 | `config` | `theme`, `layout{left,right}`, `completion_method` (from `pm/config.json`) |
-| `factory` | `meta` (`header_prefix`, `phase`, `steps[8]`, `skill_catalog[]`, `max_criteria`), `requirements[]` (each with `steps[8]`, `current`, `done_n`, `docs{n}`, `qa[]`, `criteria[]`, `reviews[]`, `features[]`, `diagrams[]`, `jobs[]`, `spec`) |
+| `factory` | `meta` (`header_prefix`, `phase`, `steps[8]`, `skill_catalog[]`, `max_criteria`), `requirements[]` (each with `steps[8]`, `current`, `done_n`, `docs{n}`, `qa[]`, `criteria[]`, `reviews[]`, `features[]`, `diagrams[]`, `jobs[]`, `spec`), `code` (`default_repo`, `min_coverage`, `features[]` with `leaf`, `lock`, `deps[]`, `tasks[]`, `ac[]`, `run`, `upstream_changed`; `runs[]` with parsed `results`; `walkthroughs[]` with `text`, `modified`, `stale`; `diagnoses[]` with `source`, `diagnosis`) |
 | `handoff` | `log[]`, `remotes`, `outbox_unacked[]`, `remote_status`, `scenarios{task,feature}`, `receivers[]` |
 
 Feature layers, roll-up progress and blocking are computed in Python (`featuremap`); the page only draws.
