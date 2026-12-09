@@ -61,4 +61,11 @@
 選項：A. 採用 v3 的 Feature Map 資料模型（樹狀 + feature_deps）；Step 7 的 factory.map.set 改寫入它；移除 DAG（feature_edges／dag_commits）、整個 pm-request 與 request_* 相關表、Dreaming；cf_* 表保留並沿用 v3 的 schema 版本升級|B. 同 A／但 request_* 相關表先保留（只是不再顯示頁面）／以免舊資料遺失|C. 兩套 feature 模型並存（DAG 給舊頁、Feature Map 給新頁）|D. 其他（請說明）
 
 - 建議：A。Coding Factory 已經取代 Request & Design，留著沒有人寫入的 request_* 表只會讓 schema 越來越亂；兩套 feature 模型並存會造成兩份真相。舊的範例資料庫 project_A.db 隨 v3 的範例資料重建，本專案的 coding_factory.db 只有 cf_* 與 features 需要遷移，目前 features 是空的，風險很低。
+- 答：A。採用 v3 的 Feature Map 資料模型（樹狀 + feature_deps）；Step 7 的 factory.map.set 改寫入它；移除 DAG（feature_edges／dag_commits）、pm-request 與 request_* 相關表、Dreaming；cf_* 表保留。
+
+## Q10　整合的做法與成果放哪裡？兩邊的 app.js／style.css／ops.py／schema／tests 都大改過，直接 git merge 會有大量衝突。
+
+選項：A. 在我們的工作分支 claude/sharp-shannon-ih6vz7 上 git merge origin/v3-request-design-feature-map／逐檔解衝突（保留 v3 的 Feature Map／拖曳看板／英文化／Coding Factory 的 8 步驟疊上去並翻成英文）；合併歷史完整保留；不動 v3 分支與 main／也不開 PR（你要才開）|B. 以 v3 為底重做：從 v3 分支開新分支／把 Coding Factory 的功能手動移植上去（歷史不連續／但衝突較少、結果較乾淨）|C. 只挑 v3 的部分檔案（Feature Map、拖曳看板）cherry-pick／不整個合併|D. 其他（請說明）
+
+- 建議：A。保留兩邊完整歷史，日後追溯誰改了什麼比較容易；衝突雖多但都在已知的幾個檔案，而且我們有 49 個測試可以逐步驗證解衝突有沒有弄壞東西。成果只放在工作分支，不會影響 v3 或 main。
 - 答：（尚未回答）
