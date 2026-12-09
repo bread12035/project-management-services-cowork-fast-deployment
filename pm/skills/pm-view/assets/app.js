@@ -21,7 +21,7 @@
   var ICON = { req: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6", main: "M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v12h-4z", timeline: "M4 6h10M8 12h12M6 18h9",
     features: "M3 10h6v4H3zM15 4h6v4h-6zM15 16h6v4h-6zM9 12h3l3-6M12 12l3 6", arch: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", handoff: "M4 8h14l-3-3M20 16H6l3 3", report: "M5 20V10M12 20V4M19 20v-7",
     code: "M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16", walk: "M4 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H4zM20 5h-7", diag: "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5" };
-  var PAGES = [["req", "Requirement Clarification"], ["features", "Feature Map"], ["main", "Board"], ["timeline", "Timeline"], ["code", "Code"], ["walk", "Code Review with Eng."], ["diag", "Skills Diagnosis"], ["arch", "Architecture"], ["report", "Report"], ["handoff", "Handoff"]];
+  var PAGES = [["req", "Requirement Clarification"], ["features", "Feature Map"], ["arch", "Architecture"], ["main", "Board"], ["timeline", "Timeline"], ["code", "Code"], ["walk", "Code Review with Eng."], ["diag", "Skills Diagnosis"], ["report", "Report"], ["handoff", "Handoff"]];
   var ARROW_L = "M15 6l-6 6 6 6", ARROW_R = "M9 6l6 6-6 6";
   var AW = 148, AH = 64;
 

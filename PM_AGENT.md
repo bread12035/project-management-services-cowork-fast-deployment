@@ -86,4 +86,4 @@ Requirement Input -> Grill-me -> Acceptance Criteria (`/set-acceptance-criteria`
 
 ## 6. Current state
 
-Database schema v4, ops registry, skills (SKILL.md + scripts), the view with ten pages (Requirement Clarification, Feature Map, Board, Timeline, Code, Code Review with Eng., Skills Diagnosis, Architecture, Report, Handoff) and the Step 1 - Step 8 stepper on every page. Automated tests: `python pm/tests/run_all.py`. Earlier versions' DAG, SDD, Dreaming and Request & Design parts were removed.
+Database schema v4, ops registry, skills (SKILL.md + scripts), the view with ten pages (Requirement Clarification, Feature Map, Architecture, Board, Timeline, Code, Code Review with Eng., Skills Diagnosis, Report, Handoff) and the Step 1 - Step 8 stepper on every page. Automated tests: `python pm/tests/run_all.py`. Earlier versions' DAG, SDD, Dreaming and Request & Design parts were removed.

@@ -7,7 +7,7 @@
 
 ## Shell
 - Top header: left-panel toggle, project name, `Sample data` chip, `Local SQLite · <db>`, `rev N · time · read-only snapshot`, Basket (with a count badge), Focus mode, right-panel toggle.
-- Left panel: navigation (ten pages: Requirement Clarification, Feature Map, Board, Timeline, Code, Code Review with Eng., Skills Diagnosis, Architecture, Report, Handoff) + the page's "View settings". 240 px wide; collapses to a 56 px rail (icons only).
+- Left panel: navigation (ten pages: Requirement Clarification, Feature Map, Architecture, Board, Timeline, Code, Code Review with Eng., Skills Diagnosis, Report, Handoff) + the page's "View settings". 240 px wide; collapses to a 56 px rail (icons only).
 - Centre: minimum 560 px; page title, subtitle and the main actions.
 - Right panel: 320 px; when closed its **content is removed from the DOM**. It opens automatically when a task, feature or box is selected.
 - Focus mode = left rail + right closed; press again to restore.

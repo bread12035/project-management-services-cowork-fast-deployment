@@ -617,7 +617,7 @@ def test_t44_view_layout_rules():
         ok(f'"{ev}"' in js, f"board drag and drop needs the {ev} handler")
     ok('draggable="true"' in js and "data-col" in js, "cards are draggable and columns are drop targets")
     pages = re.search(r"var PAGES = \[(.*?)\];", js, re.S).group(1)
-    eq(re.findall(r'\["(\w+)", "', pages), ["req", "features", "main", "timeline", "code", "walk", "diag", "arch", "report", "handoff"], "page order: Requirement Clarification first, then the new Code pages after Timeline")
+    eq(re.findall(r'\["(\w+)", "', pages), ["req", "features", "arch", "main", "timeline", "code", "walk", "diag", "report", "handoff"], "page order: Requirement Clarification first, Architecture right under Feature Map, the Code pages after Timeline")
 
 
 def _launch(p):
