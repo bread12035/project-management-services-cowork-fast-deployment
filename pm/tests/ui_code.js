@@ -140,6 +140,16 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   check((await page.locator('#center button:has-text("Adopt"), #center button:has-text("Dismiss"), #center button:has-text("Apply")').count()) === 0, "a diagnosis is read-only: no adopt or dismiss");
   check((await page.locator("#center details pre").count()) === 1, "the pasted source is available");
 
+  // ---- Architecture: boxes show the outline only, details after a click ----
+  sql("UPDATE arch_nodes SET descr='Long details of box one: files, functions and the data it touches' WHERE id='1'");
+  await rebuild("#arch");
+  check((await page.locator(".anode").count()) >= 2, "the diagram has boxes");
+  check(!(await text(".archbox")).includes("Long details of box one"), "a box shows only its short name, not the details");
+  check((await text("#right")).includes("Click a box in the diagram"), "the details panel invites a click when nothing is selected");
+  await page.locator(".anode").first().click();
+  check((await text("#right")).includes("Long details of box one"), "clicking a box shows its details in the right panel");
+  check(!(await text(".archbox")).includes("Long details of box one"), "the details never appear inside the box");
+
   // ---- stepper and no JS errors on every page ----
   for (const pg of ["req", "features", "main", "timeline", "code", "walk", "diag", "arch", "report", "handoff"]) {
     await open("#" + pg);

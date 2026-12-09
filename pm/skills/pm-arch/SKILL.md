@@ -13,7 +13,7 @@ References (`reference`, such as the infra catalog) are switched on or off.
 Each diagram has nodes (ours / company infra / external) and arrows (calls; dashed = async or optional). Features are assessed against the company infra reference: fits, fits and can improve, needs adjustment, gap.
 
 ## Flow
-- **Design** (`arch.design`, R): load the selected system-design skill, read the approved specs (`specs/requests/*/spec.md`) and `arch/reference/`, write nodes and arrows with `arch.node.*` / `arch.edge.*` (or `arch.diagram.set`), then assess each feature with `arch.assess`.
+- **Design** (`arch.design`, R): load the selected system-design skill, read the approved specs (`specs/factory/<R-id>/06-final-spec.md`, `specs/openspec/*/spec.md`) and `arch/reference/`, write nodes and arrows with `arch.node.*` / `arch.edge.*` (or `arch.diagram.set`), then assess each feature with `arch.assess`.
 - **Redraw** (`arch.redraw`, R): export `arch.py nodes-json --diagram D`, draw with the selected drawing skill, register the file with `arch.diagram.set` (path); the diagram version goes up by 1.
 - **Assess**: for each feature write `arch.assess` (`verdict`, `rationale`, `nodes[]`, `infra[]`). Protocol: `references/assessment-protocol.md`.
 - **Sync infra**: `arch.py infra-sync arch/reference/infra-catalog-next.json`: new components are added, components with another version become **pending updates**. The user reads `arch.py infra-diff` and then `infra.apply` (or `infra.dismiss`). After applying, assessments that cite the component are marked `stale`.
@@ -30,6 +30,7 @@ python pm/skills/pm-arch/scripts/arch.py redraw --diagram D [--skill S]
 ```
 
 ## Rules
+- **Outline on the diagram, details on click.** A box shows only its `name`: a short label of a few words (it must fit two lines in a 148 px box; no file lists, no sentences). Everything else goes into `descr`, which the page shows only in the details panel after the user clicks the box. Arrows carry at most a one- or two-word `label`, and only where the arrow is a straight line; leave `label` out on arrows that bend (the gap between columns is too narrow for text).
 - Assess only from the references and the specs; **do not invent** infra that is not in the catalog. Missing means "gap".
 - Sync and apply are two steps so the user sees the diff first.
 - Use the skill the user selected, not your own default.

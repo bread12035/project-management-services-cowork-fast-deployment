@@ -46,7 +46,7 @@ Run `context --step 7` first. Both must exist before `approve --gate design`.
  "edges": [{"src": 1, "dst": 2, "label": "ops", "style": "solid"}],
  "assess": [{"feature": "a", "verdict": "ok", "rationale": "...", "nodes": ["1"]}]}
 ```
-`kind`: self / infra / external; `col` and `y` set the position (`y` is automatic when left out); `verdict`: ok / ok_optimize / adjust / gap.
+`name` is the short outline shown in the box (a few words); put the details in `descr`, which the page shows only after a click. `kind`: self / infra / external; `col` and `y` set the position (`y` is automatic when left out); `verdict`: ok / ok_optimize / adjust / gap.
 
 **Approve** (`approve --gate design`): finishes Step 7 and starts Step 8 by itself.
 

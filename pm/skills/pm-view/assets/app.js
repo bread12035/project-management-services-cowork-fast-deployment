@@ -507,7 +507,7 @@
         if (e.label) lbls += '<span class="albl" style="top:' + (yt - 24) + "px;left:" + (xv + 6) + 'px">' + esc(e.label) + "</span>";
       }
     });
-    var nodes = d.nodes.map(function (n) { var p = pos[n.id]; return '<button class="anode k-' + n.kind + '" style="left:' + p.x + "px;top:" + p.y + 'px" aria-pressed="' + (S.archNode === n.id) + '" ' + A("archnode", n.id) + "><b>" + esc(n.id + " " + n.name) + "</b><span>" + esc(n.descr || "") + "</span></button>"; }).join("");
+    var nodes = d.nodes.map(function (n) { var p = pos[n.id]; return '<button class="anode k-' + n.kind + '" style="left:' + p.x + "px;top:" + p.y + 'px" aria-pressed="' + (S.archNode === n.id) + '" ' + A("archnode", n.id) + "><b>" + esc(n.id + " " + n.name) + "</b></button>"; }).join("");
     return '<div class="scrollx dagwrap"><div class="archbox" style="width:' + Math.max(W, 996) + "px;height:" + Math.max(H, 300) + 'px">' + svgs + lbls + nodes + "</div></div>";
   }
   function pendInfra() { return AR.infra_updates.filter(function (u) { return u.status === "pending"; }); }
@@ -542,7 +542,7 @@
         h += '<section class="sec" aria-label="Architecture diagram"><div class="sh"><h2>' + esc(d.title) + "</h2>" + chip("drawn with /" + (d.skill || (dr && dr.name) || "diagram-design"), "blue") + chip("v" + d.version) + "</div>" +
           '<div class="row"><span class="small mute">Designed with /' + esc(ds ? ds.name : "plan-system-design") + " · next drawing with /" + esc(dr ? dr.name : "diagram-design") + '</span><span class="sp"></span><button class="btn sm" ' + A("addop", [{ op: "arch.redraw", diagram: d.id }, "Ask the agent to redraw " + d.id + " with /" + (dr ? dr.name : "diagram-design")]) + ">Ask agent to redraw</button></div>" +
           '<div class="legend"><span><i class="k-self" style="border:1px solid"></i>Ours</span><span><i class="k-infra" style="border:1px solid"></i>Company infra</span><span><i class="k-external" style="border:1px solid"></i>External</span><span>Dashed = retry path</span></div>' + archCanvas(d) +
-          '<p class="hint">This diagram is read-only. To change it, ask the agent in the Cowork chat or press "Ask agent to design" / "Ask agent to redraw". Click a box to see which feature assessments use it.</p></section>';
+          '<p class="hint">This diagram is read-only. To change it, ask the agent in the Cowork chat or press "Ask agent to design" / "Ask agent to redraw". Boxes show only the outline. Click a box to see its details and the feature assessments that use it.</p></section>';
       } else h += '<section class="sec"><div class="empty">No diagram yet. Press "Ask agent to design".</div></section>';
       var pend = pendInfra(), imp = impact(), L = AR.last_sync;
       h += '<section class="sec" aria-label="Company infra reference"><div class="sh"><h2>Company infra reference</h2>' + chip(L ? "Last sync " + md(L.at) + " " + L.at.slice(11, 16) : "Not synced") + '</div><div class="hint">Assessments read this list. When company infra changes, sync it here, then reassess the affected features.</div><div class="scrollx"><table style="min-width:720px"><tr><th>Component</th><th>Provider</th><th>Version</th><th>Updated</th><th>Change</th><th>Status</th></tr>' +
@@ -559,8 +559,9 @@
         var u = pendInfra().filter(function (x) { return x.component_id === S.diff; })[0], c = byId(AR.infra, S.diff);
         if (u && c) h += '<div class="rev"><div class="rt-h">' + esc(c.name) + ' diff</div><div class="sm13">' + esc(c.version) + " → " + esc(u.new_version) + '</div><div class="sm13"><b>What changed</b><br>' + esc(u.change_note || "-") + '</div><div class="sm13"><b>Boxes and features affected</b><br>' + esc(impact()) + '</div><button class="btn sm" ' + A("diff", null) + ">Close diff</button></div>";
       }
+      if (d && !S.archNode) h += '<div class="hint">Click a box in the diagram to see its details here.</div>';
       h += '<div class="rt-h">Feature assessments</div><div class="hint">For each feature, the agent checks whether the diagram has a matching component and whether company infra can support it.</div>';
-      if (S.archNode && d) { var n = byId(d.nodes, S.archNode); if (n) h += '<div class="inner sm13"><b>' + esc(n.id + " " + n.name) + "</b> " + chip({ self: "Ours", infra: "Company infra", external: "External" }[n.kind] || n.kind, { self: "blue", infra: "amber", external: "gray" }[n.kind]) + "<br>" + esc(n.descr || "") + '<div class="row" style="margin-top:6px"><button class="btn sm" ' + A("archnode", n.id) + ">Clear selection</button></div></div>"; }
+      if (S.archNode && d) { var n = byId(d.nodes, S.archNode); if (n) h += '<div class="inner sm13"><b>' + esc(n.id + " " + n.name) + "</b> " + chip({ self: "Ours", infra: "Company infra", external: "External" }[n.kind] || n.kind, { self: "blue", infra: "amber", external: "gray" }[n.kind]) + "<br>" + (n.descr ? esc(n.descr) : '<span class="mute">No details recorded for this box.</span>') + '<div class="row" style="margin-top:6px"><button class="btn sm" ' + A("archnode", n.id) + ">Clear selection</button></div></div>"; }
       var ass = d ? d.assessments : [];
       h += ass.map(function (a) {
         var v = VERD[a.verdict] || [a.verdict, "gray"], hit = S.archNode && a.node_ids.indexOf(S.archNode) >= 0;

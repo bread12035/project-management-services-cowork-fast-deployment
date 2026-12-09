@@ -21,6 +21,7 @@
 ## Actions
 - Buttons that change data only put an op (with `expect`) into the basket.
 - Items already in the basket carry a "pending" mark and the page shows the value as it will be after applying (a dragged card sits in its new column) without touching the saved value.
+- Architecture diagram: each box shows only its short name; the `descr` text and the feature assessments that use the box appear in the right panel after a click. Do not print details inside the boxes.
 - Board drag and drop uses native HTML5 drag events on `.kcard[draggable]` and `.bcol[data-col]`; the details panel has a "Move to" select for keyboard and touch use. Dragging back to the saved column removes the change.
 - Actions the user cannot trigger from the page (the Cowork chat does URD / conversation intake and the Grill-me Q&A) are offered as **copy-prompt cards**.
 
