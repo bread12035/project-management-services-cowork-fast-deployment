@@ -16,3 +16,15 @@
 | `applied_batches` | 已套用的 batch_id | 重貼同一批次會回報 already_applied |
 
 完整 SQL：`../assets/schema.sql`。
+
+## Coding Factory（schema v3）
+| 表 | 內容 |
+|---|---|
+| `cf_requirements` | 需求 `R-n`、標題、狀態（active／done／archived） |
+| `cf_steps` | 每個需求 8 列：`step` 1–8、`status`（todo＝尚未完成／doing／done／stale＝需重做）、`skills`（JSON）、`path`／`hash`／`version`（步驟文件）、開始與完成時間 |
+| `cf_qa` | Step 2 的 grill 問答（`status` open／answered／skipped，`recommend` 是 Claude 的建議） |
+| `cf_criteria` | Step 3 的驗收標準 `AC-n`（`kind` functional／system，`status` proposed／confirmed／dropped；每個需求最多 20 條） |
+| `cf_reviews` | Step 5 的建議（`round`、`severity` must／should／nit、`status` open／adopted／applied／dismissed） |
+| `cf_links` | Step 6–8 的產出掛回需求：`kind` feature／diagram／task／spec，`meta` 放 key 與對應的 AC |
+
+步驟順序由 ops 強制：前一步 `done` 才能開始下一步；上游內容改了，後面已完成的步驟變 `stale`。

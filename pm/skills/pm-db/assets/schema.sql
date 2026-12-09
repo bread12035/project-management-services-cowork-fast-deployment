@@ -1,4 +1,4 @@
--- project_A.db schema（Requirements v2.2 第 5.1–5.5 節合併）；schema_version = 2
+-- 專案資料庫 schema（Requirements v2.2 第 5.1–5.5 節＋Coding Factory 5.6 節）；schema_version = 3
 PRAGMA foreign_keys = ON;
 
 -- ===== 5.1 核心表 =====
@@ -338,4 +338,75 @@ CREATE TABLE domain_knowledge (
   hash        TEXT,
   approved_at TEXT,
   UNIQUE (name, version)
+);
+
+-- ===== 5.6 Coding Factory 流程（schema v3）=====
+-- 一個「需求」走 8 個步驟：1 需求輸入 → 2 Grill-me → 3 Acceptance Criteria → 4 Spec → 5 Review
+--                          → 6 Final Spec（Approve → Feature Map）→ 7 Architecture＋Feature Map（Approve → 展開）
+--                          → 8 Job Card＋Timeline。步驟的文字產出放檔案（specs/factory/<R-id>/），這裡只記路徑、hash、狀態。
+CREATE TABLE cf_requirements (
+  id         TEXT PRIMARY KEY CHECK (id GLOB 'R-[0-9]*'),
+  title      TEXT NOT NULL,
+  status     TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','done','archived')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE cf_steps (
+  req_id     TEXT NOT NULL REFERENCES cf_requirements(id) ON DELETE CASCADE,
+  step       INTEGER NOT NULL CHECK (step BETWEEN 1 AND 8),
+  status     TEXT NOT NULL DEFAULT 'todo' CHECK (status IN ('todo','doing','done','stale')),  -- todo = 尚未完成；stale = 上游改了，要重做
+  skills     TEXT NOT NULL DEFAULT '[]',                       -- JSON：這個步驟選用的 skills
+  path       TEXT,                                             -- 這個步驟的文字產出
+  hash       TEXT,
+  version    INTEGER NOT NULL DEFAULT 0,
+  note       TEXT,
+  started_at TEXT,
+  done_at    TEXT,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  PRIMARY KEY (req_id, step)
+);
+
+CREATE TABLE cf_qa (                                           -- 步驟 2：grill-me 問答
+  req_id      TEXT NOT NULL REFERENCES cf_requirements(id) ON DELETE CASCADE,
+  seq         INTEGER NOT NULL,
+  question    TEXT NOT NULL,
+  options     TEXT,                                            -- JSON 陣列
+  recommend   TEXT,                                            -- Claude 建議的答案與理由
+  answer      TEXT,
+  status      TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','answered','skipped')),
+  asked_at    TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  answered_at TEXT,
+  PRIMARY KEY (req_id, seq)
+);
+
+CREATE TABLE cf_criteria (                                     -- 步驟 3：/set-acceptance-criteria 產生的 feature list（每個需求最多 20 條）
+  req_id     TEXT NOT NULL REFERENCES cf_requirements(id) ON DELETE CASCADE,
+  id         TEXT NOT NULL,                                    -- AC-1、AC-2…
+  kind       TEXT NOT NULL CHECK (kind IN ('functional','system')),
+  text       TEXT NOT NULL,
+  status     TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','confirmed','dropped')),
+  created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  PRIMARY KEY (req_id, id)
+);
+
+CREATE TABLE cf_reviews (                                      -- 步驟 5：review 建議（可多輪）
+  id           INTEGER PRIMARY KEY AUTOINCREMENT,
+  req_id       TEXT NOT NULL REFERENCES cf_requirements(id) ON DELETE CASCADE,
+  round        INTEGER NOT NULL DEFAULT 1,
+  spec_version INTEGER,                                        -- 審的是 spec 的第幾版
+  severity     TEXT NOT NULL DEFAULT 'should' CHECK (severity IN ('must','should','nit')),
+  body         TEXT NOT NULL,
+  source_skill TEXT,
+  status       TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open','adopted','applied','dismissed')),  -- adopted＝同意要改；applied＝spec 已改
+  note         TEXT,
+  created_at   TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE cf_links (                                        -- 步驟 6–8 的產出掛回這個需求：feature／diagram／task／spec
+  req_id TEXT NOT NULL REFERENCES cf_requirements(id) ON DELETE CASCADE,
+  kind   TEXT NOT NULL CHECK (kind IN ('feature','diagram','task','spec')),
+  ref    TEXT NOT NULL,
+  meta   TEXT,                                                 -- JSON：{"key":"f1","ac":["AC-1"]} 等
+  PRIMARY KEY (req_id, kind, ref)
 );

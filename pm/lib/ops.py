@@ -51,7 +51,7 @@ def need(o, *keys):
 
 
 def load_all():
-    import ops_task, ops_dag, ops_sdd, ops_arch, ops_dream  # noqa: F401,E401  註冊 op
+    import ops_task, ops_dag, ops_sdd, ops_arch, ops_dream, ops_factory  # noqa: F401,E401  註冊 op
 
 
 def _retry_id(bid):
@@ -83,7 +83,7 @@ def apply_batch(cx, batch, *, actor="agent", dry_run=False, on_conflict="skip", 
                 changes += got
                 if kind == "R":
                     cx.execute("INSERT INTO events(entity, who, kind, batch_id) VALUES (?,?,?,?)",
-                               (o.get("id") or o.get("spec") or o.get("job") or o.get("to"), actor,
+                               (o.get("id") or o.get("spec") or o.get("job") or o.get("to") or o.get("req"), actor,
                                 o["op"] + ".requested", bid))
             except Conflict as c:
                 cx.execute("ROLLBACK TO one_op")

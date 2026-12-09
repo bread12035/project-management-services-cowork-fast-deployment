@@ -35,7 +35,8 @@ def build(data):
     data = dict(data)
     data["config"] = dict(data.get("config") or {}, theme=common.theme(), layout=common.layout())
     shell = (ASSETS / "shell.html").read_text(encoding="utf-8")
-    title = f"{data['project']} · 專案管理"
+    fm = (common.config().get("factory") or {})
+    title = f"{fm.get('header_prefix', 'Coding Factory')}: {data['project']}"
     for key, val in (("__TITLE__", title), ("__CSS__", (ASSETS / "style.css").read_text(encoding="utf-8")),
                      ("__BASKET__", BASKET.read_text(encoding="utf-8")), ("__APP__", (ASSETS / "app.js").read_text(encoding="utf-8"))):
         shell = shell.replace(key, val)

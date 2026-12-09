@@ -15,9 +15,9 @@
   var STAGE_CHIP = { "需求": "blue", "設計": "amber", "開發": "green", "測試": "purple", "驗證": "gray", Refactor: "pink" };
   var FST = { done: ["完成", "st-done"], doing: ["進行中", "st-doing"], review: ["Review", "st-review"], draft: ["草稿", "st-review"], todo: ["未開始", "st-todo"] };
   var PAGES = [
-    ["main", "看板", "M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v12h-4z"], ["timeline", "時程", "M4 6h10M8 12h12M6 18h9"],
+    ["req", "Requirement Clarification", "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"], ["main", "看板", "M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v12h-4z"], ["timeline", "時程", "M4 6h10M8 12h12M6 18h9"],
     ["dag", "需求 DAG", "M3 10h6v4H3zM15 4h6v4h-6zM15 16h6v4h-6zM9 12h3l3-6M12 12l3 6"], ["sdd", "SDD Session", "M4 5h16v11H9l-5 4z"],
-    ["spec", "需求與設計", "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6"], ["arch", "系統架構", "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"],
+    ["arch", "系統架構", "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5"],
     ["dreaming", "Dreaming", "M20 14.5A8 8 0 1 1 9.5 4a6.5 6.5 0 0 0 10.5 10.5z"], ["handoff", "交接", "M4 8h14l-3-3M20 16H6l3 3"], ["report", "報告", "M5 20V10M12 20V4M19 20v-7"]];
   var ARROW_L = "M15 6l-6 6 6 6", ARROW_R = "M9 6l6 6-6 6";
 
@@ -43,9 +43,9 @@
   var KEYP = function (n) { return "pm:" + D.project + ":" + n; };
   function load(n, def) { try { var s = ST.get(KEYP(n)); if (s) return JSON.parse(s); } catch (e) { /* ignore */ } return def; }
   function save(n, v) { try { ST.set(KEYP(n), JSON.stringify(v)); } catch (e) { /* ignore */ } }
-  var DEF = { page: "main", left: "full", right: "open", group: "status", stage: "all", owner: "all", showPct: true, showSpec: true,
+  var DEF = { page: "req", req: "", fcollapse: false, left: "full", right: "open", group: "status", stage: "all", owner: "all", showPct: true, showSpec: true,
     tlRange: "all", tlPrereq: true, tlMine: false, dagStatus: { done: true, doing: true, review: true, todo: true }, dagCrit: false, dagVer: "current",
-    specStatus: "all", specChanged: false, hScn: "task", algo: "", showRem: false, dreamScope: { project: true, folder: true, inbox: true } };
+    hScn: "task", algo: "", showRem: false, dreamScope: { project: true, folder: true, inbox: true } };
   var saved = load("prefs", null), P = {}, k0;
   for (k0 in DEF) P[k0] = saved && saved[k0] !== undefined && typeof saved[k0] === typeof DEF[k0] ? saved[k0] : DEF[k0];
   P.dagStatus = Object.assign({}, DEF.dagStatus, saved && saved.dagStatus); P.dreamScope = Object.assign({}, DEF.dreamScope, saved && saved.dreamScope);
@@ -64,7 +64,7 @@
 
   // ---------- 暫存狀態（不存）----------
   var S = { sel: { main: "T-103", timeline: "T-105", dag: "F1-3" }, shift: 3, newFeat: "", cmp: false, archNode: null, diff: null, resolution: {}, sddAns: "", planPrev: false,
-    h: { to: "person:同事 A", when: "確認後立即生效", role: "保留唯讀", note: "", stack: false, preview: false }, sent: false, drawer: false };
+    h: { to: "person:同事 A", when: "確認後立即生效", role: "保留唯讀", note: "", stack: false, preview: false }, sent: false, drawer: false, fr: { e: {}, a: {}, sk: {}, open: {} }, fsel: 0, scrollTo: 0 };
   function route() { var r = (location.hash || "").replace(/^#\/?/, ""); return PG[r] ? r : (PG[P.page] ? P.page : "main"); }
 
   // ---------- 表單 modal ----------
@@ -371,27 +371,195 @@
     }
   };
 
-  // ---------- 頁面：⑤需求與設計 ----------
-  var SPEC = {
-    head: function () { return { title: "需求與設計", sub: "先用 grill 訪談釐清需求，寫成 OpenSpec 規格，再展開成看板上的任務。", act: '<button class="btn sm" ' + A("addop", [{ op: "spec.sync" }, "掃描 specs/ 同步規格"]) + ">同步規格檔</button>" }; },
-    left: function () { return selectCtl("規格狀態", "setSpecStatus", P.specStatus, [["all", "全部"], ["active", "已核准"], ["draft", "草稿"]]) + switchCtl("只看有變更的", "togSpecChanged", P.specChanged, "與上次交接相比，內容 hash 有變的規格"); },
+  // ---------- Coding Factory：進度圖與 Requirement Clarification ----------
+  var FD = D.factory || { meta: { steps: [], skill_catalog: [] }, requirements: [] }, FM = FD.meta;
+  var CFS = { todo: ["尚未完成", "gray"], doing: ["進行中", "blue"], done: ["已完成", "green"], stale: ["需重做", "amber"] };
+  var CHAT = {
+    1: ["開始 Step 1", "需求是：（直接貼上你的需求）"],
+    2: ["開始 Step 2", "Q1 答：…", "跳過 Q2", "Step 2 完成"],
+    3: ["開始 Step 3", "用 /set-acceptance-criteria 幫我產生驗收標準", "AC-3 確認　／　AC-4 丟棄　／　確認全部驗收標準", "Step 3 完成"],
+    4: ["開始 Step 4", "整合需求、grill 結果和驗收標準，寫成 spec", "把 spec 的第 2 節改成…"],
+    5: ["開始 Step 5", "請 review 目前的 spec", "建議 2 採納　／　建議 3 略過", "Step 5 完成"],
+    6: ["開始 Step 6", "用最新的 spec 產生 Final Spec", "Approve Final Spec"],
+    7: ["產生 Feature Map 和 Architecture", "把 feature F1-2 改成…", "Approve 設計"],
+    8: ["展開 Job Card 和 Timeline", "T-103 延後 2 天", "Step 8 完成"]
+  };
+  var TABLES = { 1: "cf_steps（文件 hash）", 2: "cf_qa", 3: "cf_criteria", 4: "cf_steps（文件 hash、版本）", 5: "cf_reviews", 6: "cf_steps、specs", 7: "features、feature_edges、arch_*、cf_links", 8: "tasks、task_deps、feature_tasks、cf_links" };
+  var SHORT = { "Architecture ＋ Feature Map": "Arch ＋ Map", "Acceptance Criteria": "Acceptance", "Job Card ＋ Timeline": "Jobs ＋ Timeline", "需求輸入": "Requirement" };
+  function curReq() { var rs = FD.requirements; return byId(rs, P.req) || rs[0] || null; }
+  function stepOf(r, n) { return r.steps[n - 1]; }
+  function fkey(r, n) { return r.id + "_" + n; }
+  function opStep(o) {
+    var m = /^factory\.(qa|ac|review|map|arch|jobs)\./.exec(o.op || ""); if (m) return { qa: 2, ac: 3, review: 5, map: 7, arch: 7, jobs: 8 }[m[1]];
+    if (o.op === "factory.approve") return o.gate === "spec" ? 6 : 7;
+    return o.step ? +o.step : 0;
+  }
+  function pendCount(r, n) { return B.ops().filter(function (o) { return o.req === r.id && opStep(o) === n; }).length; }
+  function approvals() { return FD.requirements.filter(function (r) { return (stepOf(r, 6).status === "doing" && stepOf(r, 6).hash) || (stepOf(r, 7).status === "doing" && r.features.length && r.diagrams.length); }).length; }
+
+  function stepperHtml() {
+    var r = curReq(); if (!r || !FM.steps.length) return "";
+    var cur = stepOf(r, r.current), ck = CFS[cur.status];
+    return '<nav class="fstep' + (route() === "req" ? " sticky" : "") + '" aria-label="Coding Factory 進度"><div class="fs-h"><b class="mono">' + esc(r.id) + '</b><span class="fs-t">' + esc(r.title) + "</span>" +
+      chip(r.done_n + " / 8 完成", r.done_n === 8 ? "green" : "blue") + '<span class="sp"></span><span class="small mute" role="status">目前 Step ' + cur.n + " · " + esc(cur.title) + " · " + ck[0] + "</span></div>" +
+      '<ol class="fs-track">' + r.steps.map(function (s) {
+        var on = s.n === r.current, pend = pendCount(r, s.n);
+        return '<li class="fs-n fs-' + s.status + (on ? " cur" : "") + '"' + (on ? ' aria-current="step"' : "") + '><a href="#req" ' + A("gostep", s.n) + ' aria-label="Step ' + s.n + " " + esc(s.title) + "，" + CFS[s.status][0] + '"><span class="fs-dot">' + (s.status === "done" ? "✓" : s.n) +
+          '</span><span class="fs-lb"><b>Step ' + s.n + "</b><span>" + esc(SHORT[s.title] || s.title) + "</span></span>" + (pend ? '<span class="fs-pend" aria-label="' + pend + ' 個待送出">' + pend + "</span>" : "") + "</a></li>";
+      }).join("") + "</ol></nav>";
+  }
+
+  function fskills(r, n) { var k = fkey(r, n); return S.fr.sk[k] || stepOf(r, n).skills; }
+  function skillBox(r, n) {
+    var s = stepOf(r, n), k = fkey(r, n), open = S.fr.open[k], cur = fskills(r, n), changed = JSON.stringify(cur) !== JSON.stringify(s.skills);
+    var h = '<div class="fsk"><span class="small mute">技能</span>' + (s.skills.length ? s.skills.map(function (x) { return chip(x, "purple"); }).join(" ") : '<span class="small mute">未選</span>') +
+      '<button class="btn sm" aria-expanded="' + !!open + '" ' + A("fskopen", [r.id, n]) + ">技能設定</button></div>";
+    if (open) {
+      h += '<div class="fsklist" role="group" aria-label="Step ' + n + ' 技能">' + FM.skill_catalog.map(function (c) {
+        return '<label class="chk"><input type="checkbox" ' + (cur.indexOf(c.name) >= 0 ? "checked " : "") + A("fsktog", [r.id, n, c.name]) + '> <span><b class="mono sm13">' + esc(c.label) + '</b> <span class="small mute">' + esc(c.desc) + "</span></span></label>";
+      }).join("") + '<div class="row"><button class="btn sm pri" ' + (changed ? "" : 'disabled aria-disabled="true" ') + A("fsksave", [r.id, n]) + ">放進指令籃：套用技能設定</button>" + (changed ? '<span class="small mute">還沒套用</span>' : "") + "</div></div>";
+    }
+    return h;
+  }
+  function editable(r, n) { var s = stepOf(r, n); return s.status === "doing" || (n === 4 && stepOf(r, 5).status === "doing"); }
+  function actions(r, n, extra) {
+    var s = stepOf(r, n), h = '<div class="row">';
+    if (s.status === "doing" || (n === 4 && editable(r, 4))) h += (extra || "");
+    if (s.status === "doing" && n !== 6 && n !== 7) h += '<span class="sp"></span><button class="btn pri" ' + A("fdone", [r.id, n]) + ">完成 Step " + n + "</button>";
+    if (s.status === "done" || s.status === "stale") h += '<span class="sp"></span><button class="btn" ' + A("freopen", [r.id, n]) + ">" + (s.status === "stale" ? "重新開啟（上游有變，需重做）" : "重新開啟 Step " + n) + "</button>";
+    return h + "</div>";
+  }
+  function runBtn(r, n, label) { return stepOf(r, n).status === "doing" ? '<button class="btn" ' + A("frun", [r.id, n, label]) + ">請 Claude：" + esc(label) + "</button>" : ""; }
+  function docEditor(r, n, ph) {
+    var s = stepOf(r, n), key = fkey(r, n), txt = S.fr.e[key] != null ? S.fr.e[key] : (r.docs[n] || "");
+    if (!editable(r, n)) return r.docs[n] ? '<pre class="fdoc">' + esc(r.docs[n]) + "</pre>" : '<div class="hint">還沒有內容</div>';
+    return '<textarea rows="10" data-bind="fr.e.' + key + '" aria-label="Step ' + n + ' 內容" placeholder="' + esc(ph) + '">' + esc(txt) + "</textarea>" +
+      '<div class="row"><button class="btn pri" ' + A("fsave", [r.id, n]) + ">放進指令籃：存入 Step " + n + " 文件</button><span class=\"small mute\">" + (s.hash ? "目前 v" + s.version + " · " + esc(s.hash) : "還沒存過") + "</span></div>";
+  }
+
+  var FBODY = {
+    1: function (r, s) { return docEditor(r, 1, "把你的需求寫在這裡（目標、背景、限制都可以）；也可以直接在左側聊天室貼給 Claude。") + actions(r, 1); },
+    2: function (r, s) {
+      var h = "", ed = s.status === "doing", ans = r.qa.filter(function (q) { return q.status === "answered"; }).length;
+      h += '<div class="row">' + chip("已回答 " + ans + " / " + r.qa.length, ans && ans === r.qa.length ? "green" : "blue") + "</div>";
+      h += r.qa.map(function (q) {
+        var key = r.id + "_" + q.seq, v = S.fr.a[key] != null ? S.fr.a[key] : (q.answer || "");
+        return '<div class="inner sm13"><div class="row"><b>Q' + q.seq + "</b>" + chip(q.status === "answered" ? "已回答" : q.status === "skipped" ? "略過" : "待回答", q.status === "answered" ? "green" : q.status === "skipped" ? "gray" : "amber") + "</div><div>" + esc(q.question) + "</div>" +
+          (q.recommend ? '<div class="small mute">Claude 建議：' + esc(q.recommend) + "</div>" : "") +
+          (ed ? ((q.options || []).length ? '<div class="row">' + q.options.map(function (o) { return '<button class="btn sm" ' + A("fqapick", [r.id, q.seq, o]) + ">" + esc(o) + "</button>"; }).join("") + "</div>" : "") +
+            '<div class="row"><input type="text" style="flex:1 1 220px" data-bind="fr.a.' + key + '" value="' + esc(v) + '" aria-label="Q' + q.seq + ' 的答案" placeholder="輸入答案"><button class="btn sm pri" ' + A("fqaans", [r.id, q.seq]) + ">放進指令籃：送出答案</button>" +
+            (q.status === "open" ? '<button class="btn sm" ' + A("fqaskip", [r.id, q.seq]) + ">略過</button>" : "") + "</div>" : (q.status === "answered" ? "<div>答：" + esc(q.answer) + "</div>" : "")) + "</div>";
+      }).join("") || '<div class="hint">還沒有問題。Claude 會依 grill-me 一次問一題，也可以自己新增問題。</div>';
+      return h + actions(r, 2, '<button class="btn" ' + A("fqaask", r.id) + ">新增問題</button>" + runBtn(r, 2, "問下一題"));
+    },
+    3: function (r, s) {
+      var ed = s.status === "doing", live = r.criteria.filter(function (c) { return c.status !== "dropped"; }), conf = live.filter(function (c) { return c.status === "confirmed"; }).length, mx = FM.max_criteria || 20;
+      var h = '<div class="row">' + chip("已確認 " + conf + " / " + live.length, live.length && conf === live.length ? "green" : "blue") + chip("上限 " + mx + " 條", "gray") + '<span class="small mute">用 /set-acceptance-criteria 產生的 feature list</span></div>';
+      [["functional", "功能面"], ["system", "系統面"]].forEach(function (kd) {
+        var items = r.criteria.filter(function (c) { return c.kind === kd[0]; });
+        h += '<div class="fgrp"><div class="set-h" style="margin:8px 0 0">' + kd[1] + " (" + items.filter(function (c) { return c.status !== "dropped"; }).length + ")</div>" + (items.map(function (c) {
+          return '<div class="li' + (c.status === "dropped" ? " fdrop" : "") + '"><b class="mono sm13">' + esc(c.id) + '</b><div style="flex:1" class="sm13">' + esc(c.text) + "</div>" + chip(c.status === "confirmed" ? "已確認" : c.status === "dropped" ? "已丟棄" : "待確認", c.status === "confirmed" ? "green" : c.status === "dropped" ? "gray" : "amber") +
+            (ed ? (c.status === "proposed" ? '<button class="btn sm" ' + A("facset", [r.id, c.id, "confirmed", c.status]) + ">確認</button>" : "") +
+              (c.status !== "dropped" ? '<button class="btn sm" ' + A("facedit", [r.id, c.id]) + '>改</button><button class="btn sm" ' + A("facset", [r.id, c.id, "dropped", c.status]) + ">丟棄</button>" : '<button class="btn sm" ' + A("facset", [r.id, c.id, "proposed", c.status]) + ">還原</button>") : "") + "</div>";
+        }).join("") || '<div class="hint">（無）</div>') + "</div>";
+      });
+      return h + actions(r, 3, '<button class="btn" ' + A("facnew", r.id) + ">新增驗收標準</button>" + (live.length - conf > 0 ? '<button class="btn" ' + A("facconfirm", r.id) + ">全部確認</button>" : "") + runBtn(r, 3, "用 /set-acceptance-criteria 產生"));
+    },
+    4: function (r, s) {
+      var ans = r.qa.filter(function (q) { return q.status === "answered"; }).length, live = r.criteria.filter(function (c) { return c.status !== "dropped"; }).length;
+      return '<div class="row small mute">整合的素材：' + chip("需求 " + (r.docs[1] ? "✓" : "—"), r.docs[1] ? "green" : "gray") + chip("Grill " + ans + " 題", "blue") + chip("驗收標準 " + live + " 條", "blue") + "</div>" +
+        docEditor(r, 4, "整合需求、grill 結果、驗收標準的 spec。通常由 Claude 寫好，你可以在這裡直接改。") + actions(r, 4, runBtn(r, 4, "整合並寫成 spec"));
+    },
+    5: function (r, s) {
+      var ed = s.status === "doing", rounds = [], h = "", spec = stepOf(r, 4);
+      r.reviews.forEach(function (x) { if (rounds.indexOf(x.round) < 0) rounds.push(x.round); });
+      h += '<div class="row">' + chip("審的是 Spec v" + spec.version, "gray") + chip(rounds.length ? "第 " + r.round + " 輪" : "還沒跑 review", "blue") + chip("待處理 " + r.reviews.filter(function (x) { return x.status === "open" || x.status === "adopted"; }).length, "amber") + "</div>";
+      var SEV = { must: ["必改", "terra"], should: ["建議", "blue"], nit: ["小事", "gray"] }, RS = { open: ["待處理", "amber"], adopted: ["已採納，待寫進 spec", "blue"], applied: ["已寫進 spec", "green"], dismissed: ["略過", "gray"] };
+      rounds.forEach(function (rd) {
+        h += '<div class="set-h" style="margin:8px 0 0">第 ' + rd + " 輪</div>" + r.reviews.filter(function (x) { return x.round === rd; }).map(function (x) {
+          return '<div class="li"><b class="mono sm13">#' + x.id + "</b>" + chip(SEV[x.severity][0], SEV[x.severity][1]) + '<div style="flex:1" class="sm13">' + esc(x.body) + (x.source_skill ? ' <span class="small mute">· ' + esc(x.source_skill) + "</span>" : "") + "</div>" + chip(RS[x.status][0], RS[x.status][1]) +
+            (ed && x.status === "open" ? '<button class="btn sm" ' + A("frvset", [r.id, x.id, "adopted", x.status]) + '>採納</button><button class="btn sm" ' + A("frvset", [r.id, x.id, "dismissed", x.status]) + ">略過</button>" : "") +
+            (ed && x.status === "dismissed" ? '<button class="btn sm" ' + A("frvset", [r.id, x.id, "open", x.status]) + ">改回待處理</button>" : "") + "</div>";
+        }).join("");
+      });
+      if (!rounds.length) h += '<div class="hint">還沒有建議。請 Claude 用 elephant-goldfish-doc-reviewer 審一輪；採納的建議由 Claude 改進 spec，再審下一輪，直到沒有待處理的建議。</div>';
+      return h + (r.docs[4] ? '<details><summary class="small">看目前的 Spec（v' + spec.version + "）</summary><pre class=\"fdoc\">" + esc(r.docs[4]) + "</pre></details>" : "") +
+        actions(r, 5, '<button class="btn" ' + A("frvnew", r.id) + ">新增建議</button>" + runBtn(r, 5, r.round ? "跑下一輪 review" : "跑第一輪 review"));
+    },
+    6: function (r, s) {
+      var h = docEditor(r, 6, "最後一版 Spec。按「用最新的 Spec 產生」，或直接貼全文。"), ready = s.status === "doing" && s.hash;
+      h += '<div class="row">' + (s.status === "doing" ? '<button class="btn" ' + A("ffinal", r.id) + ">用最新的 Spec 產生 Final</button>" + runBtn(r, 6, "整理最後一版") : "") + '<span class="sp"></span>';
+      if (s.status === "done") h += chip("已 Approve · Feature Map 已輸出", "green") + '<a class="btn" href="#dag">看 Feature Map →</a><button class="btn" ' + A("freopen", [r.id, 6]) + ">重新開啟</button>";
+      else if (s.status === "stale") h += '<button class="btn" ' + A("freopen", [r.id, 6]) + ">重新開啟（上游有變，需重做）</button>";
+      else h += '<button class="btn pri" ' + (ready ? "" : 'disabled aria-disabled="true" ') + A("fapprove", [r.id, "spec"]) + ">Approve → 輸出到 Feature Map</button>";
+      return h + "</div>" + (s.status === "doing" && !s.hash ? '<div class="hint">先存入 Final Spec 才能 Approve。</div>' : "");
+    },
+    7: function (r, s) {
+      var cov = {}, live = r.criteria.filter(function (c) { return c.status !== "dropped"; });
+      r.features.forEach(function (f) { (f.ac || []).forEach(function (a) { cov[a] = 1; }); });
+      var h = '<div class="grid"><div><div class="set-h" style="margin:0 0 6px">Feature Map（' + r.features.length + " 個）</div>" + (r.features.map(function (f) {
+        return '<div class="li"><b class="mono sm13">' + esc(f.id) + '</b><div style="flex:1" class="sm13">' + esc(f.title) + (f.up.length ? ' <span class="small mute">← ' + esc(f.up.join("、")) + "</span>" : "") + "</div>" + (f.ac || []).map(function (a) { return chip(a, "gray"); }).join(" ") + "</div>";
+      }).join("") || '<div class="hint">還沒有 Feature Map</div>') + '</div><div><div class="set-h" style="margin:0 0 6px">Architecture（' + r.diagrams.length + " 張）</div>" + (r.diagrams.map(function (d) {
+        return '<div class="li"><b class="mono sm13">' + esc(d.id) + '</b><div style="flex:1" class="sm13">' + esc(d.title) + '<div class="small mute">' + d.nodes + " 個方塊 · " + d.edges + " 條箭頭" + (d.skill ? " · " + esc(d.skill) : "") + "</div></div></div>";
+      }).join("") || '<div class="hint">還沒有架構圖</div>') + "</div></div>";
+      h += '<div class="row">' + chip("驗收標準涵蓋 " + live.filter(function (c) { return cov[c.id]; }).length + " / " + live.length, live.length && live.every(function (c) { return cov[c.id]; }) ? "green" : "amber") + (r.features.length ? '<a href="#dag">看 DAG</a>' : "") + (r.diagrams.length ? '<a href="#arch">看系統架構</a>' : "") + "</div>";
+      var ready = s.status === "doing" && r.features.length && r.diagrams.length;
+      h += '<div class="row">' + (s.status === "doing" ? runBtn(r, 7, "產生 Feature Map 與 Architecture") : "") + '<span class="sp"></span>';
+      if (s.status === "done") h += chip("已 Approve · Job Card 已展開", "green") + '<button class="btn" ' + A("freopen", [r.id, 7]) + ">重新開啟</button>";
+      else if (s.status === "stale") h += '<button class="btn" ' + A("freopen", [r.id, 7]) + ">重新開啟（上游有變，需重做）</button>";
+      else if (s.status === "doing") h += '<button class="btn pri" ' + (ready ? "" : 'disabled aria-disabled="true" ') + A("fapprove", [r.id, "design"]) + ">Approve → 展開 Job Card 與 Timeline</button>";
+      return h + "</div>" + (s.status === "doing" && !ready ? '<div class="hint">Feature Map 與 Architecture 都有了才能 Approve。</div>' : "");
+    },
+    8: function (r, s) {
+      var jobs = r.jobs, h = "";
+      if (jobs.length) {
+        var a = Math.min.apply(null, jobs.map(function (j) { return dnum(j.start_date); })), b = Math.max.apply(null, jobs.map(function (j) { return dnum(j.end_date); })), span = b - a + 1;
+        h += '<div class="fgantt" role="table" aria-label="Job Card 時程">' + jobs.map(function (j) {
+          return '<div class="fg-row" role="row"><span class="mono">' + esc(j.id) + '</span><span class="fg-t">' + esc(j.title) + '<span class="small mute"> · ' + esc(j.stage) + (j.skill ? " · " + esc(j.skill) : "") + (j.deps.length ? " · 前置 " + esc(j.deps.join("、")) : "") + '</span></span><span class="fg-track"><i class="fg-bar" style="left:' + ((dnum(j.start_date) - a) / span * 100).toFixed(2) + "%;width:" + ((dnum(j.end_date) - dnum(j.start_date) + 1) / span * 100).toFixed(2) + '%"></i></span><span class="small mute">' + md(j.start_date) + "–" + md(j.end_date) + "</span></div>";
+        }).join("") + "</div>";
+        h += '<div class="row">' + chip(jobs.length + " 張 Job Card", "blue") + '<a href="#main">看板</a><a href="#timeline">時程</a></div>';
+      } else h += '<div class="hint">還沒有 Job Card。Approve 之後，Claude 會依 Feature Map 與 Architecture 展開成 Job Card（含 skill、前置、工作天），並排出 Timeline。</div>';
+      return h + actions(r, 8, runBtn(r, 8, jobs.length ? "重新展開 Job Card" : "展開 Job Card 與 Timeline"));
+    }
+  };
+
+  function fbox(r, m) {
+    var s = stepOf(r, m.n), st = s.status, ck = CFS[st], prev = m.n > 1 ? stepOf(r, m.n - 1) : null, pend = pendCount(r, m.n);
+    var collapsed = P.fcollapse && st === "done" && S.fsel !== m.n;
+    var h = '<section class="sec fbox fb-' + st + (S.fsel === m.n ? " sel" : "") + '" id="fbox-' + m.n + '" aria-label="Step ' + m.n + " " + esc(m.title) + '"><div class="sh"><h2><span class="num">' + m.n + "</span>" + esc(m.title) + "</h2>" + chip(ck[0], ck[1]) +
+      (s.version ? chip("v" + s.version, "gray") : "") + (pend ? ' <span class="chip pendmark">待送出 ' + pend + "</span>" : "") + '<span class="sp"></span><button class="btn sm" ' + A("selstep", m.n) + ' aria-label="Step ' + m.n + ' 說明">說明</button></div>';
+    if (st === "todo") {
+      var blocked = prev && prev.status !== "done" && m.n !== 7;
+      h += '<div class="inner mute">尚未完成。' + (blocked ? "要先完成 Step " + (m.n - 1) + "。" : (m.n === 7 ? "Step 6 按下 Approve 之後會自動開始。" : "在左側聊天室說「開始 Step " + m.n + "」，或按下面的按鈕放進指令籃再貼過去。")) + "</div>" + skillBox(r, m.n);
+      if (m.n !== 7) h += '<div class="row"><button class="btn pri" ' + (blocked ? 'disabled aria-disabled="true" ' : "") + A("fstart", [r.id, m.n]) + ">放進指令籃：開始 Step " + m.n + "</button></div>";
+    } else if (collapsed) {
+      h += '<div class="small mute">已收合。' + (r.docs[m.n] ? "文件 " + esc(s.path) : "") + '<button class="btn sm" ' + A("selstep", m.n) + ">展開</button></div>";
+    } else h += skillBox(r, m.n) + FBODY[m.n](r, s);
+    return h + '<div class="hint fhint">兩種改法：① 在這裡改 → 右上「指令籃」→ 複製貼到左側聊天室　② 直接在聊天室說：「' + esc(CHAT[m.n][0]) + "」。兩種都會寫進 " + esc(D.db_name) + "。</div></section>";
+  }
+
+  (function () { var r0 = curReq(); if (r0 && r0.current > 1) S.scrollTo = r0.current; })();      // 打開時直接捲到目前這一步
+  var REQ = {
+    head: function () { return { title: "Requirement Clarification", sub: "把一個需求依序走完 8 個步驟，每個步驟一個方塊；一開始都是「尚未完成」，在左側聊天室說要開始哪一步。", act: '<button class="btn sm" ' + A("newreq") + ">新增需求</button>" }; },
+    left: function () {
+      var rs = FD.requirements;
+      return (rs.length > 1 ? selectCtl("需求", "setReq", (curReq() || {}).id, rs.map(function (r) { return [r.id, r.id + " " + r.title]; })) : "") +
+        switchCtl("收合已完成的步驟", "togFcol", P.fcollapse, "只留一行摘要，點「展開」再看");
+    },
     center: function () {
-      var specs = D.specs.filter(function (s) { return s.kind !== "plan" && (P.specStatus === "all" || s.status === P.specStatus) && (!P.specChanged || s.changed); });
-      var qa = D.grill_summary, ed = D.expand_draft, fin = D.finished_sessions.length;
-      var h = '<div class="grid"><section class="sec" aria-label="需求訪談"><div class="sh"><h2><span class="num">1</span>需求訪談 (grill)</h2>' + chip(fin ? "已完成" : "進行中", fin ? "green" : "blue") + "</div>" +
-        (qa.length ? qa.map(function (g) { return '<div class="inner sm13"><b>' + esc(g.q) + "</b><br>答：" + esc(g.a) + "</div>"; }).join("") : '<div class="hint">還沒有問答</div>') + '<div class="hint"><span class="mono">plan.md</span> 由訪談自動整理' + (task("T-101") ? "，任務 T-101" : "") + "</div></section>";
-      h += '<section class="sec" aria-label="規格"><div class="sh"><h2><span class="num">2</span>規格 (OpenSpec)</h2></div>' + (specs.map(function (s) {
-        return '<div class="li"><div style="flex:1"><div class="row"><b class="mono sm13">' + esc(s.id) + "</b>" + chip(s.status === "active" ? "已核准" : s.status === "draft" ? "草稿" : s.status, s.status === "active" ? "green" : "amber") + (s.changed ? chip("有變更", "terra") : "") + '</div><div class="small mute">v' + s.version + " · " + esc(s.hash || "") + (s.tasks.length ? " · " + esc(s.tasks.join(", ")) : "") + '</div></div><button class="btn sm" ' + A("addop", [{ op: "spec.expand", spec: s.id }, "請 Claude 展開 " + s.id + " 成任務草案"]) + ">展開任務</button></div>";
-      }).join("") || '<div class="hint">沒有符合的規格</div>') + '<div class="inner small">每個變更的流程：提案、規格差異、任務清單、實作、封存。</div><div class="hint">規格檔放在專案資料夾，資料庫只記路徑與狀態。</div></section>';
-      h += '<section class="sec" aria-label="展開成任務"><div class="sh"><h2><span class="num">3</span>展開成任務</h2></div>' + (ed && ed.steps && ed.steps.length ? '<div class="sm13">來源規格 <b class="mono">' + esc(ed.spec) + "</b>" + (ed.parent_task ? " → " + esc(ed.parent_task) : "") + '</div><ol class="stepl">' + ed.steps.map(function (s) { return "<li>" + esc(s.title) + ' <span class="mute">· ' + esc(s.stage) + " · " + s.workdays + " 天</span></li>"; }).join("") + '</ol><button class="btn pri" ' + A("expandall") + ">展開 Refactor，建立 " + ed.steps.length + " 個子任務</button><div class=\"hint\">" + esc(ed.note || "") + "</div>" : '<div class="hint">還沒有展開草案。在規格列按「展開任務」，請 Claude 產生。</div>') + "</section></div>";
-      return h;
+      var r = curReq();
+      if (!r) return '<div class="sec"><div class="empty">還沒有需求。按右上「新增需求」，或在左側聊天室說「新增需求：標題」。</div></div>';
+      return FM.steps.map(function (m) { return fbox(r, m); }).join("");
     },
     right: function () {
-      var adv = D.advice, h = '<div class="rt-h">系統設計建議</div><div class="row">' + chip("由 plan-system-design 技能產生", "amber") + '</div><div class="hint">建議是草稿，你核准後才會寫進任務</div>';
-      h += adv.map(function (a) { return '<div class="inner sm13"><b>' + esc(a.body.split("：")[0]) + "</b>" + (a.task_id ? " (" + esc(a.task_id) + ")" : "") + "<br>" + esc(a.body.split("：").slice(1).join("：") || a.body) +
-        '<div style="margin-top:6px">' + (a.approved ? chip("已採用", "green") : '<button class="btn sm warnb" ' + A("addop", [{ op: "advice.adopt", id: a.id }, "採納建議 #" + a.id]) + ">套用到任務</button>") + "</div></div>"; }).join("") || '<div class="hint">沒有建議</div>';
-      h += '<div class="rt-sec"><h2>產出檔案</h2>' + D.specs.map(function (s) { return '<div class="row"><span class="mono small" style="word-break:break-all">' + esc(s.path) + "</span>" + chip(s.kind === "plan" ? "草稿，衍生檔" : s.status === "active" ? "已核准" : "草稿", s.status === "active" ? "green" : "amber") + "</div>"; }).join("") + "</div>";
-      return h;
+      var r = curReq(); if (!r) return '<div class="small mute">沒有需求</div>';
+      var n = S.fsel || r.current, m = FM.steps[n - 1], s = stepOf(r, n), ck = CFS[s.status], cat = {};
+      FM.skill_catalog.forEach(function (c) { cat[c.name] = c; });
+      return '<div class="rt-h">Step ' + n + " · " + esc(m.title) + '</div><div class="row">' + chip(ck[0], ck[1]) + chip(r.id, "gray") + "</div>" +
+        '<div class="rt-sec"><h2>這一步做什麼</h2><div class="sm13">' + esc(m.how) + "</div></div>" +
+        '<div class="rt-sec"><h2>使用的技能</h2>' + (s.skills.map(function (x) { var c = cat[x]; return '<div class="inner sm13"><b class="mono">' + esc(x) + "</b>" + (c ? "<br>" + esc(c.desc) : "") + "</div>"; }).join("") || '<div class="hint">還沒選技能。在方塊上按「技能設定」。</div>') + "</div>" +
+        '<div class="rt-sec"><h2>產出</h2>' + (s.path ? '<div class="mono small" style="word-break:break-all">' + esc(s.path) + '</div><div class="small mute">v' + s.version + " · " + esc(s.hash || "") + " · " + esc((s.updated_at || "").slice(0, 16)) + "</div>" : '<div class="hint">尚未產生</div>') + '<div class="small mute">寫入資料表：' + esc(TABLES[n]) + "</div></div>" +
+        '<div class="rt-sec"><h2>在聊天室這樣說</h2>' + CHAT[n].map(function (c) { return '<div class="inner sm13">' + esc(c) + "</div>"; }).join("") + "</div>";
     }
   };
 
@@ -567,15 +735,15 @@
     }
   };
 
-  var PG = { main: BOARD, timeline: TIMELINE, dag: DAG, sdd: SDD, spec: SPEC, arch: ARCH, dreaming: DREAM, handoff: HAND, report: REPORT };
-  var NAVBADGE = function () { return { main: D.tasks.filter(function (t) { return t.approval === "pending"; }).length, arch: pendInfra().length, dreaming: D.dream.pending_reviews, report: D.report.kpi.risks }; };
+  var PG = { main: BOARD, timeline: TIMELINE, dag: DAG, sdd: SDD, req: REQ, arch: ARCH, dreaming: DREAM, handoff: HAND, report: REPORT };
+  var NAVBADGE = function () { return { req: approvals(), main: D.tasks.filter(function (t) { return t.approval === "pending"; }).length, arch: pendInfra().length, dreaming: D.dream.pending_reviews, report: D.report.kpi.risks }; };
 
   // ---------- 外殼 ----------
   function focusOn() { return P.left === "rail" && P.right === "closed"; }
   function headerHtml() {
     var n = B.count(), full = P.left === "full", open = P.right === "open";
     return '<button class="btn hd" aria-expanded="' + full + '" aria-controls="left" ' + A("togLeft") + ">" + icon(full ? ARROW_L : ARROW_R, 2, "ico18") + (full ? "收合選項" : "展開選項") + "</button>" +
-      '<span class="name">' + esc(D.project) + "</span>" + (D.sample ? chip("範例資料") : "") + '<span class="sp"></span><span class="meta">本機 SQLite · ' + esc(D.db_name) + '</span><span class="meta">rev ' + D.rev + " · " + esc(D.generated_at.slice(5, 16).replace("-", "/")) + " · 唯讀快照</span>" +
+      '<span class="name">' + esc(FM.header_prefix || "Coding Factory") + ": Project " + esc(D.project) + ", " + esc(FM.phase || "spec") + "</span>" + (D.sample ? chip("範例資料") : "") + '<span class="sp"></span><span class="meta">本機 SQLite · ' + esc(D.db_name) + '</span><span class="meta">rev ' + D.rev + " · " + esc(D.generated_at.slice(5, 16).replace("-", "/")) + " · 唯讀快照</span>" +
       (PERSIST ? "" : '<span class="nosave" role="status">本次不保存</span>') +
       '<button class="btn hd" aria-expanded="' + S.drawer + '" aria-controls="drawer" ' + A("drawer") + ">指令籃" + (n ? ' <span class="badge" aria-label="' + n + ' 個操作">' + n + "</span>" : "") + "</button>" +
       '<button class="btn hd' + (focusOn() ? " on" : "") + '" aria-pressed="' + focusOn() + '" ' + A("focus") + ">專注模式</button>" +
@@ -595,13 +763,14 @@
     $left.className = "left" + (P.left === "rail" ? " rail" : "");
     var lf = pg.left();
     $left.innerHTML = navHtml(r) + (P.left === "full" && lf ? '<div class="settings"><div class="set-h" style="margin:0">檢視設定</div>' + lf + "</div>" : "");
-    $center.innerHTML = '<div class="head"><div class="t"><h1>' + esc(hd.title) + '</h1><p class="sub">' + esc(hd.sub) + '</p></div><div class="act">' + (hd.act || "") + "</div></div>" + pg.center();
+    $center.innerHTML = stepperHtml() + '<div class="head"><div class="t"><h1>' + esc(hd.title) + '</h1><p class="sub">' + esc(hd.sub) + '</p></div><div class="act">' + (hd.act || "") + "</div></div>" + pg.center();
     $right.className = "right" + (P.right === "open" ? "" : " closed");
     $right.innerHTML = P.right === "open" ? pg.right() + '<div class="rt-note">畫面只負責看。改資料的按鈕只會放進指令籃，貼給 Claude 才會套用。</div>' : "";
     $left.scrollTop = sc[0]; $center.scrollTop = sc[1]; $right.scrollTop = sc[2];
     if (fid) { var els = document.querySelectorAll("[data-act]"); for (var i = 0; i < els.length; i++) if (els[i].getAttribute("data-act") + "|" + (els[i].getAttribute("data-p") || "") === fid) { els[i].focus(); break; } }
     else if (was) { var e2 = document.getElementById(was); if (e2) e2.focus(); }
-    document.title = hd.title + " · " + D.project;
+    document.title = hd.title + " · " + (FM.header_prefix || "Coding Factory") + ": " + D.project;
+    if (S.scrollTo && r === "req") { var bx = document.getElementById("fbox-" + S.scrollTo); if (bx) { $center.scrollTop += bx.getBoundingClientRect().top - $center.getBoundingClientRect().top - ($center.querySelector(".fstep") ? $center.querySelector(".fstep").offsetHeight + 24 : 24); S.didScroll = true; } S.scrollTo = 0; }
     drawDrawer();
   }
   function drawDrawer() {
@@ -654,9 +823,31 @@
     askq: function (p) { form("新問題", [{ k: "q", label: "問題", type: "textarea" }], function (v) { if (!v.q) return false; add({ op: "sdd.ask", session: p, question: v.q }, "新問題：" + v.q); }); },
     skilllib: function () { var c = D.sdd.current; form("從技能庫加入", [{ k: "skill", label: "技能名稱", ph: "elephant-goldfish-doc-reviewer" }], function (v) { if (!v.skill) return false; add({ op: "sdd.skill", session: c.id, skill: v.skill, injected: 1 }, "注入 " + v.skill); }); },
     togPlan: function () { S.planPrev = !S.planPrev; },
-    // 規格
-    setSpecStatus: function (p, el) { setP("specStatus", el.value); }, togSpecChanged: function () { setP("specChanged", !P.specChanged); },
-    expandall: function () { var ed = D.expand_draft; ed.steps.forEach(function (s) { var o = { op: "task.add", title: s.title, stage: s.stage, spec_id: ed.spec, note: "預估 " + s.workdays + " 工作天" }; if (ed.parent_task) o.parent_id = ed.parent_task; B.addOp(o, "新增任務：" + s.title); }); toast("已放進 " + ed.steps.length + " 個任務"); },
+    // Coding Factory
+    gostep: function (p) { S.scrollTo = p; S.fsel = p; },
+    selstep: function (p) { selectItem("req", p, function () { S.fsel = p; }); },
+    setReq: function (p, el) { setP("req", el.value); S.fsel = 0; }, togFcol: function () { setP("fcollapse", !P.fcollapse); },
+    newreq: function () { form("新增需求", [{ k: "title", label: "需求名稱" }, { k: "body", label: "需求內容（可先留空，之後在 Step 1 填）", type: "textarea" }], function (v) { if (!v.title) { toast("請填需求名稱"); return false; } var o = { op: "factory.req.add", title: v.title }; if (v.body) o.body = v.body; add(o, "新增需求 " + v.title); }); },
+    fstart: function (p) { S.fsel = p[1]; add({ op: "factory.step.start", req: p[0], step: p[1] }, "開始 Step " + p[1]); },
+    fdone: function (p) { add({ op: "factory.step.done", req: p[0], step: p[1] }, "完成 Step " + p[1]); },
+    freopen: function (p) { S.fsel = p[1]; add({ op: "factory.step.reopen", req: p[0], step: p[1] }, "重新開啟 Step " + p[1]); },
+    frun: function (p) { add({ op: "factory.step.run", req: p[0], step: p[1] }, "請 Claude：" + p[2]); },
+    fskopen: function (p) { var k = p[0] + "_" + p[1]; S.fr.open[k] = !S.fr.open[k]; },
+    fsktog: function (p, el) { var r = byId(FD.requirements, p[0]), k = p[0] + "_" + p[1], cur = (S.fr.sk[k] || stepOf(r, p[1]).skills).slice(), i = cur.indexOf(p[2]); if (el.checked && i < 0) cur.push(p[2]); if (!el.checked && i >= 0) cur.splice(i, 1); S.fr.sk[k] = cur; },
+    fsksave: function (p) { var r = byId(FD.requirements, p[0]), k = p[0] + "_" + p[1], s = stepOf(r, p[1]), list = S.fr.sk[k] || s.skills; add({ op: "factory.step.skills", req: p[0], step: p[1], skills: list, expect: { skills: s.skills } }, "Step " + p[1] + " 技能：" + (list.join("、") || "（無）")); delete S.fr.sk[k]; },
+    fsave: function (p) { var r = byId(FD.requirements, p[0]), s = stepOf(r, p[1]), t = S.fr.e[p[0] + "_" + p[1]]; if (t == null) t = r.docs[p[1]] || ""; if (!String(t).trim()) return toast("內容是空的"); add({ op: "factory.step.save", req: p[0], step: p[1], text: t, expect: { hash: s.hash } }, "存入 Step " + p[1] + " 文件"); delete S.fr.e[p[0] + "_" + p[1]]; },
+    ffinal: function (p) { add({ op: "factory.step.save", req: p, step: 6, from: "spec" }, "用最新的 Spec 產生 Final Spec"); },
+    fapprove: function (p) { var r = byId(FD.requirements, p[0]), o = { op: "factory.approve", req: p[0], gate: p[1] }; if (p[1] === "spec") o.expect = { hash: stepOf(r, 6).hash }; add(o, p[1] === "spec" ? "Approve Final Spec → 輸出到 Feature Map" : "Approve → 展開 Job Card 與 Timeline"); },
+    fqapick: function (p) { S.fr.a[p[0] + "_" + p[1]] = p[2]; },
+    fqaans: function (p) { var r = byId(FD.requirements, p[0]), q = byId(r.qa.map(function (x) { return { id: x.seq, q: x }; }), p[1]).q, a = (S.fr.a[p[0] + "_" + p[1]] != null ? S.fr.a[p[0] + "_" + p[1]] : (q.answer || "")).trim(); if (!a) return toast("請先輸入答案"); add({ op: "factory.qa.answer", req: p[0], seq: p[1], answer: a, expect: { answer: q.answer } }, "Q" + p[1] + " → " + a); delete S.fr.a[p[0] + "_" + p[1]]; },
+    fqaskip: function (p) { add({ op: "factory.qa.skip", req: p[0], seq: p[1] }, "略過 Q" + p[1]); },
+    fqaask: function (p) { form("新增問題", [{ k: "q", label: "問題", type: "textarea" }, { k: "opts", label: "選項（逗號分隔，可留空）" }, { k: "rec", label: "建議答案（可留空）" }], function (v) { if (!v.q) { toast("請填問題"); return false; } var o = { op: "factory.qa.ask", req: p, question: v.q }, ops = v.opts.split(/[,，]/).map(function (x) { return x.trim(); }).filter(Boolean); if (ops.length) o.options = ops; if (v.rec) o.recommend = v.rec; add(o, "新問題：" + v.q); }); },
+    facnew: function (p) { form("新增驗收標準", [{ k: "kind", label: "類型", type: "select", options: [{ v: "functional", l: "功能面" }, { v: "system", l: "系統面" }] }, { k: "text", label: "驗收標準", type: "textarea" }], function (v) { if (!v.text) { toast("請填內容"); return false; } add({ op: "factory.ac.add", req: p, kind: v.kind, text: v.text }, "新增驗收標準：" + v.text); }); },
+    facedit: function (p) { var r = byId(FD.requirements, p[0]), c = byId(r.criteria, p[1]); form("改 " + c.id, [{ k: "kind", label: "類型", type: "select", options: [{ v: "functional", l: "功能面" }, { v: "system", l: "系統面" }], value: c.kind }, { k: "text", label: "驗收標準", type: "textarea", value: c.text }], function (v) { var o = { op: "factory.ac.set", req: p[0], id: c.id, expect: {} }; if (v.text !== c.text) { o.text = v.text; o.expect.text = c.text; } if (v.kind !== c.kind) { o.kind = v.kind; o.expect.kind = c.kind; } if (!o.text && !o.kind) return; add(o, "改 " + c.id); }); },
+    facset: function (p) { add({ op: "factory.ac.set", req: p[0], id: p[1], status: p[2], expect: { status: p[3] } }, p[1] + " → " + { confirmed: "已確認", dropped: "丟棄", proposed: "待確認" }[p[2]]); },
+    facconfirm: function (p) { add({ op: "factory.ac.confirm", req: p, ids: "all" }, "確認全部驗收標準"); },
+    frvset: function (p) { add({ op: "factory.review.set", req: p[0], id: p[1], status: p[2], expect: { status: p[3] } }, "建議 #" + p[1] + " → " + { adopted: "採納", dismissed: "略過", open: "待處理" }[p[2]]); },
+    frvnew: function (p) { form("新增 review 建議", [{ k: "body", label: "建議", type: "textarea" }, { k: "sev", label: "程度", type: "select", options: [{ v: "must", l: "必改" }, { v: "should", l: "建議" }, { v: "nit", l: "小事" }], value: "should" }], function (v) { if (!v.body) { toast("請填建議"); return false; } add({ op: "factory.review.add", req: p, body: v.body, severity: v.sev, skill: "manual" }, "新增建議：" + v.body); }); },
     // 架構
     archnode: function (p) { S.archNode = S.archNode === p ? null : p; if (S.archNode && P.right !== "open") setP("right", "open"); },
     diff: function (p) { S.diff = p; if (p && P.right !== "open") setP("right", "open"); },
@@ -710,6 +901,6 @@
   function setBind(path, v) { var p = path.split("."), o = S; for (var i = 0; i < p.length - 1; i++) o = o[p[i]]; o[p[p.length - 1]] = v; }
   document.addEventListener("keydown", function (e) { if (e.key === "Escape" && S.drawer && !$over.firstChild) { S.drawer = false; draw(); } });
   B.on(function () { if (!$over.querySelector(".modal")) draw(); });
-  window.addEventListener("hashchange", function () { setP("page", route()); draw(); window.scrollTo(0, 0); $center.scrollTop = 0; });
+  window.addEventListener("hashchange", function () { setP("page", route()); draw(); window.scrollTo(0, 0); if (!S.didScroll) $center.scrollTop = 0; S.didScroll = false; });
   draw();
 })();

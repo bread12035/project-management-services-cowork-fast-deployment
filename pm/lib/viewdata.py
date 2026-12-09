@@ -4,6 +4,7 @@ from datetime import date, datetime, timedelta
 
 import common
 import dagcore
+import factorycore
 import ops_dag
 import ops_sdd
 import reportcore
@@ -309,5 +310,6 @@ def build_data(cx):
         "finished_sessions": done_sessions,
         "dag": dag, "sdd": _sdd(cx, dag), "arch": _arch(cx), "dream": dream, "report": report,
         "handoff": _handoff(cx, base["tasks"], report, dag, dream),
+        "factory": factorycore.build(cx, cfg, dag, base["tasks"]),
     })
     return base

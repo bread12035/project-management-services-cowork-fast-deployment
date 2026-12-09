@@ -52,7 +52,10 @@
       "review.approve": ["id"], "review.reject": ["id"], "domain.approve": ["id"], "advice.adopt": ["id"],
       "arch.reassess": [], "view.refresh": [], "report.refresh": [], "infra.apply": [], "infra.dismiss": [], "dag.commit": [],
       "dream.run": ["job"], "dream.job": ["id"], "asset.set": ["id"], "spec.expand": ["spec"], "spec.sync": [], "handoff.commit": ["to"],
-      "sdd.start": ["feature"], "arch.redraw": ["diagram"], "dag.tag": ["name"], "dag.restore": [], "handoff.confirm": ["id"] }[a.op];
+      "sdd.start": ["feature"], "factory.req.add": ["title"], "factory.req.set": ["id"], "factory.step.start": ["req", "step"], "factory.step.reopen": ["req", "step"], "factory.step.done": ["req", "step"],
+      "factory.step.run": ["req", "step"], "factory.step.skills": ["req", "step"], "factory.step.save": ["req", "step"], "factory.qa.answer": ["req", "seq"], "factory.qa.skip": ["req", "seq"],
+      "factory.qa.ask": ["req", "question"], "factory.ac.add": ["req", "text"], "factory.ac.set": ["req", "id"], "factory.ac.confirm": ["req"], "factory.ac.remove": ["req", "id"],
+      "factory.review.set": ["req", "id"], "factory.review.add": ["req", "body"], "factory.approve": ["req", "gate"], "arch.redraw": ["diagram"], "dag.tag": ["name"], "dag.restore": [], "handoff.confirm": ["id"] }[a.op];
     if (!keys) return false;
     return keys.every(function (k) { return JSON.stringify(a[k]) === JSON.stringify(b[k]); });
   }
@@ -73,7 +76,7 @@
     for (i = 0; i < L.length; i++) {
       if (!sameTarget(o, L[i])) continue;
       var cur = L[i];
-      if (o.op === "task.set" || o.op === "feature.set" || o.op === "asset.set" || o.op === "dream.job") {
+      if (o.op === "task.set" || o.op === "feature.set" || o.op === "asset.set" || o.op === "dream.job" || o.op === "factory.ac.set" || o.op === "factory.review.set" || o.op === "factory.req.set") {
         var exp = cur.expect || {}, k;
         for (k in (o.expect || {})) if (!(k in exp)) exp[k] = o.expect[k];       // 保留最早看到的舊值
         for (k in o) if (k !== "expect" && k !== "_label") cur[k] = o[k];
@@ -113,9 +116,11 @@
   P.json = function () { return JSON.stringify(this.batch(), null, 2); };
   // 貼給 Cowork 的整段文字
   P.prompt = function () {
-    var hasR = this.state.ops.some(function (o) { return /^(spec\.expand|view\.refresh|report\.refresh|handoff\.commit|dream\.run|arch\.reassess|arch\.redraw)$/.test(o.op); });
+    var hasR = this.state.ops.some(function (o) { return /^(spec\.expand|view\.refresh|report\.refresh|handoff\.commit|dream\.run|arch\.reassess|arch\.redraw|factory\.step\.(start|run|reopen)|factory\.approve|factory\.req\.add)$/.test(o.op); });
+    var fac = this.state.ops.some(function (o) { return /^factory\./.test(o.op); });
     return "請用 pm-crud 的 apply-batch 套用下面這份 pm-changes/1（用 python pm/skills/pm-crud/scripts/crud.py apply-batch，stdin 傳入）。" +
-      "套用完回報：實際改了什麼、被跳過的衝突、agent_todo" + (hasR ? "，並完成 agent_todo 裡的 R 類工作，最後重建畫面（view.refresh）" : "") + "。\n\n```json\n" + this.json() + "\n```";
+      "套用完回報：實際改了什麼、被跳過的衝突、agent_todo" + (hasR ? "，並完成 agent_todo 裡的 R 類工作，最後重建畫面（view.refresh）" : "") +
+      (fac ? "。其中有 Coding Factory 步驟的操作，agent_todo 的做法請讀 pm/skills/pm-factory/SKILL.md，並更新同一個 artifact" : "") + "。\n\n```json\n" + this.json() + "\n```";
   };
 
   // 複製：只在點擊事件中呼叫。clipboard 不可用時回傳 false，由畫面顯示可手動全選的文字框。

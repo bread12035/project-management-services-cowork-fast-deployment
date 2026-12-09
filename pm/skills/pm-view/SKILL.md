@@ -5,11 +5,13 @@ description: 重建專案管理畫面（看板、時程、DAG 等九頁）並更
 
 # pm-view：畫面
 
-畫面是 **唯讀快照**：九頁（看板、時程、需求 DAG、SDD Session、需求與設計、系統架構、Dreaming、交接、報告），外殼是暖紙 Ivory 三欄：左欄（導覽＋該頁檢視設定）、中欄、右欄詳情。要改東西，在畫面上操作會先放進**指令籃**，使用者複製 JSON 貼回 Cowork，由 pm-crud 套用。
+> Requirement Clarification 頁（原「需求與設計」）的 8 個步驟方塊與規則見 `pm-factory`；這裡只負責把 `.db` 畫出來。
+
+畫面是 **唯讀快照**：九頁（Requirement Clarification、看板、時程、需求 DAG、SDD Session、系統架構、Dreaming、交接、報告）；**每一頁上方都有 Coding Factory 的進度圖**（Step 1 – Step 8，進行中的節點會跳動，點節點回到 Requirement Clarification 的那一步）。header 是「Coding Factory: Project <專案名>, spec」（`pm/config.json` 的 `factory.header_prefix`／`phase`），外殼是暖紙 Ivory 三欄：左欄（導覽＋該頁檢視設定）、中欄、右欄詳情。要改東西，在畫面上操作會先放進**指令籃**，使用者複製 JSON 貼回 Cowork，由 pm-crud 套用。
 
 ## 流程
 1. `python pm/skills/pm-view/scripts/build_view.py` → `dist/view.html`（單一檔案，資料內嵌在 `<script id="pm-data">`；資料超過約 1.5MB 會警告，`--split` 另存 `dist/view-data.json` 供檢查）。
-2. 若有 artifact 功能，把 `dist/view.html` 發佈成 artifact（更新同一個，不要新開）。沒有就把檔案交給使用者用瀏覽器開。
+2. 若有 artifact 功能，把 `dist/view.html` 發佈成 artifact（更新同一個，不要新開；slug 記在 `pm/config.json` 的 `factory.artifact.slug`，用 `get_artifact` 取最新 version 當 `base_version`，再 `publish_files` 以 `index.html` 發佈）。沒有就把檔案交給使用者用瀏覽器開。
 3. 回報 `rev` 與產生時間；提醒畫面是 rev N 的快照。
 
 ## 何時要重建

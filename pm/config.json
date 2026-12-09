@@ -1,6 +1,6 @@
 {
-  "db": "project_A.db",
-  "project_name": "訂單通知服務",
+  "db": "coding_factory.db",
+  "project_name": "實作優化",
   "holidays": [],
   "backup_keep": 10,
   "completion_method": "average",
@@ -34,5 +34,87 @@
   "layout": {
     "left": "full",
     "right": "open"
+  },
+  "factory": {
+    "header_prefix": "Coding Factory",
+    "phase": "spec",
+    "max_criteria": 20,
+    "skill_catalog": [
+      {
+        "name": "grill-me",
+        "label": "grill-me",
+        "desc": "一次一題訪談，追問到沒有模糊地帶"
+      },
+      {
+        "name": "set-acceptance-criteria",
+        "label": "/set-acceptance-criteria",
+        "desc": "依 Goal／Context／Constraints 產生功能面與系統面驗收標準（feature list，最多 20 條）"
+      },
+      {
+        "name": "ryan-coding-skills",
+        "label": "ryan-coding-skills",
+        "desc": "需求→設計→開發→測試→驗證五階段流程"
+      },
+      {
+        "name": "plan-system-design",
+        "label": "plan-system-design",
+        "desc": "深模組、seam、鎖、快取、Outbox 等設計準則"
+      },
+      {
+        "name": "elephant-goldfish-doc-reviewer",
+        "label": "elephant-goldfish-doc-reviewer",
+        "desc": "全新 context 的唯讀審查者，五階段審設計文件"
+      },
+      {
+        "name": "diagram-design",
+        "label": "diagram-design",
+        "desc": "把架構圖、流程圖畫成 HTML／SVG"
+      },
+      {
+        "name": "flow-chart-drawing",
+        "label": "flow-chart-drawing",
+        "desc": "網格式流程／架構圖，動作寫在箭頭上"
+      },
+      {
+        "name": "code-sanity-security-check",
+        "label": "code-sanity-security-check",
+        "desc": "逐項 grill 完成標準、產生測試、Semgrep 與 security review"
+      }
+    ],
+    "step_skills": {
+      "1": [
+        "ryan-coding-skills"
+      ],
+      "2": [
+        "grill-me"
+      ],
+      "3": [
+        "set-acceptance-criteria"
+      ],
+      "4": [
+        "ryan-coding-skills"
+      ],
+      "5": [
+        "elephant-goldfish-doc-reviewer"
+      ],
+      "6": [
+        "ryan-coding-skills"
+      ],
+      "7": [
+        "plan-system-design",
+        "diagram-design"
+      ],
+      "8": [
+        "ryan-coding-skills"
+      ]
+    },
+    "first_requirement": {
+      "title": "優化 Coding Factory",
+      "body": ""
+    },
+    "artifact": {
+      "slug": "470613e0-1698-4ca9-802f-d213b59aa6d2",
+      "title": "Coding Factory: 實作優化"
+    }
   }
 }
