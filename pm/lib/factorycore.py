@@ -41,9 +41,73 @@ def _doc(path):
     return t if len(t) <= DOC_LIMIT else t[:DOC_LIMIT] + "\n... (too long, cut; read the file for the full text)"
 
 
+def _text_file(rel, name=None):
+    """(text, exists) of a file under the project root; the text is cut like the step documents."""
+    p = common.abspath(rel + (name or ""))
+    if not p.is_file():
+        return "", False
+    t = p.read_text(encoding="utf-8")
+    return (t if len(t) <= DOC_LIMIT else t[:DOC_LIMIT] + "\n... (too long, cut; read the file for the full text)"), True
+
+
+def code_data(cx, feats_view=None, tasks=None):
+    """Code, Code Review with Eng. and Skills Diagnosis pages (read-only). Empty when the database has no such tables."""
+    import ops_code
+    out = {"default_repo": None, "min_coverage": ops_code.MIN_COVERAGE, "features": [], "runs": [], "walkthroughs": [], "diagnoses": []}
+    try:
+        out["default_repo"] = ops_code.default_repo(cx)
+        nodes = (feats_view or {}).get("nodes", [])
+        fmap = {n["id"]: n for n in nodes}
+        tmap = {t["id"]: t for t in tasks or []}
+        parents = {n.get("parent_id") for n in nodes if n.get("parent_id")}
+        runs = common.fetch(cx, "SELECT * FROM cf_code_runs ORDER BY id DESC")
+        for r in runs:
+            r["results"] = common.jload(r["results"], None)
+        out["runs"] = runs
+        steps = {}
+        for rid, n, st in cx.execute("SELECT req_id, step, status FROM cf_steps"):
+            steps.setdefault(rid, {})[n] = st
+        for n in nodes:
+            fid = n["id"]
+            row = cx.execute("SELECT req_id, meta FROM cf_links WHERE kind='feature' AND ref=? ORDER BY rowid LIMIT 1", (fid,)).fetchone()
+            rid = row[0] if row else None
+            ac = common.jload(row[1], {}).get("ac", []) if row else []
+            sts = steps.get(rid, {})
+            pending = next((k for k in sorted(sts) if sts[k] != "done"), None)
+            deps = [{"id": d, "done": (fmap.get(d) or {}).get("status") == "done"} for d in n.get("deps", [])]
+            leaf = fid not in parents
+            lock = None
+            if rid is None:
+                lock = "Not part of a requirement's Feature Map"
+            elif pending:
+                lock = f"{rid} Step {pending} is not done yet"
+            elif leaf and any(not d["done"] for d in deps):
+                lock = "Needs " + ", ".join(d["id"] for d in deps if not d["done"]) + " first"
+            mine = [r for r in runs if r["feature_id"] == fid]
+            out["features"].append({
+                "id": fid, "title": n["title"], "status": n["status"], "parent": n.get("parent_id"), "leaf": leaf, "req": rid, "ac": ac, "deps": deps, "lock": lock,
+                "tasks": [{"id": t, "title": (tmap.get(t) or {}).get("title", ""), "status": (tmap.get(t) or {}).get("status", "")} for t in n.get("task_ids", [])],
+                "run": mine[0] if mine else None,
+                "upstream_changed": n["status"] == "done" and any(sts.get(k) == "stale" for k in (3, 6))})
+        for w in common.fetch(cx, "SELECT * FROM cf_walkthroughs ORDER BY scope"):
+            text, exists = _text_file(w["path"])
+            w["text"], w["exists"] = text, exists
+            w["modified"] = bool(exists and w["hash"] and common.file_hash(w["path"]) != w["hash"])
+            last = cx.execute("SELECT MAX(finished_at) FROM cf_code_runs WHERE feature_id=? AND status='passed'", (w["scope"],)).fetchone()[0] if w["scope"] != "project" else None
+            w["stale"] = bool(last and last > w["updated_at"])
+            out["walkthroughs"].append(w)
+        for d in common.fetch(cx, "SELECT * FROM cf_skill_diagnoses ORDER BY CAST(substr(id,4) AS INTEGER) DESC"):
+            d["source"], _ = _text_file(d["path"], "source.md")
+            d["diagnosis"], _ = _text_file(d["path"], "diagnosis.md")
+            out["diagnoses"].append(d)
+    except sqlite3.OperationalError:
+        pass
+    return out
+
+
 def build(cx, cfg, feats_view=None, tasks=None):
     """Data for the view. An older database without the cf_* tables gets an empty result so the view still opens."""
-    out = {"meta": meta(cfg), "requirements": []}
+    out = {"meta": meta(cfg), "requirements": [], "code": code_data(cx, feats_view, tasks)}
     try:
         reqs = common.fetch(cx, "SELECT * FROM cf_requirements ORDER BY CAST(substr(id,3) AS INTEGER)")
     except sqlite3.OperationalError:

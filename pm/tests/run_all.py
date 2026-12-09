@@ -613,7 +613,7 @@ def test_t44_view_layout_rules():
         ok(f'"{ev}"' in js, f"board drag and drop needs the {ev} handler")
     ok('draggable="true"' in js and "data-col" in js, "cards are draggable and columns are drop targets")
     pages = re.search(r"var PAGES = \[(.*?)\];", js, re.S).group(1)
-    eq(re.findall(r'\["(\w+)", "', pages), ["req", "features", "main", "timeline", "arch", "report", "handoff"], "page order: Requirement Clarification first")
+    eq(re.findall(r'\["(\w+)", "', pages), ["req", "features", "main", "timeline", "code", "walk", "diag", "arch", "report", "handoff"], "page order: Requirement Clarification first, then the new Code pages after Timeline")
 
 
 def _launch(p):
@@ -1281,6 +1281,31 @@ def test_t63_code_ops_by_basket_path():
     rc, res = j("crud", r, "apply-batch", stdin=batch([{"op": "factory.code.start", "feature": "F1-1"}], bid="B-code-3"))
     eq((res["status"], _db(r, "SELECT COUNT(*) FROM cf_code_runs")[0][0]), ("already_applied", 1), "the same batch_id twice is applied once")
 
+
+def _node_ready():
+    node = shutil.which("node")
+    if not node:
+        print("   (skipped: no node)")
+        return None
+    npm = shutil.which("npm")
+    modpath = subprocess.run([npm, "root", "-g"], capture_output=True, text=True).stdout.strip() if npm else ""
+    probe = subprocess.run([node, "-e", "require('playwright')"], capture_output=True, text=True, env=dict(os.environ, NODE_PATH=modpath))
+    if probe.returncode:
+        print("   (skipped: no playwright)")
+        return None
+    return node, modpath
+
+
+def test_t64_code_pages_ui():
+    nm = _node_ready()
+    if not nm:
+        return
+    node, modpath = nm
+    for mode, maker in (("empty", fresh_factory), ("full", built_factory)):
+        r = maker()
+        p = subprocess.run([node, str(REPO / "pm/tests/ui_code.js"), str(r), PY] + (["empty"] if mode == "empty" else []), capture_output=True, text=True,
+                           env=dict(os.environ, NODE_PATH=modpath), timeout=300)
+        ok(p.returncode == 0, f"Code pages UI ({mode}) failed:\n" + p.stdout[-2500:] + p.stderr[-500:])
 
 
 def main():

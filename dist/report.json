@@ -1,16 +1,16 @@
 {
   "as_of": "2026-12-09",
   "kpi": {
-    "completion": 36,
+    "completion": 92,
     "method": "average",
-    "completion_average": 36,
-    "completion_weighted": 38,
+    "completion_average": 92,
+    "completion_weighted": 94,
     "total": 25,
-    "done": 9,
+    "done": 23,
     "review": 0,
     "expected_finish": "2027-01-14",
     "on_track": true,
-    "risks": 16
+    "risks": 2
   },
   "stages": [
     {
@@ -29,10 +29,10 @@
     },
     {
       "stage": "Build",
-      "pct": 38,
+      "pct": 92,
       "n": 13,
-      "pct_average": 38,
-      "pct_weighted": 42
+      "pct_average": 92,
+      "pct_weighted": 94
     },
     {
       "stage": "Refactor",
@@ -43,10 +43,10 @@
     },
     {
       "stage": "Test",
-      "pct": 22,
+      "pct": 100,
       "n": 9,
-      "pct_average": 22,
-      "pct_weighted": 18
+      "pct_average": 100,
+      "pct_weighted": 100
     },
     {
       "stage": "Verify",
@@ -57,118 +57,6 @@
     }
   ],
   "risks": [
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-110"
-      ],
-      "title": "T-110 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-111"
-      ],
-      "title": "T-111 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-112"
-      ],
-      "title": "T-112 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-113"
-      ],
-      "title": "T-113 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-114"
-      ],
-      "title": "T-114 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-115"
-      ],
-      "title": "T-115 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-116"
-      ],
-      "title": "T-116 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-117"
-      ],
-      "title": "T-117 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-118"
-      ],
-      "title": "T-118 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-119"
-      ],
-      "title": "T-119 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-120"
-      ],
-      "title": "T-120 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-121"
-      ],
-      "title": "T-121 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-122"
-      ],
-      "title": "T-122 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-123"
-      ],
-      "title": "T-123 has no owner",
-      "detail": "Please assign an owner."
-    },
     {
       "rule": "no_owner",
       "tasks": [
@@ -273,7 +161,5 @@
     }
   ],
   "advice": [],
-  "next": [
-    "When T-118 is done, let the owner start T-119 診斷測試：每次一筆、原 skill 檔 hash 不變"
-  ]
+  "next": []
 }
