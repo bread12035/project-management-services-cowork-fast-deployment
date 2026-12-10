@@ -47,7 +47,7 @@ def fresh_factory():
     shutil.copytree(REPO, d / "r", ignore=shutil.ignore_patterns(".git", "backups", "dist", "__pycache__", "factory"))
     root = d / "r"
     shutil.rmtree(root / "specs" / "factory", ignore_errors=True)
-    for d in ("walkthroughs", "skill-diagnoses", "red-team", "codegraph"):                              # generated output of the live project, not part of a fresh one
+    for d in ("walkthroughs", "skill-diagnoses", "red-team", "codegraph", "debug", "comparisons", "pack"):                              # generated output of the live project, not part of a fresh one
         shutil.rmtree(root / "specs" / d, ignore_errors=True)
     (root / "coding_factory.db").unlink(missing_ok=True)
     rc, out, err = run("init", root, "--factory")
@@ -1426,6 +1426,64 @@ def test_t67_error_analysis_ops():
     eq([o["op"] for o in out["ops"]], ["factory.comparison.request"])
     rc, res2 = j("crud", r, "apply-batch", stdin=batch([{"op": "factory.debuglog.request", "log": "boom", "repo": "/x"}], bid="B-dl-1"))
     eq((res2["status"], res2["agent_todo"][0]["op"]), ("applied", "factory.debuglog"))
+
+
+def _fake_pack(name="demo"):
+    """A package in the pack-deploy-to-onprem format (markers only; the real skill output has the same envelope)."""
+    import hashlib
+    tool = "# expand_deploy.py (test copy)\nprint('expand')\n"
+    pkg = (f"# {name} - package\n\n<!--EXPAND_DEPLOY:MANIFEST-->\n```\n{{}}\n```\n\n### a.py\n"
+           "<!--EXPAND_DEPLOY:FILE {\"path\":\"a.py\"}-->\n```\nprint(1)\n```\n\n"
+           f"<!--EXPAND_DEPLOY:BOOTSTRAP {{\"file\":\"expand_deploy.py\",\"sha256\":\"{hashlib.sha256(tool.encode()).hexdigest()}\"}}-->\n"
+           "<!--EXPAND_DEPLOY:END {\"files\":1}-->\n")
+    return pkg, tool
+
+
+def test_t68_handoff_pack_ops():
+    """Handoff: the codebase is packed by the pack-deploy-to-onprem skill; the two files are stored and shown."""
+    import hashlib
+    r = built_factory()
+    F = lambda *a, **k: fj(r, *a, **k)
+    rv = rev(r)
+    rc, out = F("pack-request")
+    todo = out["agent_todo"][0]
+    eq((todo["op"], todo["load_skills"]), ("factory.pack", ["pack-deploy-to-onprem"]))
+    ok("ask" in todo, "no project folder -> the todo tells Claude to ask, not guess")
+    ok("verified" in todo["how"] and "Never paste secret values" in todo["how"] and "--run-steps" in todo["how"], "the instructions keep the skill's safety rules")
+    rc, out = F("pack-request", "--project", "/work/app")
+    eq(("ask" in out["agent_todo"][0], out["agent_todo"][0]["project"]), (False, "/work/app"))
+    eq(rev(r), rv, "a request writes no data")
+    pkg, tool = _fake_pack()
+    (r / "demo-package.md").write_text(pkg, encoding="utf-8")
+    (r / "expand_deploy.py").write_text(tool, encoding="utf-8")
+    meta = r / "sum.json"
+    sha = hashlib.sha256(pkg.encode()).hexdigest()
+    meta.write_text(json.dumps({"files": 1, "sha256": sha, "excluded": [".env"], "redacted_placeholders": ["SECRET_1"], "db": "schema", "deploy_steps": ["init::python3 init.py"], "warnings": []}), encoding="utf-8")
+    rc, out = F("pack-save", "--name", "demo", "--package", str(r / "demo-package.md"), "--expand", str(r / "expand_deploy.py"), "--meta", str(meta))
+    eq(out["outputs"][0]["id"], "PK-1")
+    eq((r / "specs/pack/PK-1/demo-package.md").read_text(encoding="utf-8"), pkg)
+    eq((r / "specs/pack/PK-1/expand_deploy.py").read_text(encoding="utf-8"), tool)
+    m = json.loads((r / "specs/pack/PK-1/meta.json").read_text(encoding="utf-8"))
+    eq((m["sha256"], m["files"], m["redacted"], m["excluded"]), (sha, 1, ["SECRET_1"], [".env"]))
+    rc, out = F("pack-save", "--name", "demo", "--package", str(r / "demo-package.md"), "--expand", str(r / "expand_deploy.py"))
+    eq(out["outputs"][0]["id"], "PK-2", "every save is its own package")
+    # refusals
+    (r / "other.py").write_text("print('different tool')\n", encoding="utf-8")
+    ok("does not belong" in fails(r, "pack-save", "--name", "demo", "--package", str(r / "demo-package.md"), "--expand", str(r / "other.py")), "an expander that does not match the package is refused")
+    (r / "plain.md").write_text("# just a doc\n", encoding="utf-8")
+    ok("MANIFEST" in fails(r, "pack-save", "--name", "demo", "--package", str(r / "plain.md"), "--expand", str(r / "expand_deploy.py")), "a file that is not a package is refused")
+    meta.write_text(json.dumps({"sha256": "0" * 64}), encoding="utf-8")
+    ok("sha256" in fails(r, "pack-save", "--name", "demo", "--package", str(r / "demo-package.md"), "--expand", str(r / "expand_deploy.py"), "--meta", str(meta)), "a changed text (sha256 differs) is refused")
+    ok("name" in fails(r, "pack-save", "--name", "../x", "--package", str(r / "demo-package.md"), "--expand", str(r / "expand_deploy.py")), "a name cannot escape the folder")
+    eq(sorted(p.name for p in (r / "specs/pack").iterdir()), ["PK-1", "PK-2"], "refused saves leave nothing behind")
+    data = json.loads(subprocess.run([PY, "-c", "import sys; sys.path.insert(0, 'pm/lib'); import common, viewdata, json; cx = common.connect(); print(json.dumps(viewdata.build_data(cx)['factory']['code']['pack']))"],
+                                     capture_output=True, text=True, cwd=r, env=dict(os.environ, PM_ROOT=str(r), PYTHONIOENCODING="utf-8")).stdout)
+    eq([x["id"] for x in data["runs"]], ["PK-2", "PK-1"])
+    ok(data["runs"][0]["package"] == pkg and data["runs"][0]["expand"] == tool, "the newest package carries both file texts")
+    ok(data["runs"][1]["package"] is None, "older packages carry only their summary")
+    rc, out = F("parse", "pack for on-prem\nhandoff")
+    eq([o["op"] for o in out["ops"]], ["factory.pack.request"] * 2)
+    ok("specs/pack/" in (REPO / ".gitignore").read_text(encoding="utf-8"), "packages are git-ignored (they hold the whole codebase)")
 
 
 def test_t63_code_ops_by_basket_path():

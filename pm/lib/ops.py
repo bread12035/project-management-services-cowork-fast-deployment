@@ -54,7 +54,7 @@ def need(o, *keys):
 
 
 def load_all():
-    import ops_task, ops_feature, ops_arch, ops_factory, ops_code, ops_redteam, ops_errors  # noqa: F401,E401  (registers the ops)
+    import ops_task, ops_feature, ops_arch, ops_factory, ops_code, ops_redteam, ops_errors, ops_pack  # noqa: F401,E401  (registers the ops)
 
 
 def _retry_id(bid):

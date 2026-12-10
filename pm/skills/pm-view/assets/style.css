@@ -126,14 +126,12 @@ th { text-align: left; font-size: 12px; background: var(--col); padding: 8px 10p
 
 /* ---------- timeline ---------- */
 .tl { background: var(--card); border: 1px solid var(--border); border-radius: 14px; overflow: hidden; min-width: 1300px; }
-.trow { display: grid; grid-template-columns: 64px 200px 76px 92px 64px 56px 56px 56px 64px 72px minmax(500px, 1fr); height: 48px; border-top: 1px solid var(--border); font-size: 13px; align-items: stretch; cursor: pointer; }
+.trow { display: grid; grid-template-columns: 64px 200px 76px 92px 64px 56px 56px 56px 64px minmax(500px, 1fr); height: 48px; border-top: 1px solid var(--border); font-size: 13px; align-items: stretch; cursor: pointer; }
 .trow.th { height: 44px; background: var(--col); font-size: 12px; font-weight: 700; border-top: 0; cursor: default; }
 .trow[aria-selected="true"] { background: var(--accent-soft); }
 .trow > div { display: flex; align-items: center; padding: 0 8px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .trow .rowbtn { all: unset; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-height: 44px; display: flex; align-items: center; width: 100%; }
 .trow .rowbtn:focus-visible { outline: 2px solid var(--accent); }
-.trow .hoc { padding: 0; } .trow .hoc a { display: flex; align-items: center; justify-content: center; width: 100%; height: 100%; color: var(--accent-text); font-weight: 700; text-decoration: none; }
-.trow .hoc a:hover { background: var(--hover); }
 .gcell { position: relative; border-left: 1px solid var(--border); padding: 0 !important; display: block !important; }
 .gcell .gb { position: absolute; top: 14px; height: 20px; border-radius: 4px; background: var(--ring); overflow: hidden; }
 .gcell .gb i { display: block; height: 100%; background: var(--accent); } .gcell .gb.done { background: var(--ok); } .gcell .gb.done i { background: var(--ok); }
@@ -266,6 +264,9 @@ th { text-align: left; font-size: 12px; background: var(--col); padding: 8px 10p
 details > summary { cursor: pointer; margin: 6px 0; }
 .skillcard.pick { text-align: left; font: inherit; color: var(--text); cursor: pointer; width: 100%; margin-bottom: 6px; } .skillcard.pick.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
 
+/* Handoff: the two packed files */
+.packfile { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; } .packfile > .sh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.packbox { font-family: var(--mono); font-size: 12px; line-height: 1.4; white-space: pre; overflow: auto; min-height: 180px; max-height: 320px; }
 /* Error Analysis cards */
 .ecard { border: 1px solid var(--border); border-radius: 14px; background: var(--card); padding: 14px 18px 16px; margin: 0 0 18px; display: flex; flex-direction: column; gap: 8px; }
 .ecard > .sh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .ecard > .sh h2 { font-size: 18px; }

@@ -5,6 +5,8 @@ description: Hand a task or feature to Claude Code or a colleague as a handoff/3
 
 # pm-handoff: handoff
 
+> The Handoff page no longer uses this packet path: it packs the codebase with the `pack-deploy-to-onprem` skill (see `pm-factory/references/code-pages.md`). This skill and `handoff.py` remain for the older git-style packets.
+
 Specs, the Feature Map slice, review findings and decisions travel between Cowork, Claude Code and colleagues as **handoff/3 packets** (like a git commit: stream, parent, `body_hash`). A packet is **text**: paste the whole block, no shared file system needed.
 
 ## Send (Cowork -> Code / colleague)

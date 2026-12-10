@@ -70,7 +70,7 @@
   function load(n, def) { try { var s = ST.get(KEYP(n)); if (s) return JSON.parse(s); } catch (e) { /* ignore */ } return def; }
   function save(n, v) { try { ST.set(KEYP(n), JSON.stringify(v)); } catch (e) { /* ignore */ } }
   var DEF = { page: "req", req: "", left: "full", right: "open", group: "status", stage: "all", owner: "all", showPct: true, showSpec: true,
-    tlRange: "all", tlPrereq: true, tlMine: false, fmView: "map", fmStatus: "all", fmHideDone: false, hScn: "task", algo: "", showRem: false, codeHideDone: false };
+    tlRange: "all", tlPrereq: true, tlMine: false, fmView: "map", fmStatus: "all", fmHideDone: false, algo: "", showRem: false, codeHideDone: false };
   var saved = load("prefs", null), P = {}, k0;
   for (k0 in DEF) P[k0] = saved && saved[k0] !== undefined && typeof saved[k0] === typeof DEF[k0] ? saved[k0] : DEF[k0];
   if (!(saved && (saved.left === "full" || saved.left === "rail"))) P.left = (CFG.layout && CFG.layout.left) || "full";
@@ -89,7 +89,7 @@
   // ---------- transient state (not saved) ----------
   var firstPend = D.tasks.filter(function (t) { return t.approval === "pending"; })[0] || D.tasks[0] || {};
   var S = { sel: { main: firstPend.id, timeline: firstPend.id, features: (F.roots || [])[0], code: null, walk: "project", diag: null, red: null, redScope: "project", cg: null, dl: null, cp: null }, codeRepo: "", dlRepo: "", dlLog: "", cpRepo: "",
-    shift: 3, fsel: 0, scrollTo: 0, archNode: null, diff: null, h: { to: (D.handoff.receivers[0] || {}).id || "", note: "", stack: false, preview: false }, sent: false, drawer: false, drag: null };
+    shift: 3, fsel: 0, scrollTo: 0, archNode: null, diff: null, packProject: "", drawer: false, drag: null };
   function route() { var r = (location.hash || "").replace(/^#\/?/, ""); return PG[r] ? r : (PG[P.page] ? P.page : "req"); }
 
   // ---------- form modal ----------
@@ -153,7 +153,7 @@
       fld("approval", "Approval", "select", o.approval, ["none", "pending", "approved"]) + fld("title", "Title", "text", o.title) + "</div>" +
       '<div class="row" style="margin-top:8px"><button class="btn pri" data-m="save">Save changes</button><label class="sr-only" for="f_dep">Add prerequisite</label><select id="f_dep" data-sel="dep"><option value="">+ Prerequisite…</option>' + others.map(function (x) { return '<option value="' + x.id + '">' + x.id + " " + esc(x.title) + "</option>"; }).join("") + "</select></div>" +
       '<div class="row">Push back <input data-days aria-label="Working days" type="number" value="1" style="width:72px"> working days <button class="btn sm" data-m="shift">Push back (moves followers)</button><button class="btn sm" data-m="early">Pull forward</button><span class="sp"></span>' +
-      (o.handoff_state === "pending" ? '<button class="btn sm" data-m="confirm">Confirm handoff</button>' : "") + '<button class="btn sm" data-m="remove">Delete</button></div></div></div>';
+      '<button class="btn sm" data-m="remove">Delete</button></div></div></div>';
     $over.innerHTML = h;
     var root = $over.firstChild;
     root.addEventListener("change", function (e) { if (e.target.getAttribute("data-sel") === "dep" && e.target.value) { add({ op: "dep.add", task: id, after: e.target.value }, id + " prerequisite + " + e.target.value); closeModal(); } });
@@ -165,7 +165,6 @@
       var days = parseInt(root.querySelector("[data-days]").value, 10) || 0;
       if (m === "shift" || m === "early") { add({ op: "task.shift", id: id, days: m === "shift" ? days : -days }, id + (m === "shift" ? " pushed back " : " pulled forward ") + days + " working days"); return closeModal(); }
       if (m === "remove") { add({ op: "task.remove", id: id, confirm: true }, "Delete " + id); return closeModal(); }
-      if (m === "confirm") { add({ op: "handoff.confirm", id: id }, id + " handoff confirmed"); return closeModal(); }
       if (m === "save") {
         var op = { op: "task.set", id: id, expect: {} }, n = 0, parts = [];
         ["status", "pct", "stage", "owner", "start_date", "end_date", "approval", "title"].forEach(function (k) {
@@ -238,13 +237,13 @@
       var field = P.group === "stage" ? "stage" : "status";
       h += '<div class="kv"><div>Status</div><div>' + stChip(t.status) + "</div><div>Owner</div><div>" + esc(t.owner || "-") + "</div><div>Due</div><div>" + md(t.end_date) + "</div><div>Progress</div><div>" + t.pct + "%</div><div>Spec</div><div class=\"mono\">" + esc(t.spec_id || "-") + "</div><div>Features</div><div>" + (fs.map(function (f) { return '<a href="#features" ' + A("selFeat", f.id) + ">" + esc(f.id) + "</a>"; }).join(", ") || "-") + "</div></div>";
       h += '<label class="fld">Move to (same as dragging)<select ' + A("moveTask", [t.id, field]) + ">" + moveOptions(field).map(function (o) { return '<option value="' + esc(o[0]) + '"' + (t[field] === o[0] ? " selected" : "") + ">" + esc(o[1]) + "</option>"; }).join("") + "</select></label>";
-      h += '<div class="row">' + (t.approval === "pending" ? '<button class="btn pri" ' + A("approve", t.id) + ">Approve</button>" : "") + '<a class="btn" href="#handoff" ' + A("gohand", "task") + ">Hand off</a></div>";
+      h += '<div class="row">' + (t.approval === "pending" ? '<button class="btn pri" ' + A("approve", t.id) + ">Approve</button>" : "") + "</div>";
     } else {
       var deps = (t.deps || []).join(", ") || "-";
       h += '<div class="kv"><div>Owner</div><div>' + esc(t.owner || "-") + "</div><div>Needs</div><div>" + esc(deps) + "</div><div>Start</div><div>" + md(t.start_date) + "</div><div>End</div><div>" + md(t.end_date) + "</div><div>Working days</div><div>" + t.workdays + "</div><div>Done</div><div>" + t.pct + "%</div></div>";
       var so = { op: "task.shift", id: t.id, days: S.shift, expect: { end_date: db.end_date } };
       h += '<div class="rt-h">Push back</div>' + segCtl("Days", "setShift", S.shift, [[-1, "-1 day"], [1, "+1 day"], [3, "+3 days"]]) +
-        '<div class="row"><button class="btn pri" ' + A("addop", [so, t.id + (S.shift > 0 ? " pushed back " : " pulled forward ") + Math.abs(S.shift) + " working days"]) + '>Add to basket</button><a class="btn" href="#handoff" ' + A("gohand", "task") + ">Hand off</a></div>";
+        '<div class="row"><button class="btn pri" ' + A("addop", [so, t.id + (S.shift > 0 ? " pushed back " : " pulled forward ") + Math.abs(S.shift) + " working days"]) + '>Add to basket</button></div>';
     }
     return h + '<div class="row"><button class="btn sm" ' + A("taskedit", t.id) + ">Edit fields…</button></div>" + noteBox(t.id);
   }
@@ -268,14 +267,14 @@
       for (var d = w.a; d <= w.b; d += 7) if (Math.abs(d - w.today) > 3) ticks += '<span style="left:' + (pc(d) + 0.5).toFixed(2) + '%">' + dstr(d) + "</span>";
       if (w.today >= w.a && w.today <= w.b) ticks += '<span class="tdy" style="left:' + (pc(w.today) - 0.8).toFixed(2) + '%">' + dstr(w.today) + " today</span>";
       var grid = "repeating-linear-gradient(90deg, var(--border) 0, var(--border) 1px, transparent 1px, transparent " + (7 / N * 100).toFixed(4) + "%)";
-      var h = '<div class="scrollx"><div class="tl" role="table" aria-label="Task timeline"><div class="trow th" role="row"><div>ID</div><div>Task</div><div>Stage</div><div>Owner</div><div>Needs</div><div>Start</div><div>End</div><div>Days</div><div>Done</div><div>Handoff</div><div class="gcell"><div class="gscale">' + ticks + "</div></div></div>";
+      var h = '<div class="scrollx"><div class="tl" role="table" aria-label="Task timeline"><div class="trow th" role="row"><div>ID</div><div>Task</div><div>Stage</div><div>Owner</div><div>Needs</div><div>Start</div><div>End</div><div>Days</div><div>Done</div><div class="gcell"><div class="gscale">' + ticks + "</div></div></div>";
       h += rows.map(function (t) {
         var s = Math.max(w.a, dnum(t.start_date)), e = Math.min(w.b, dnum(t.end_date)), done = t.pct === 100;
-        return '<div class="trow" role="row" aria-selected="' + (S.sel.timeline === t.id) + '" data-row="' + t.id + '"><div class="mono">' + t.id + (CH[t.id] ? '<span class="newdot"></span>' : "") + '</div><div><button class="rowbtn" aria-pressed="' + (S.sel.timeline === t.id) + '" ' + A("selTask", ["timeline", t.id]) + ">" + esc(t.title) + "</button></div><div>" + chip(t.stage, STAGE_CHIP[t.stage]) + "</div><div>" + esc(t.owner || "-") + "</div><div>" + esc((t.deps || []).join(", ") || "-") + "</div><div>" + md(t.start_date) + "</div><div>" + md(t.end_date) + "</div><div>" + t.workdays + "</div><div>" + t.pct + '%</div><div class="hoc"><a href="#handoff" ' + A("gohand", "task") + ">Hand off</a></div>" +
+        return '<div class="trow" role="row" aria-selected="' + (S.sel.timeline === t.id) + '" data-row="' + t.id + '"><div class="mono">' + t.id + (CH[t.id] ? '<span class="newdot"></span>' : "") + '</div><div><button class="rowbtn" aria-pressed="' + (S.sel.timeline === t.id) + '" ' + A("selTask", ["timeline", t.id]) + ">" + esc(t.title) + "</button></div><div>" + chip(t.stage, STAGE_CHIP[t.stage]) + "</div><div>" + esc(t.owner || "-") + "</div><div>" + esc((t.deps || []).join(", ") || "-") + "</div><div>" + md(t.start_date) + "</div><div>" + md(t.end_date) + "</div><div>" + t.workdays + "</div><div>" + t.pct + "%</div>" +
           '<div class="gcell" style="background:' + grid + '">' + '<div class="gb' + (done ? " done" : "") + (pre.indexOf(t.id) >= 0 ? " pre" : "") + '" style="left:' + pc(s).toFixed(3) + "%;width:" + ((e - s + 1) / N * 100).toFixed(3) + '%"><i style="width:' + t.pct + '%"></i></div>' +
           (w.today >= w.a && w.today <= w.b ? '<div class="today" style="left:' + pc(w.today).toFixed(3) + '%"></div>' : "") + "</div></div>";
       }).join("") + "</div></div>";
-      return h + '<p class="hint">The table comes from the start date, end date and prerequisite fields in the database; the bars are computed, never drawn by hand. "Hand off" on a row packs that task, its prerequisites and its schedule for someone else.</p>';
+      return h + '<p class="hint">The table comes from the start date, end date and prerequisite fields in the database; the bars are computed, never drawn by hand. Click a row to see its details on the right.</p>';
     },
     right: function () { var t = task(S.sel.timeline) || D.tasks[0]; return t ? taskPane(eff(t), "timeline") : ""; }
   };
@@ -329,7 +328,7 @@
       h += '<div class="rt-h">Tasks (' + f.n_done + "/" + f.n_tasks + ' done)</div>' + (tl.length ? tl.map(function (t) { return '<div class="li"><a href="#main" ' + A("selTask", ["main", t.id]) + ">" + t.id + '</a><span class="sm13" style="flex:1">' + esc(t.title) + "</span>" + stChip(t.status) + (f.own_tasks.indexOf(t.id) >= 0 ? '<button class="btn sm" ' + A("unlinkTask", [f.id, t.id]) + ' aria-label="Unlink ' + t.id + '">✕</button>' : "") + "</div>"; }).join("") : '<div class="hint">No tasks linked yet.</div>');
       if (kids.length) h += '<div class="rt-h">Sub-features</div>' + kids.map(function (k) { return '<div class="li"><a href="#features" ' + A("selFeat", k.id) + ">" + esc(k.id) + '</a><span class="sm13" style="flex:1">' + esc(k.title) + "</span>" + fChip(k.status) + "</div>"; }).join("");
       h += '<div class="rt-h">Actions</div><div class="row"><button class="btn sm" ' + A("addSub", f.id) + ">+ Sub-feature</button><button class=\"btn sm\" " + A("addDep", f.id) + ">+ Needs…</button><button class=\"btn sm\" " + A("linkTask", f.id) + ">Link task…</button></div>" +
-        '<div class="row"><a class="btn sm" href="#handoff" ' + A("gohand", "feature") + ">Hand off</a><button class=\"btn sm\" " + A("featRemove", f.id) + ">Delete</button></div>";
+        '<div class="row"><button class="btn sm" ' + A("featRemove", f.id) + ">Delete</button></div>";
       return h + noteBox(f.id);
     }
   };
@@ -571,37 +570,49 @@
     }
   };
 
-  // ---------- page: Handoff ----------
-  function stagedIds(scn, sc) { var all = load("handoff:stage", {}); return all[scn] || sc.items.map(function (i) { return i.id; }); }
-  function setStaged(scn, ids) { var all = load("handoff:stage", {}); all[scn] = ids; save("handoff:stage", all); }
-  function hScn() { return D.handoff.scenarios[P.hScn] ? P.hScn : (D.handoff.scenarios.task ? "task" : Object.keys(D.handoff.scenarios)[0]); }
+  // ---------- page: Handoff (pack the codebase with /pack-deploy-to-onprem; the two output files are shown here to copy) ----------
+  function packRuns() { return (CD.pack && CD.pack.runs) || []; }
+  function fmtBytes(n) { return n >= 1048576 ? (n / 1048576).toFixed(1) + " MB" : Math.max(1, Math.round(n / 1024)) + " KB"; }
+  function packFile(title, name, text, key, note) {
+    return '<div class="packfile"><div class="sh"><h2>' + esc(title) + '</h2><span class="mono small">' + esc(name) + "</span>" + chip(fmtBytes(new Blob([text]).size), "gray") + '<span class="sp"></span><button class="btn pri" ' + A("copyPack", key) + ">Copy</button></div>" +
+      (note ? '<div class="small mute">' + note + "</div>" : "") + '<textarea class="packbox" readonly rows="12" aria-label="' + esc(name) + '" spellcheck="false">' + esc(text) + "</textarea></div>";
+  }
   var HAND = {
-    head: function () { return { title: "Handoff", sub: "Hand a task or a feature to a colleague or a Claude agent. The system prepares a packet, you confirm and send it, and it is only done when the other side confirms.", act: "" }; },
-    left: function () { return setH("Hand off a") + ["task", "feature"].filter(function (k) { return D.handoff.scenarios[k]; }).map(function (k) { return '<button class="btn' + (hScn() === k ? " on" : "") + '" style="justify-content:flex-start;width:100%" aria-pressed="' + (hScn() === k) + '" ' + A("setScn", k) + ">" + esc(D.handoff.scenarios[k].label) + "</button>"; }).join(""); },
+    head: function () {
+      return { title: "Handoff", sub: "Pack the codebase into one md file plus expand_deploy.py, copy both, and carry them into the company network. Claude runs /pack-deploy-to-onprem in the chat; the two output files appear here.",
+        act: '<button class="btn" ' + A("setRepo") + ">Set default repo</button>" };
+    },
+    left: function () {
+      return '<div class="small mute" style="margin-bottom:6px">How it works</div><ol class="small" style="margin:0 0 8px;padding-left:18px"><li>Press Pack codebase</li><li>Answer Claude\'s security questions in the chat</li><li>Copy the two files below</li><li>Put them in one folder in the company network</li></ol>' +
+        '<div class="hint">The pack lists what it left out or masked, and the scan is a heuristic: read it before you carry the files anywhere.</div>';
+    },
     center: function () {
-      var H = D.handoff, scn = hScn(), sc = H.scenarios[scn]; if (!sc) return '<section class="sec"><div class="empty">Nothing to hand off.</div></section>';
-      var ids = stagedIds(scn, sc), rs = H.remote_status || {}, rc = rs.code || {}, pending = D.tasks.filter(function (t) { return t.handoff_state === "pending"; });
-      var h = '<section class="sec" aria-label="Handoff packet"><div class="sh"><h2>' + esc(sc.title) + "</h2>" + (D.sample ? chip("Sample data") : "") + '</div><div class="small mute">' + esc(sc.sub) + '</div><div class="rt-h">Packet contents (click to include or leave out)</div><div class="col">' +
-        sc.items.map(function (i) { var on = ids.indexOf(i.id) >= 0; return '<button class="item' + (on ? "" : " off") + '" aria-pressed="' + on + '" ' + A("hitem", [scn, i.id]) + '><span class="bx" aria-hidden="true">' + (on ? "✓" : "") + '</span><span class="tx"><b>' + esc(i.title) + "</b><span>" + esc(i.desc) + "</span></span>" + chip(i.chip) + "</button>"; }).join("") +
-        '</div><div class="rt-h">Generated handoff note (preview)</div><div class="preview">' + esc(sc.preview.join("\n")) + "</div></section>";
-      h += '<section class="sec" aria-label="Status"><div class="sh"><h2>Submission status</h2>' + chip("ahead " + (rc.ahead || 0) + " · behind " + (rc.behind || 0) + (rc.acked ? " · last ack " + rc.acked : " · no ack yet")) + "</div>" +
-        (H.outbox_unacked.length ? H.outbox_unacked.map(function (o) { return '<div class="inner"><div class="row"><b class="mono small">' + esc(o.file) + '</b><span class="sp"></span><button class="btn sm" ' + A("copypk", o.file) + ">Copy packet</button></div></div>"; }).join("") : '<div class="hint">No packet is waiting to be pasted to the other side yet. "Send handoff" puts a handoff.commit into the basket; after Claude builds the packet it appears here.</div>') +
-        (pending.length ? '<div class="rt-h">Waiting for confirmation</div>' + pending.map(function (t) { return '<div class="li"><div style="flex:1"><b class="mono sm13">' + t.id + "</b> " + esc(t.title) + '<div class="small mute">→ ' + esc(t.handoff_to) + '</div></div><button class="btn sm" ' + A("addop", [{ op: "handoff.confirm", id: t.id }, t.id + " handoff confirmed"]) + ">Confirmed</button></div>"; }).join("") : "") +
-        (H.log.length ? '<div class="rt-h">Packet log</div><div class="scrollx"><table><tr><th>id</th><th>direction</th><th>with</th><th>commit</th></tr>' + H.log.slice(-8).reverse().map(function (e) { return '<tr><td class="mono">' + esc(e.id) + "</td><td>" + chip(e.dir === "out" ? "sent" : "received", e.dir === "out" ? "blue" : "green") + "</td><td>" + esc(e.to || e.from) + '</td><td class="mono">' + esc((e.commit || "").slice(0, 8)) + "</td></tr>"; }).join("") + "</table></div>" : "") + "</section>";
-      h += '<section class="sec" aria-label="Entry points"><div class="sh"><h2>Where to start a handoff</h2></div><div class="grid"><div class="inner sm13"><b>A task card on the Board</b><br>The details panel has "Hand off". A handed-off card shows "awaiting confirmation".<br><a href="#main">Go to Board</a></div><div class="inner sm13"><b>A row on the Timeline</b><br>"Hand off" on the right packs the task with its prerequisites and schedule.<br><a href="#timeline">Go to Timeline</a></div><div class="inner sm13"><b>A feature on the Feature Map</b><br>Hand off a feature with its Feature Map slice, spec and tasks.<br><a href="#features">Go to Feature Map</a></div></div></section>';
+      var runs = packRuns(), r = runs[0];
+      var h = '<section class="sec"><div class="sh"><h2>Pack the codebase</h2>' + (r ? chip(r.id, "blue") + chip("verified", "green") : chip("Not packed yet", "amber")) + '<span class="sp"></span><button class="btn pri" ' + A("packReq") + ">" + (r ? "Pack again" : "Pack codebase") + "</button></div>" +
+        '<div class="small mute">Claude scans the project folder, asks you about secrets, keys and .db data, packs everything into one md and checks it by unpacking it into a temporary folder.</div>' +
+        '<label class="fld">Project folder (optional; Claude asks if it is not given)<input type="text" data-bind="packProject" value="' + esc(S.packProject) + '" placeholder="' + esc(CD.default_repo || "e.g. /path/to/project") + '"></label></section>';
+      if (!r) return h + '<section class="sec"><div class="empty">Nothing packed yet. Press Pack codebase, or say "Pack for on-prem" in the chat.</div></section>';
+      h += '<section class="sec"><div class="sh"><h2>Output of ' + esc(r.id) + " " + esc(r.name) + "</h2>" + chip((r.files || "?") + " files", "gray") + chip(fmtBytes(r.md_bytes), "gray") + chip(r.created_at, "gray") + "</div>" +
+        '<div class="warnbar">This page now holds the whole codebase' + (r.db && /full/.test(String(r.db)) ? " and the database contents" : "") + ". Anyone who can open this page can read it: do not share the artifact.</div>";
+      if ((r.warnings || []).length) h += '<div class="warnbar"><b>Warnings</b><ul>' + r.warnings.map(function (w) { return "<li>" + esc(w) + "</li>"; }).join("") + "</ul></div>";
+      h += r.package ? packFile("1. The package", r.package_file, r.package, "pkg", "Everything in one md. Do not edit it: every file inside has a sha256 and a changed file is refused.") :
+        '<div class="infobar">The package (' + fmtBytes(r.md_bytes) + ') is too large to show here. Ask Claude to pack again with <code>--db-mode schema</code> or to exclude big files.</div>';
+      h += r.expand ? packFile("2. The expander", r.tool_file, r.expand, "tool", "Put it in the same folder as the md.") : "";
+      h += "</section>";
+      h += '<section class="sec"><div class="sh"><h2>In the company network</h2></div><ol class="sm13" style="margin:0;padding-left:20px"><li>Put <span class="mono">' + esc(r.package_file) + '</span> and <span class="mono">expand_deploy.py</span> in the same folder (Cowork: the working folder; Claude Code: your work folder).</li>' +
+        '<li>Ask Claude there: "Use expand_deploy.py to list ' + esc(r.package_file) + ", do a dry run, then unpack it into a subfolder\".</li></ol><pre class=\"fdoc\">python3 expand_deploy.py " + esc(r.package_file) + " --list\npython3 expand_deploy.py " + esc(r.package_file) + " -t ./app --dry-run\npython3 expand_deploy.py " + esc(r.package_file) + " -t ./app</pre>" +
+        '<div class="small mute">Masked secrets are filled in there by you (environment variables or <code>--prompt-secrets</code>), never in the chat. Deploy steps (<code>--run-steps</code>) run only after you have read them.</div></section>';
       return h;
     },
     right: function () {
-      var H = D.handoff, scn = hScn(), sc = H.scenarios[scn]; if (!sc) return "";
-      var ids = stagedIds(scn, sc), rs = H.remote_status || {}, ahead = (rs[S.h.to] || {}).ahead || 0;
-      var op = { op: "handoff.commit", to: S.h.to, scenario: scn, task_id: sc.task_id, feature: sc.feature, items: ids, message: S.h.note || sc.title };
-      if (ahead && S.h.stack) op.stack = true;
-      var h = '<div class="rt-h">Hand off to</div><label class="fld">Receiver<select data-bind="h.to">' + H.receivers.map(function (r) { return '<option value="' + esc(r.id) + '"' + (S.h.to === r.id ? " selected" : "") + ">" + esc(r.label) + "</option>"; }).join("") + "</select></label>" +
-        '<label class="fld">Note for the receiver<textarea data-bind="h.note" placeholder="For example: read the decisions first, then the risks">' + esc(S.h.note) + "</textarea></label>" +
-        (ahead ? '<label class="chk"><input type="checkbox" data-bind="h.stack" ' + (S.h.stack ? "checked" : "") + '> The previous packet is not confirmed yet; send anyway (stack)</label>' : "") +
-        '<div class="row"><button class="btn' + (S.h.preview ? " on" : "") + '" aria-pressed="' + S.h.preview + '" ' + A("hprev") + '>Preview</button><button class="btn pri" ' + A("hsend", op) + ">Send handoff</button></div>" + (S.h.preview ? '<pre class="code" id="oppreview">' + esc(JSON.stringify(op)) + "</pre>" : "");
-      if (S.sent) h += '<div class="okbar" role="status">Sent, waiting for the other side to confirm</div><ol class="stepl"><li>Handoff added to the basket</li><li>The receiver confirms</li><li>Ownership and schedule move over</li></ol>';
-      return h + '<div class="hint">Until the receiver confirms you stay the owner; after that, notifications, schedule failures and reviews go to the new owner.</div>';
+      var runs = packRuns(), r = runs[0], h = '<div class="rt-h">Packages</div>';
+      h += runs.map(function (x) { return '<div class="inner sm13"><div class="row"><b class="mono">' + esc(x.id) + "</b>" + chip(x.name, "gray") + '</div><div class="small mute">' + esc(x.created_at) + " · " + (x.files || "?") + " files · " + fmtBytes(x.md_bytes) + "</div></div>"; }).join("") || '<div class="hint">None yet</div>';
+      if (r) {
+        h += '<div class="rt-sec"><h2>Check on the other side</h2><div class="small mute">sha256 of the md</div><div class="mono small" style="word-break:break-all">' + esc(r.sha256) + '</div><div class="small mute" style="margin-top:6px">sha256 of expand_deploy.py</div><div class="mono small" style="word-break:break-all">' + esc(r.tool_sha256 || "") + "</div></div>";
+        h += '<div class="rt-sec"><h2>What was left out or masked</h2><div class="small">Excluded: ' + esc((r.excluded || []).join(", ") || "nothing extra") + "<br>Masked placeholders: " + esc((r.redacted || []).join(", ") || "none") + "<br>Database: " + esc(typeof r.db === "string" ? r.db : r.db && Object.keys(r.db).length ? JSON.stringify(r.db) : "no .db files or not reported") + "</div></div>";
+        if ((r.steps || []).length) h += '<div class="rt-sec"><h2>Deploy steps (run only after you read them)</h2>' + r.steps.map(function (x) { return '<div class="inner sm13 mono">' + esc(typeof x === "string" ? x : (x.name || "") + ": " + (x.cmd || x.command || JSON.stringify(x))) + "</div>"; }).join("") + "</div>";
+      }
+      return h + '<div class="rt-sec"><h2>Say this in the chat</h2><div class="inner sm13">Pack for on-prem</div></div>';
     }
   };
 
@@ -953,7 +964,6 @@
     moveTask: function (p, el) { var v = el.value, t = task(p[0]); if (p[1] === "status" && v === "done" && t.approval === "pending") return toast(p[0] + " is waiting for approval; approve it first"); setTaskField(p[0], p[1], v, p[0] + " → " + (p[1] === "status" ? STATUS[v] : v)); },
     approve: function (p) { setTaskField(p, "approval", "approved", "Approve " + p); },
     addop: function (p) { add(p[0], p[1]); },
-    gohand: function (p) { setP("hScn", D.handoff.scenarios[p] ? p : "task"); },
     // feature map
     setFmView: function (p) { setP("fmView", p); }, setFmStatus: function (p, el) { setP("fmStatus", el.value); }, togFmDone: function () { setP("fmHideDone", !P.fmHideDone); },
     selFeat: function (p) { selectItem("features", p); },
@@ -996,12 +1006,9 @@
     pickAsset: function (p) { var a = byId(AR.assets, p[0]); if (p[1] === "reference") add({ op: "asset.select", id: p[0], kind: "reference", selected: !p[2] }, (p[2] ? "Turn off " : "Turn on ") + a.name); else if (!p[2]) add({ op: "asset.select", id: p[0], kind: p[1] }, "Use /" + a.name + " as the " + (p[1] === "drawing_skill" ? "drawing" : "system-design") + " skill"); },
     designArch: function () { var ds = AR.design_skills.filter(assetSelected)[0], dr = AR.drawing_skills.filter(assetSelected)[0]; add({ op: "arch.design" }, "Ask the agent to design the architecture with /" + (ds ? ds.name : "plan-system-design") + " and draw it with /" + (dr ? dr.name : "diagram-design")); },
     infrasync: function () { form("Sync the infra catalog", [{ k: "file", label: "Catalog file path", value: "arch/reference/infra-catalog-next.json" }], function (v) { add({ op: "infra.sync", file: v.file }, "Sync " + v.file); }); },
-    // handoff
-    setScn: function (p) { setP("hScn", p); S.sent = false; },
-    hitem: function (p) { var sc = D.handoff.scenarios[p[0]], ids = stagedIds(p[0], sc).slice(), i = ids.indexOf(p[1]); if (i >= 0) ids.splice(i, 1); else ids.push(p[1]); setStaged(p[0], ids); },
-    hprev: function () { S.h.preview = !S.h.preview; },
-    hsend: function (p) { add(p, "Hand off to " + p.to + ": " + D.handoff.scenarios[hScn()].label); S.sent = true; },
-    copypk: function (p) { var o = byId(D.handoff.outbox_unacked.map(function (x) { return { id: x.file, text: x.text }; }), p); if (o) doCopy(o.text); },
+    // handoff (pack for on-prem)
+    packReq: function () { var o = { op: "factory.pack.request" }, r = (S.packProject || "").trim(); if (r) o.project = r; add(o, "Pack the codebase for on-prem"); },
+    copyPack: function (p) { var r = packRuns()[0]; if (r) doCopy(p === "pkg" ? r.package : r.expand); },
     // report
     setAlgo: function (p) { setP("algo", p); }, togRem: function () { setP("showRem", !P.showRem); },
     // basket

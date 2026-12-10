@@ -27,7 +27,7 @@ Several `.db` files may exist in the repo. At the start of a session **list the 
 | Category | What the user says | Read this skill | Main script |
 |---|---|---|---|
 | **A. Coding Factory flow** | "Start Step N", "Q1 answer: ...", "Confirm AC-3", "Adopt suggestion 2", "Approve Final Spec", "New requirement: ..." | `pm-factory` (uses `grill-me`, `set-acceptance-criteria`, `elephant-goldfish-doc-reviewer`, `plan-system-design`, `diagram-design`) | `factory.py` |
-| **A2. Code and learning** | "Develop F1-2", "Complete F1-2", "Repo = ...", "Walkthrough F1-2 / project", "Code map", "Red team F1-2 / project" (optional, only on request), "Comparison test" (optional; discuss in the chat), a log pasted into the Debug with Log card, a pasted skill to diagnose | `pm-factory` (`references/code-pages.md`; uses `ryan-coding-skills`) | `factory.py` (`code-*`, `walkthrough-*`, `codegraph-*`, `debuglog-*`, `comparison-*`, `redteam-*`, `skilldiag-add`) |
+| **A2. Code and learning** | "Develop F1-2", "Complete F1-2", "Repo = ...", "Walkthrough F1-2 / project", "Code map", "Red team F1-2 / project" (optional, only on request), "Comparison test" (optional; discuss in the chat), "Pack for on-prem" (Handoff page), a log pasted into the Debug with Log card, a pasted skill to diagnose | `pm-factory` (`references/code-pages.md`; uses `ryan-coding-skills`) | `factory.py` (`code-*`, `walkthrough-*`, `codegraph-*`, `debuglog-*`, `comparison-*`, `redteam-*`, `skilldiag-add`) |
 | **B. Tasks and schedule** | A pasted `pm-changes/1` JSON; `T-106 -> doing`; add / delay / delete a task | `pm-crud` | `crud.py` |
 | | Repeated paste, conflicts, how the basket works | `pm-basket` | `crud.py` (`basket.js` is the front end) |
 | **C. View and report** | Update the view, rebuild and republish the artifact | `pm-view` | `build_view.py` |
@@ -35,7 +35,8 @@ Several `.db` files may exist in the repo. At the start of a session **list the 
 | **D. Features, specs, architecture** | Feature Map, add a feature, build order, what is blocked, link tasks | `pm-feature` | `feature.py` |
 | | Expand refactor, sync specs, adopt advice | `pm-spec` | `spec.py` |
 | | Design / redraw the architecture, assess features, sync infra, pick the drawing or design skill | `pm-arch` | `arch.py` |
-| **E. Handoff** | Hand off, commit, push to Code; a pasted packet or report | `pm-handoff` | `handoff.py`, `hash.py` |
+| **E. Handoff** | "Pack for on-prem", "handoff" (carry the codebase into the company network) | `pm-factory` (`references/code-pages.md`) + the `pack-deploy-to-onprem` skill | `factory.py pack-request / pack-save` |
+| **E2. Packet handoff** (older path, no page) | Hand off, commit, push to Code; a pasted packet or report | `pm-handoff` | `handoff.py`, `hash.py` |
 | **F. Environment** | Initialise, rebuild, upgrade the database; load sample data | `pm-db` | `init_db.py` |
 
 **Existing skills used with a step:** clarify -> `grill-me`; acceptance criteria -> `set-acceptance-criteria`; design -> `plan-system-design`, `diagram-design`; spec written -> `elephant-goldfish-doc-reviewer`; build -> `ryan-coding-skills`; verification -> `code-sanity-security-check`. Load them when that step starts, not all at once.
@@ -75,7 +76,8 @@ chat text   --> factory.py / crud.py parse --------------+
 | `specs/comparisons/CP-n/report.md` | Error Analysis, Comparison Test report |
 | `specs/skill-diagnoses/SD-n/` | Skills Diagnosis: `source.md` (verbatim) and `diagnosis.md` |
 | `arch/` | `skills/` (drawing and design skill stubs), `reference/` (infra catalog, patterns), diagrams |
-| `handoff/{inbox,outbox,archive}/` | Handoff packets, reports, `remotes.json` |
+| `handoff/{inbox,outbox,archive}/` | Handoff packets, reports, `remotes.json` (older packet path; the Handoff page no longer uses it) |
+| `specs/pack/PK-n/` | Handoff page: `<name>-package.md`, `expand_deploy.py`, `meta.json` (git-ignored: holds the whole codebase) |
 | `dist/` | `view.html`, `report.*` (derived, can be rebuilt) |
 | `backups/` | db backup before every batch (10 kept by default, not in version control) |
 

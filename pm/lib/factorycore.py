@@ -1,11 +1,13 @@
 """Read-only helpers for the Coding Factory flow: view data (viewdata) and what factory.py status / context share. Never writes the database."""
 import json
+from datetime import datetime
 import sqlite3
 
 import common
 import ops_factory as F
 
 DOC_LIMIT = 30_000
+PACK_EMBED_LIMIT = 6 * 1048576               # bytes of package.md the view embeds (only for the newest package)
 
 
 def _skill_catalog(cfg):
@@ -74,11 +76,34 @@ def codegraph():
             "external": g.get("external", []), "cycles": g.get("cycles", []), "entry": [e.get("id") for e in g.get("entryCandidates", [])]}
 
 
+def pack_runs():
+    """Packages made by the pack-deploy-to-onprem skill (specs/pack/PK-n/). Only the newest one carries the file texts."""
+    base = common.abspath("specs/pack")
+    runs = []
+    for d in sorted((p for p in base.glob("PK-[0-9]*") if p.is_dir() and p.name[3:].isdigit()), key=lambda p: -int(p.name[3:])) if base.exists() else []:
+        try:
+            meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            continue
+        meta["created_at"] = datetime.fromtimestamp((d / "meta.json").stat().st_mtime).strftime("%Y-%m-%d %H:%M")
+        meta["package"] = meta["expand"] = None
+        if not runs:                                                        # newest only
+            pkg, tool = d / meta["package_file"], d / meta["tool_file"]
+            meta["too_big"] = pkg.is_file() and pkg.stat().st_size > PACK_EMBED_LIMIT
+            if pkg.is_file() and not meta["too_big"]:
+                meta["package"] = pkg.read_text(encoding="utf-8", newline="")
+            if tool.is_file():
+                meta["expand"] = tool.read_text(encoding="utf-8", newline="")
+        runs.append(meta)
+    return runs
+
+
 def code_data(cx, feats_view=None, tasks=None):
     """Code, Code Review with Eng. and Skills Diagnosis pages (read-only). Empty when the database has no such tables."""
     import ops_code
-    out = {"default_repo": None, "min_coverage": ops_code.MIN_COVERAGE, "features": [], "runs": [], "walkthroughs": [], "diagnoses": [], "redteam": [], "debuglogs": [], "comparisons": [], "codegraph": None}
+    out = {"default_repo": None, "min_coverage": ops_code.MIN_COVERAGE, "features": [], "runs": [], "walkthroughs": [], "diagnoses": [], "redteam": [], "debuglogs": [], "comparisons": [], "codegraph": None, "pack": {"runs": [], "embed_limit": PACK_EMBED_LIMIT}}
     out["codegraph"] = codegraph()
+    out["pack"]["runs"] = pack_runs()
     try:
         out["default_repo"] = ops_code.default_repo(cx)
         nodes = (feats_view or {}).get("nodes", [])

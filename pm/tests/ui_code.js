@@ -210,6 +210,30 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   check(t.includes("Final") && t.includes("v2") && t.includes("Verdict: B is not worse than A on the dev set") && t.includes("B is not worse"), "the final report shows its verdict and version");
   check((await text("#right")).includes("CP-1") && (await text("#right")).includes("Comparison test"), "the right panel lists the report and the chat hint");
 
+  // ---- Handoff: pack the codebase (pack-deploy-to-onprem), two files to copy ----
+  await open("#handoff");
+  check((await text("#center h1")) === "Handoff" && (await text("#center")).includes("Nothing packed yet"), "the Handoff page starts empty");
+  check(!(await text("body")).includes("Hand off a") && (await page.locator('a[href="#handoff"][data-act="gohand"]').count()) === 0, "the old packet flow has no entry points left");
+  await page.fill('[data-bind="packProject"]', "/work/app");
+  await page.click('#center button:has-text("Pack codebase")');
+  const bp = await basket();
+  check(bp.includes("factory.pack.request") && bp.includes("/work/app"), "Pack codebase puts factory.pack.request with the folder into the basket");
+  const tool = "# expand_deploy.py (test copy)\nprint('expand')\n";
+  const sha = require("crypto").createHash("sha256").update(tool).digest("hex");
+  const pkg = "# demo - package\n\n<!--EXPAND_DEPLOY:MANIFEST-->\n### a.py\n<!--EXPAND_DEPLOY:BOOTSTRAP {\"file\":\"expand_deploy.py\",\"sha256\":\"" + sha + "\"}-->\n<!--EXPAND_DEPLOY:END {\"files\":1}-->\n";
+  fs.writeFileSync(path.join(root, "demo-package.md"), pkg);
+  fs.writeFileSync(path.join(root, "expand_deploy.py"), tool);
+  fs.writeFileSync(path.join(root, "sum.json"), JSON.stringify({ files: 1, excluded: [".env"], redacted_placeholders: ["SECRET_1"], db: "schema", deploy_steps: ["init::python3 init.py"], warnings: ["md is large"] }));
+  fac("pack-save", "--name", "demo", "--package", path.join(root, "demo-package.md"), "--expand", path.join(root, "expand_deploy.py"), "--meta", path.join(root, "sum.json"));
+  await rebuild("#handoff");
+  t = await text("#center");
+  check(t.includes("PK-1") && t.includes("1. The package") && t.includes("2. The expander") && t.includes("do not share the artifact") && t.includes("md is large"), "the output shows both files, the warnings and the do-not-share notice");
+  check((await page.locator("#center textarea.packbox").count()) === 2 && (await page.locator('#center button:has-text("Copy")').count()) === 2, "each file has a box and a Copy button");
+  check((await page.locator("#center textarea.packbox").nth(0).inputValue()).includes("EXPAND_DEPLOY:MANIFEST") && (await page.locator("#center textarea.packbox").nth(1).inputValue()).includes("print('expand')"), "the boxes hold the package and the expander text");
+  check(t.includes("python3 expand_deploy.py demo-package.md --list"), "the commands for the company network are shown");
+  const rtxt = await text("#right");
+  check(rtxt.includes(require("crypto").createHash("sha256").update(pkg).digest("hex")) && rtxt.includes(sha) && rtxt.includes(".env") && rtxt.includes("SECRET_1"), "the right panel shows both sha256 values and what was left out or masked");
+
   // ---- Skills Diagnosis ----
   fs.writeFileSync(path.join(root, "skill.md"), "---\nname: demo\n---\nDo the thing.\n");
   fs.writeFileSync(path.join(root, "diag.md"), "## Purpose\nDemo skill.\n## Steps\n- one\n## Suggestions\n- two\n");

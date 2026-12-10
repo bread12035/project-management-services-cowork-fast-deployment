@@ -27,7 +27,7 @@ The view is a **read-only snapshot** with eleven pages: Requirement Clarificatio
 - **Timeline**: table plus Gantt computed from dates and prerequisites.
 - **Feature Map**: feature-first tree (parent / sub-feature), build-order dependencies, roll-up progress, blocked features, "Build order" layers.
 - **Architecture**: the agent designs and draws it; the page only lets the user pick the drawing skill and the system-design skill (default `/plan-system-design`) and ask for a design, redraw or reassessment.
-- **Handoff** (task and feature) and **Report**.
+- **Handoff**: pack the codebase with the `pack-deploy-to-onprem` skill. A card to start it (project folder), and the two output files (`<name>-package.md`, `expand_deploy.py`) in boxes with Copy buttons, the sha256 values, what was excluded or masked and the commands for the company network. Only the newest package carries the file texts; the page warns that it must not be shared. **Report** shows the report.
 
 ## Rules
 - The page reads only the result of `viewdata.build_data()`; it never queries or writes the database.

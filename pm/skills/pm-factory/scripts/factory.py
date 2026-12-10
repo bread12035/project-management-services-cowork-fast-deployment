@@ -22,6 +22,8 @@
   walkthrough-save --scope S --file F.md [--repo X] [--repo-commit SHA] [--force]
   codegraph-request [--repo X]                     ask for the code map of the repo (understand-codebase skill; agent_todo)
   codegraph-save --file code-graph.json [--repo X]     record the code map (specs/codegraph/code-graph.json)
+  pack-request [--project DIR]                           ask Claude to pack the codebase with the pack-deploy-to-onprem skill (agent_todo)
+  pack-save --name N --package N-package.md --expand expand_deploy.py [--meta summary.json]   record the two output files (shown on the Handoff page)
   debuglog-request --file LOG.txt [--repo X] [--title T]   store a pasted log and ask Claude for the cause (agent_todo)
   debuglog-save --id DL-1 --file analysis.md --cause "..." [--repo X] [--repo-commit SHA]   record the cause analysis
   comparison-request [--repo X] [--topic T]            ask for a comparison test (failure-analysis-comparison-experiment skill; agent_todo)
@@ -108,6 +110,8 @@ def parse_text(text):
             ops.append({"op": "factory.code.repo.set", "repo": m.group(1).strip()})
         elif m := re.fullmatch(r"(?:\u5c0e\u8b80|walkthrough)\s+(f\d+(?:-\d+)*|project)", low):
             ops.append({"op": "factory.walkthrough.request", "scope": m.group(1) if m.group(1) == "project" else m.group(1).upper()})
+        elif re.fullmatch(r"(?:pack(?: the)?(?: codebase| project)?(?: for| to)?(?: on-?prem(?:ises)?)?|handoff|\u6253\u5305(?:\u5230\u5167\u7db2)?)", low):
+            ops.append({"op": "factory.pack.request"})
         elif re.fullmatch(r"(?:comparison[ -]test|a/?b[ -]comparison|\u6bd4\u8f03\u6e2c\u8a66)", low):
             ops.append({"op": "factory.comparison.request"})
         elif re.fullmatch(r"(?:code[ -]?map|codegraph|understand[ -]codebase|\u7a0b\u5f0f\u5730\u5716)", low):
@@ -181,6 +185,8 @@ def main(argv=None):
     P("code-complete", "--feature", ("--run", {"type": int}))
     P("walkthrough-request", ("--scope", {"required": True}), "--repo")
     P("walkthrough-save", ("--scope", {"required": True}), ("--file", {"required": True}), "--repo", "--repo-commit", ("--force", {"action": "store_true"}))
+    P("pack-request", "--project")
+    P("pack-save", ("--name", {"required": True}), ("--package", {"required": True}), ("--expand", {"required": True}), "--meta")
     P("debuglog-request", ("--file", {"required": True}), "--repo", "--title")
     P("debuglog-save", ("--id", {"required": True}), ("--file", {"required": True}), ("--cause", {"required": True}), "--repo", "--repo-commit")
     P("comparison-request", "--repo", "--topic")
@@ -320,6 +326,18 @@ def main(argv=None):
                 o[k] = v
         if a.force:
             o["force"] = True
+    elif c == "pack-request":
+        o = {"op": "factory.pack.request", **({"project": a.project} if a.project else {})}
+    elif c == "pack-save":
+        meta = _read_json(a.meta) if a.meta else {}
+        o = {"op": "factory.pack.save", "name": a.name, "package": _read_text(a.package), "expand": _read_text(a.expand)}
+        for k in ("files", "project", "excluded", "db", "steps", "warnings", "skills", "sha256"):
+            if meta.get(k) is not None:
+                o[k] = meta[k]
+        if meta.get("redacted_placeholders") is not None:
+            o["redacted"] = meta["redacted_placeholders"]
+        if meta.get("deploy_steps") is not None:
+            o["steps"] = meta["deploy_steps"]
     elif c == "debuglog-request":
         o = {"op": "factory.debuglog.request", "log": _read_text(a.file), **({"repo": a.repo} if a.repo else {}), **({"title": a.title} if a.title else {})}
     elif c == "debuglog-save":
