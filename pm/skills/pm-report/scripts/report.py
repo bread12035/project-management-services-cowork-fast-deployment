@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""report.py：計算完成率、階段進度、風險與下一步 → dist/report.json、dist/report.md（唯讀，不寫 db）。
+"""report.py: compute completion, stage progress, risks and next steps -> dist/report.json, dist/report.md (read-only, never writes the db).
 
   report.py [--print]
 """
@@ -14,7 +14,7 @@ import reportcore
 
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__)
-    ap.add_argument("--print", action="store_true", help="只印出 Markdown，不寫檔")
+    ap.add_argument("--print", action="store_true", help="print the Markdown only, write no file")
     a = ap.parse_args(argv)
     cx = common.connect(); r = reportcore.compute(cx); cx.close()
     md = reportcore.to_markdown(r)

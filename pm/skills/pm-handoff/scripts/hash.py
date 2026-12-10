@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""hash.py：文字正規化後取 SHA-256 前 8 碼。兩邊（Cowork／Code）同一份，自成一體，只用標準函式庫。
+"""hash.py: normalise the text, then take the first 8 hex digits of its SHA-256. The same file on both sides (Cowork / Code); self-contained, standard library only.
 
-正規化：UTF-8、去 BOM、NFC；CRLF/CR → LF；每行去行尾空白與 tab；去結尾空行並保證恰好一個結尾 LF（空檔為空字串）。
-用法：hash.py FILE...  |  hash.py --text（讀 stdin）  |  --full 輸出完整 64 碼
+Normalisation: UTF-8, strip the BOM, NFC; CRLF/CR -> LF; strip trailing spaces and tabs on every line; drop trailing blank lines and keep exactly one final LF (an empty file stays an empty string).
+Usage: hash.py FILE...  |  hash.py --text (reads stdin)  |  --full prints all 64 digits
 """
 import hashlib
 import sys

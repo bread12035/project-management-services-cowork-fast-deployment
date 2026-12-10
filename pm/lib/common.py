@@ -1,4 +1,4 @@
-"""共用：路徑、設定、連線、工作天、hash、CLI 輔助。只用標準函式庫。"""
+"""Shared helpers: paths, config, connection, workdays, hash, CLI helpers. Standard library only."""
 import importlib.util
 import json
 import os
@@ -9,11 +9,11 @@ from datetime import date, datetime, timedelta
 from pathlib import Path
 
 LIB = Path(__file__).resolve().parent
-DEFAULT_ROOT = LIB.parent.parent          # <working folder>/pm/lib/common.py → working folder
+DEFAULT_ROOT = LIB.parent.parent          # <working folder>/pm/lib/common.py -> working folder
 
 
 def root():
-    """working folder。測試或多專案時可用環境變數 PM_ROOT 覆蓋。"""
+    """Working folder. Override with the PM_ROOT environment variable (tests, multiple projects)."""
     return Path(os.environ.get("PM_ROOT") or DEFAULT_ROOT).resolve()
 
 
@@ -26,17 +26,17 @@ IMPLEMENTED_THEMES = ("ivory",)
 
 
 def theme(cfg=None):
-    """畫面主題。本期只實作 ivory；其他值（paper、console）退回 ivory 並警告（stderr）。"""
+    """View theme. Only ivory is implemented; other values (paper, console) fall back to ivory with a warning on stderr."""
     t = (cfg if cfg is not None else config()).get("theme", "ivory")
     if t not in IMPLEMENTED_THEMES:
         import sys
-        print(f"[警告] theme={t!r} 本期未實作，改用 ivory", file=sys.stderr)
+        print(f"[warning] theme={t!r} is not implemented yet; using ivory", file=sys.stderr)
         return "ivory"
     return t
 
 
 def layout(cfg=None):
-    """左右欄第一次載入的預設狀態。"""
+    """Default state of the left and right columns on first load."""
     cfg = cfg if cfg is not None else config()
     lay = cfg.get("layout") or {}
     return {"left": lay.get("left") if lay.get("left") in ("full", "rail") else "full",
@@ -48,12 +48,12 @@ def db_path():
 
 
 def today():
-    """今天；環境變數 PM_TODAY（YYYY-MM-DD）可固定日期，方便重現範例畫面與測試。"""
+    """Today. The PM_TODAY environment variable (YYYY-MM-DD) pins the date for reproducible sample views and tests."""
     return os.environ.get("PM_TODAY") or date.today().isoformat()
 
 
 def connect(path=None):
-    cx = sqlite3.connect(str(path or db_path()), isolation_level=None)   # 手動 BEGIN IMMEDIATE；不開 WAL
+    cx = sqlite3.connect(str(path or db_path()), isolation_level=None)   # manual BEGIN IMMEDIATE; no WAL
     cx.row_factory = sqlite3.Row
     cx.execute("PRAGMA foreign_keys=ON")
     cx.execute("PRAGMA busy_timeout=5000")
@@ -61,7 +61,7 @@ def connect(path=None):
 
 
 def rel(path):
-    """檔案路徑 → 相對於 working folder 的 POSIX 路徑。"""
+    """File path -> POSIX path relative to the working folder."""
     try:
         return Path(path).resolve().relative_to(root()).as_posix()
     except ValueError:
@@ -72,7 +72,7 @@ def abspath(relpath):
     return root() / relpath
 
 
-# ---- hash：一律呼叫 pm-handoff/scripts/hash.py（兩邊同一份演算法）----
+# ---- hash: always via pm-handoff/scripts/hash.py (same algorithm on both sides) ----
 _hash_mod = None
 
 
@@ -97,7 +97,7 @@ def file_hash(path):
     return text_hash(p.read_text(encoding="utf-8"))
 
 
-# ---- 工作天（週一到週五，扣掉 holidays）----
+# ---- workdays (Mon-Fri, minus holidays) ----
 def is_workday(d, holidays=()):
     return d.weekday() < 5 and d.isoformat() not in holidays
 
@@ -111,7 +111,7 @@ def add_workdays(d, n, holidays=()):
     return d
 
 
-def count_workdays(a, b, holidays=()):      # 含頭尾
+def count_workdays(a, b, holidays=()):      # inclusive
     n, d = 0, a
     while d <= b:
         n += is_workday(d, holidays)
@@ -128,7 +128,7 @@ def natural(s):
     return [int(x) if x.isdigit() else x for x in re.split(r"(\d+)", s)]
 
 
-# ---- 備份（每批次前；保留 backup_keep 份）----
+# ---- backups (before each batch; keep backup_keep copies) ----
 def backup_db():
     src = db_path()
     if not src.exists():
@@ -144,7 +144,7 @@ def backup_db():
     return dst
 
 
-# ---- CLI 輔助：把「一個 op」包成只有一個 op 的批次（6.2a）----
+# ---- CLI helpers: wrap one op into a single-op batch (6.2a) ----
 def new_batch_id():
     import random
     import string
@@ -173,7 +173,7 @@ def run_ops(op_list, actor="cli", note=None, **kw):
 
 
 def emit(result):
-    """把結果印成 JSON 並回傳 exit code（0 成功、1 驗證失敗、2 系統錯誤）。"""
+    """Print the result as JSON and return an exit code (0 ok, 1 validation failure, 2 system error)."""
     print(json.dumps(result, ensure_ascii=False, indent=2, default=str))
     if result.get("ok") is False:
         return 1
@@ -181,10 +181,10 @@ def emit(result):
 
 
 def cli_op(op_dict, actor="cli", note=None, **kw):
-    """CLI 命令 = 一個 op 的批次。回傳 exit code。"""
+    """A CLI command = a batch of one op. Returns the exit code."""
     try:
         return emit(run_ops([op_dict], actor=actor, note=note, **kw))
-    except Exception as e:                       # OpError 等：包成 JSON 錯誤
+    except Exception as e:                       # OpError etc.: wrapped as a JSON error
         return emit({"ok": False, "status": "error", "errors": [str(e)]})
 
 

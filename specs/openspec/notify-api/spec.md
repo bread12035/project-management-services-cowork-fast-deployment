@@ -1,19 +1,19 @@
-# notify-api：通知 API 規格（範例資料）
+# notify-api: notification API spec (sample data)
 
-狀態：已核准（active）　關聯任務：T-104、T-105　關聯需求：F1-1 Email 管道
+Status: approved (active)  Related tasks: T-104, T-105  Related feature: F1-1 Email channel
 
-## 目的
-訂單狀態改變時，由通知服務把訊息送到使用者指定的管道（Email、Slack）。
+## Purpose
+When an order changes state, the notification service delivers a message to the channel the user chose (Email, Slack).
 
-## 介面
-- `POST /notifications`：建立一則通知（body：`order_id`、`channel`、`template`、`recipient`）
-- 回傳 `notification_id`（UUID），之後的重試與去重都以它為準
-- `GET /notifications/{id}`：查詢狀態（`queued`｜`sent`｜`failed`）
+## Interface
+- `POST /notifications`: create one notification (body: `order_id`, `channel`, `template`, `recipient`)
+- Returns `notification_id` (UUID); all retries and de-duplication use it
+- `GET /notifications/{id}`: read the status (`queued` | `sent` | `failed`)
 
-## 管道
-- Email：經公司 SMTP Relay 寄出
-- Slack：經 Slack Gateway 轉發；每個頻道各自限流
+## Channels
+- Email: sent through the company SMTP relay
+- Slack: forwarded through the Slack gateway; each channel is rate-limited on its own
 
-## 驗收條件
-- 單日約 5 萬則，尖峰在整點，Worker 可水平擴充
-- 送出後狀態會從 `queued` 變 `sent`；寄不出去記為 `failed` 並交給重試（見 notify-retry）
+## Acceptance criteria
+- About 50,000 notifications per day, peak on the hour; the worker scales horizontally
+- After sending, the status changes from `queued` to `sent`; a failed send is recorded as `failed` and handed to retry (see REQ-1)

@@ -1,55 +1,33 @@
-# 專案管理系統 × Cowork（PoC，附範例資料）
+# Coding Factory x Cowork (project-management PoC)
 
-把這個資料夾當作 **Cowork 的 working folder**，用對話管理專案：任務、時程、需求 DAG、SDD 訪談、架構評估、Dreaming、交接。
-資料全在 `project_A.db`（SQLite），畫面是唯讀的 `dist/view.html`；畫面上的修改先放進「指令籃」，複製後貼給 Claude 套用。
+Use this folder as the **working folder of Cowork** and manage a Coding Factory project by talking to it: one requirement goes through **8 steps** - Requirement Input -> Grill-me -> Acceptance Criteria -> Spec -> Doc Review -> Final Spec (Approve -> Feature Map) -> Architecture + Feature Map (Approve -> expand) -> Job Cards + Timeline.
+All data is in `coding_factory.db` (SQLite). The view is the read-only `dist/view.html` (published as an artifact). Every step is driven from the chat; the page shows the result and a stepper (Step 1 - Step 8) on top of every page. Boards and the Feature Map can still be changed from the page through the command basket.
 
-> 內建**範例資料**（專案「訂單通知服務」：10 個任務、需求 DAG、SDD session、架構圖、Dreaming 筆記與待審項目）。想重來：`python pm/skills/pm-db/scripts/init_db.py --sample --force`。範例資料的日期以 2026-12-07 為「今天」；之後打開想看到一模一樣的風險與數字，執行前設環境變數 `PM_TODAY=2026-12-07`。
+> The live project is the one named in `pm/config.json` with the first requirement **R-1**. The sample data (project "Order Notification Service") is in `project_A.db`; point `db` in `pm/config.json` to it to try the sample.
+> New session? Read `PM_AGENT.md` (rules and intent table) and `instruction.md` (a full walkthrough).
 
-## 開始
+## Walking through a requirement
 
-1. 把這個 repo 設成 Cowork 的 working folder（或 `git clone` 之後選那個資料夾）。
-2. 第一句話：**「請先讀 PM_AGENT.md」**。Claude 會依你說的話找對應的 skill。
-3. 只需要 Python 3（標準函式庫，不用安裝任何套件）。
-
-## 實際操作看看（約 15 分鐘）
-
-| 你說 / 你做 | 會發生什麼 |
-|---|---|
-| 「列出任務」「T-106 的細節」 | `crud.py list`／`show`（唯讀） |
-| 「T-105 延後 3 天」 | 先解析、`--dry-run` 預覽，再套用。T-105 結束日 12/17 → 12/22，**T-108／T-109／T-110 連動順延**，T-106／T-107 不動 |
-| 「更新畫面」→ 開 `dist/view.html` | 九頁：看板、時程、需求 DAG、SDD Session、需求與設計、系統架構、Dreaming、交接、報告（暖紙 Ivory 三欄版面，左右欄可收合、有專注模式） |
-| 在畫面上改幾件事 → 右下「指令籃」→ 複製給 Cowork → 貼上 | 同一任務多次修改會合併；資料庫被改過的項目會被**跳過並回報衝突**；同一份再貼一次是 `already_applied` |
-| 「更新報告」 | 完成度 36%、2 個風險（T-103 等核准 2 天；T-104／T-105 同時改同一份規格） |
-| 「同步 infra」 | 讀 `arch/reference/infra-catalog-next.json`（SMTP v2.1、Vault v6）→ 看差異 → 套用 → 受影響的評估標「過期」→ 重新評估 |
-| 「繼續 grill」 | `sdd-2026-12-07-a` 還有 6 個問題沒答；回答後記成「已決定」，採用子需求提案，結束時寫進 DAG（自動 commit） |
-| 「DAG 關鍵路徑」「還原到 v0.2」 | 關鍵路徑 F2-1 → F1-3 → F4（權重 16）；還原＝新增一個 commit，不改寫歷史 |
-| 「核准 review」 | 有衝突的項目必須指定 `keep_new`／`keep_old`／`merged_manually` |
-| 「交接 T-105 給 Code」 | 產生 handoff/2 封包（單一程式碼框）。貼到 Claude Code 後它會驗證、套用、做完回傳回條，你再貼回來 |
-
-### 交接（Cowork ↔ Claude Code）怎麼試
+1. Open the view (`dist/view.html` or the artifact) -> **Requirement Clarification**. The header reads "Coding Factory: Project <name>, spec".
+2. In the chat say **"Start Step 1"** and paste the requirement. Then in order: Step 2 grill-me (one question at a time), Step 3 `/set-acceptance-criteria` (functional + system criteria, at most 20, confirmed one by one), Step 4 spec, Step 5 Doc Review (repeat until nothing is open), Step 6 Final Spec and **Approve**, Step 7 Feature Map + Architecture and **Approve**, Step 8 Job Cards + Timeline.
+3. After Step 8 the **Code** page develops one feature at a time in a repo (`Develop F1-2`), **Code Review with Eng.** shows a code map made by `/understand-codebase` (every .py file, what it does, how files import each other; `Code map`) and writes a codebase walkthrough for engineers (`Walkthrough F1-2`), **Error Analysis** has three cards: **Debug with Log** (paste a log and a repo, Claude finds the likely cause), **Red Team** (optional; attack the repo with tests Claude writes and runs there, `Red team F1-2`) and **Comparison Test** (optional; compare two designs in the chat with `/failure-analysis-comparison-experiment`, the report appears in the card), and **Skills Diagnosis** explains a pasted skill (read-only). **Handoff** packs the codebase into one md plus `expand_deploy.py` with `/pack-deploy-to-onprem` and shows both files to copy into the company network.
+4. Each step has the skills it uses (Step 1 has none); the Feature Map shows on the Feature Map page, the Architecture on the Architecture page and the Job Cards on the Board and the Timeline.
 
 ```bash
-python pm/skills/pm-crud/scripts/crud.py export-items --to code --task T-105 --kinds spec,dag,tasks,decisions --out /tmp/items.json
-python pm/skills/pm-handoff/scripts/handoff.py commit --items /tmp/items.json --to code --message "T-105 交接"
-python pm/skills/pm-handoff/scripts/handoff.py bundle      # 輸出可整段貼到 Claude Code 的腳本與說明
-```
-封包只是文字：兩邊不需要共用檔案系統。封包有 `body_hash`（竄改或貼漏會被擋）與 `stream.parent`（漏了前一個會被擋），收件端的規格若被改過會 `base_mismatch`，不會被覆蓋。
-
-## 資料夾
-
-```
-PM_AGENT.md            入口：意圖 → skill、全域規則
-project_A.db           資料庫（範例資料；只經 ops 寫入）
-pm/lib/                核心：ops.py（唯一寫入口）、dagcore、各領域 ops_*.py
-pm/skills/<11 個>/      SKILL.md + scripts + references
-specs/  arch/  dreaming/  domain/  handoff/    內容檔與交接資料
-dist/                  view.html、report.*（衍生檔，可重建）
-backups/               每批次前的 db 備份（不進版控）
-pm/tests/run_all.py    驗收測試（39 項，約 1 分鐘）
+python pm/skills/pm-factory/scripts/factory.py status            # progress overview
+python pm/skills/pm-factory/scripts/factory.py start --step 1    # chat path: start Step 1
+python pm/skills/pm-view/scripts/build_view.py                   # rebuild dist/view.html
+python pm/tests/run_all.py                                       # all tests
 ```
 
-## 開發者
+## Layout
 
-- 跑測試：`python pm/tests/run_all.py`（在暫存副本上跑，不會動到 `project_A.db`）。
-- 重建畫面：`python pm/skills/pm-view/scripts/build_view.py`。
-- 設計準則：只用標準函式庫；所有寫入走 `ops.apply_batch`（整批原子、`batch_id` 冪等、`meta.rev` 只在有實際變更時 +1、每筆變更寫 `events`）；`pm-handoff/scripts/` 自成一體，可原樣貼到 Claude Code。
+| Path | Purpose |
+|---|---|
+| `PM_AGENT.md`, `instruction.md` | Entry point for an agent; how a future session works with this repo |
+| `coding_factory.db`, `project_A.db` | The live database and the sample database (change only through ops) |
+| `pm/lib/`, `pm/skills/<skill>/` | Core logic; one folder per skill (SKILL.md, scripts, references, assets) |
+| `specs/factory/<R-id>/` | The documents of the 8 steps |
+| `dist/` | `view.html` and the report (derived) |
+
+Python 3 standard library only; no network. Version control is this repo's git.

@@ -1,38 +1,93 @@
 {
-  "db": "project_A.db",
-  "project_name": "訂單通知服務",
+  "db": "coding_factory.db",
+  "project_name": "實作優化",
   "holidays": [],
   "backup_keep": 10,
   "completion_method": "average",
-  "dag_autocommit": true,
-  "dag_slice": "focus+descendants+upstream1",
-  "sdd_refresh_every": 3,
-  "stage_skills": {
-    "requirement": [
-      "grill-me",
-      "ryan-coding-skills"
-    ],
-    "spec": [
-      "ryan-coding-skills",
-      "elephant-goldfish-doc-reviewer"
-    ],
-    "design": [
-      "plan-system-design"
-    ],
-    "tasks": [
-      "ryan-coding-skills"
-    ],
-    "impl": [
-      "ryan-coding-skills"
-    ],
-    "verify": [
-      "code-sanity-security-check"
-    ]
-  },
   "side": "cowork",
   "theme": "ivory",
   "layout": {
     "left": "full",
     "right": "open"
+  },
+  "factory": {
+    "header_prefix": "Coding Factory",
+    "phase": "spec",
+    "max_criteria": 20,
+    "skill_catalog": [
+      {
+        "name": "grill-me",
+        "label": "grill-me",
+        "desc": "One question at a time; keeps asking until nothing is vague"
+      },
+      {
+        "name": "set-acceptance-criteria",
+        "label": "/set-acceptance-criteria",
+        "desc": "Builds functional and system acceptance criteria (a feature list, at most 20) from Goal / Context / Constraints"
+      },
+      {
+        "name": "ryan-coding-skills",
+        "label": "ryan-coding-skills",
+        "desc": "Five-stage flow: requirements, design, build, test, verify"
+      },
+      {
+        "name": "plan-system-design",
+        "label": "plan-system-design",
+        "desc": "Design rules: deep modules, seams, locks, caching, outbox and more"
+      },
+      {
+        "name": "elephant-goldfish-doc-reviewer",
+        "label": "elephant-goldfish-doc-reviewer",
+        "desc": "A fresh-context, read-only reviewer that audits a design document in five stages"
+      },
+      {
+        "name": "diagram-design",
+        "label": "diagram-design",
+        "desc": "Draws architecture and flow diagrams as HTML / SVG"
+      },
+      {
+        "name": "flow-chart-drawing",
+        "label": "flow-chart-drawing",
+        "desc": "Grid-style flow / architecture diagrams with the action written on the arrow"
+      },
+      {
+        "name": "code-sanity-security-check",
+        "label": "code-sanity-security-check",
+        "desc": "Grills each completion criterion, generates tests, runs Semgrep and a security review"
+      }
+    ],
+    "step_skills": {
+      "1": [],
+      "2": [
+        "grill-me"
+      ],
+      "3": [
+        "set-acceptance-criteria"
+      ],
+      "4": [
+        "ryan-coding-skills"
+      ],
+      "5": [
+        "elephant-goldfish-doc-reviewer"
+      ],
+      "6": [
+        "ryan-coding-skills"
+      ],
+      "7": [
+        "plan-system-design",
+        "diagram-design"
+      ],
+      "8": [
+        "ryan-coding-skills"
+      ]
+    },
+    "first_requirement": {
+      "title": "優化 Coding Factory",
+      "body": ""
+    },
+    "artifact": {
+      "slug": "470613e0-1698-4ca9-802f-d213b59aa6d2",
+      "title": "Coding Factory: 實作優化"
+    }
   }
 }

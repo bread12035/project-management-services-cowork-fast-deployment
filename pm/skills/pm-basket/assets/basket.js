@@ -1,8 +1,11 @@
-/* basket.js — 指令籃：畫面唯讀，所有修改先放進籃子，產生 pm-changes/1 JSON，貼回 Cowork 套用。
- * 規則：
- *  - 同一項目的重複操作會合併（task.set 欄位合併、task.shift 天數相加、link/unlink 互相抵銷）。
- *  - 每個 task.set 都帶 expect（畫面上看到的舊值），套用時若資料庫已變動會被跳過並回報衝突。
- *  - 籃子存在 localStorage 的 pm:<project>:basket（失敗時退回記憶體），重新整理不會消失；偵測到 batch 已套用就自動清空。
+/* basket.js - the change basket: the view is read-only, every change goes into the basket first,
+ * which produces a pm-changes/1 JSON to paste back into Cowork.
+ * Rules:
+ *  - Repeated operations on the same target are merged (task.set fields merge, task.shift days add up, add/remove pairs cancel).
+ *    Dragging a card twice therefore leaves one task.set that keeps the earliest "expect".
+ *  - Every task.set carries expect (the old values the view showed); if the database has changed since, the op is skipped and reported.
+ *  - The basket lives in localStorage under pm:<project>:basket (falls back to memory) and survives reloads;
+ *    it is cleared automatically once its batch shows up as applied.
  */
 (function (global) {
   "use strict";
@@ -16,7 +19,7 @@
 
   function Basket(meta) {
     this.meta = meta || {};                       // {db_name, rev, applied_batches}
-    this.key = "pm:" + (this.meta.project || this.meta.db_name || "db") + ":basket";   // 與 prefs／seen／notes 同一個前綴
+    this.key = "pm:" + (this.meta.project || this.meta.db_name || "db") + ":basket";   // same prefix as prefs / seen / notes
     this.listeners = [];
     this.load();
     this.sweepApplied();
@@ -34,7 +37,7 @@
   P.count = function () { return this.state.ops.length; };
   P.ops = function () { return this.state.ops; };
 
-  // 已套用的 batch（資料庫 applied_batches 內有同 id）→ 清掉籃子，避免重複套用
+  // batch already applied (same id in applied_batches) -> clear the basket so it cannot be applied twice
   P.sweepApplied = function () {
     var done = this.meta.applied_batches || [];
     if (this.state.batch_id && done.indexOf(this.state.batch_id) >= 0) {
@@ -44,26 +47,31 @@
     }
   };
 
+  var KEYS = { "task.set": ["id"], "task.shift": ["id"], "task.remove": ["id"], "dep.add": ["task", "after"], "dep.remove": ["task", "after"],
+    "task.add": ["id", "title"],
+    "feature.set": ["id"], "feature.remove": ["id"], "feature.add": ["title"], "feature.dep.add": ["feature", "after"], "feature.dep.remove": ["feature", "after"],
+    "feature.tasks": ["id"],
+    "advice.adopt": ["id"], "arch.reassess": [], "arch.design": [], "arch.redraw": ["diagram"], "view.refresh": [], "report.refresh": [],
+    "infra.apply": [], "infra.dismiss": [], "asset.set": ["id"], "spec.expand": ["spec"], "spec.sync": [], "handoff.commit": ["to"],
+    "handoff.confirm": ["id"],
+    "factory.code.repo.set": [], "factory.code.start": ["feature"], "factory.code.complete": ["run"], "factory.walkthrough.request": ["scope"], "factory.redteam.request": ["scope"], "factory.codegraph.request": [], "factory.debuglog.request": ["log"], "factory.comparison.request": [] };
   function sameTarget(a, b) {
     if (a.op !== b.op) return false;
-    var keys = { "task.set": ["id"], "task.shift": ["id"], "task.remove": ["id"], "dep.add": ["task", "after"], "dep.remove": ["task", "after"],
-      "feature.set": ["id"], "feature.link": ["src", "dst"], "feature.unlink": ["src", "dst"], "feature.remove": ["id"],
-      "sdd.answer": ["session", "seq"], "sdd.skip": ["session", "seq"], "sdd.proposal": ["session", "temp_id"], "sdd.finish": ["session"],
-      "review.approve": ["id"], "review.reject": ["id"], "domain.approve": ["id"], "advice.adopt": ["id"],
-      "arch.reassess": [], "view.refresh": [], "report.refresh": [], "infra.apply": [], "infra.dismiss": [], "dag.commit": [],
-      "dream.run": ["job"], "dream.job": ["id"], "asset.set": ["id"], "spec.expand": ["spec"], "spec.sync": [], "handoff.commit": ["to"],
-      "sdd.start": ["feature"], "arch.redraw": ["diagram"], "dag.tag": ["name"], "dag.restore": [], "handoff.confirm": ["id"] }[a.op];
+    if (a.op === "asset.select") {                 // one drawing skill / one design skill at a time: the later choice replaces the earlier one
+      return a.kind !== "reference" ? a.kind === b.kind : a.id === b.id;
+    }
+    var keys = KEYS[a.op];
     if (!keys) return false;
     return keys.every(function (k) { return JSON.stringify(a[k]) === JSON.stringify(b[k]); });
   }
+  var OPPOSITE = { "dep.add": "dep.remove", "dep.remove": "dep.add", "feature.dep.add": "feature.dep.remove", "feature.dep.remove": "feature.dep.add" };
   function opposite(a, b) {
-    var pair = { "dep.add": "dep.remove", "dep.remove": "dep.add", "feature.link": "feature.unlink", "feature.unlink": "feature.link" }[a.op];
-    if (pair !== b.op) return false;
-    var ks = a.op.indexOf("dep.") === 0 ? ["task", "after"] : ["src", "dst"];
+    if (OPPOSITE[a.op] !== b.op) return false;
+    var ks = a.op.indexOf("feature.") === 0 ? ["feature", "after"] : ["task", "after"];
     return ks.every(function (k) { return a[k] === b[k]; });
   }
 
-  // 加入一個操作；回傳 "added" | "merged" | "cancelled"
+  // add an operation; returns "added" | "merged" | "cancelled"
   P.addOp = function (op, label) {
     var o = JSON.parse(JSON.stringify(op)), L = this.state.ops, i, res = "added";
     o._label = label || o._label || o.op;
@@ -73,9 +81,9 @@
     for (i = 0; i < L.length; i++) {
       if (!sameTarget(o, L[i])) continue;
       var cur = L[i];
-      if (o.op === "task.set" || o.op === "feature.set" || o.op === "asset.set" || o.op === "dream.job") {
+      if (o.op === "task.set" || o.op === "feature.set" || o.op === "asset.set") {
         var exp = cur.expect || {}, k;
-        for (k in (o.expect || {})) if (!(k in exp)) exp[k] = o.expect[k];       // 保留最早看到的舊值
+        for (k in (o.expect || {})) if (!(k in exp)) exp[k] = o.expect[k];       // keep the earliest old value seen
         for (k in o) if (k !== "expect" && k !== "_label") cur[k] = o[k];
         if (Object.keys(exp).length) cur.expect = exp;
         cur._label = o._label;
@@ -102,23 +110,23 @@
     return "B-" + d.getFullYear() + pad(d.getMonth() + 1) + pad(d.getDate()) + "-" + pad(d.getHours()) + pad(d.getMinutes()) + pad(d.getSeconds()) + "-" + r;
   }
 
-  // 產生 pm-changes/1。batch_id 在第一次產生後固定，重複複製不會變成新的 batch（apply 是冪等的）。
+  // Build pm-changes/1. batch_id is fixed after the first build, so copying twice never becomes a new batch (apply is idempotent).
   P.batch = function () {
     if (!this.state.batch_id) { this.state.batch_id = newBatchId(); store.set(this.key, JSON.stringify(this.state)); }
     return {
-      format: "pm-changes/1", batch_id: this.state.batch_id, base_rev: this.meta.rev, note: this.state.note || "從畫面指令籃產生",
+      format: "pm-changes/1", batch_id: this.state.batch_id, base_rev: this.meta.rev, note: this.state.note || "built from the view basket",
       on_conflict: this.state.on_conflict, ops: this.state.ops.map(function (o) { var c = {}; for (var k in o) if (k !== "_label") c[k] = o[k]; return c; })
     };
   };
   P.json = function () { return JSON.stringify(this.batch(), null, 2); };
-  // 貼給 Cowork 的整段文字
+  // the whole text to paste into Cowork
   P.prompt = function () {
-    var hasR = this.state.ops.some(function (o) { return /^(spec\.expand|view\.refresh|report\.refresh|handoff\.commit|dream\.run|arch\.reassess|arch\.redraw)$/.test(o.op); });
-    return "請用 pm-crud 的 apply-batch 套用下面這份 pm-changes/1（用 python pm/skills/pm-crud/scripts/crud.py apply-batch，stdin 傳入）。" +
-      "套用完回報：實際改了什麼、被跳過的衝突、agent_todo" + (hasR ? "，並完成 agent_todo 裡的 R 類工作，最後重建畫面（view.refresh）" : "") + "。\n\n```json\n" + this.json() + "\n```";
+    var hasR = this.state.ops.some(function (o) { return /^(spec\.expand|view\.refresh|report\.refresh|handoff\.commit|arch\.reassess|arch\.redraw|arch\.design|request\.design|request\.review|request\.finish)$/.test(o.op); });
+    return "Please apply the pm-changes/1 below with pm-crud's apply-batch (python pm/skills/pm-crud/scripts/crud.py apply-batch, JSON on stdin). " +
+      "When done, report what actually changed, any skipped conflicts, and agent_todo" + (hasR ? ", then carry out the R-type work in agent_todo and finally rebuild the view (view.refresh) and republish the artifact" : "") + ".\n\n```json\n" + this.json() + "\n```";
   };
 
-  // 複製：只在點擊事件中呼叫。clipboard 不可用時回傳 false，由畫面顯示可手動全選的文字框。
+  // Copy: only call inside a click event. When the clipboard is unavailable it reports false and the view shows a text box to select manually.
   P.copy = function (text, done) {
     var ok = false;
     try {
@@ -130,7 +138,7 @@
     done(ok);
   };
 
-  Basket.store = store;                       // 給畫面存 prefs／seen／notes（同一套 try/catch 與記憶體備援）
-  Basket.persistent = persistent;             // false＝localStorage 不可用，畫面要顯示「本次不保存」
+  Basket.store = store;                       // lets the view store prefs / seen / notes (same try/catch and memory fallback)
+  Basket.persistent = persistent;             // false = localStorage is unavailable, so the view must say "not saved this time"
   global.PMBasket = Basket;
 })(typeof window !== "undefined" ? window : globalThis);

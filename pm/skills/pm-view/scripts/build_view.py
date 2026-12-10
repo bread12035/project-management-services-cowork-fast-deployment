@@ -1,13 +1,13 @@
 #!/usr/bin/env python3
-"""build_view.py：把資料庫目前的狀態做成單一 HTML 畫面（dist/view.html）。
+"""build_view.py: turn the current database state into a single HTML view (dist/view.html).
 
-資料以 <script id="pm-data" type="application/json"> 內嵌；畫面唯讀，修改走指令籃。
-  python build_view.py            輸出 dist/view.html
-  python build_view.py --out F    指定輸出
-  python build_view.py --data     只印 pm-data JSON（除錯／測試用）
-  python build_view.py --split    資料量過大時，另存 dist/view-data.json（畫面仍內嵌，供除錯／分批讀取）
+The data is embedded as <script id="pm-data" type="application/json">; the view is read-only and every change goes through the basket.
+  python build_view.py            write dist/view.html
+  python build_view.py --out F    choose the output file
+  python build_view.py --data     print the pm-data JSON only (debugging / tests)
+  python build_view.py --split    also save dist/view-data.json (the view still embeds it; for debugging / chunked reading)
 
-主題與左右欄預設值來自 pm/config.json 的 theme／layout（本期只實作 ivory）。
+Theme and the default left/right column state come from theme / layout in pm/config.json (only ivory is implemented).
 """
 import argparse
 import json
@@ -35,11 +35,12 @@ def build(data):
     data = dict(data)
     data["config"] = dict(data.get("config") or {}, theme=common.theme(), layout=common.layout())
     shell = (ASSETS / "shell.html").read_text(encoding="utf-8")
-    title = f"{data['project']} · 專案管理"
+    fm = (common.config().get("factory") or {})
+    title = f"{fm.get('header_prefix', 'Coding Factory')}: {data['project']}"
     for key, val in (("__TITLE__", title), ("__CSS__", (ASSETS / "style.css").read_text(encoding="utf-8")),
                      ("__BASKET__", BASKET.read_text(encoding="utf-8")), ("__APP__", (ASSETS / "app.js").read_text(encoding="utf-8"))):
         shell = shell.replace(key, val)
-    return shell.replace("__DATA__", dumps(data))      # 資料最後換，避免資料裡的 __XXX__ 被誤取代
+    return shell.replace("__DATA__", dumps(data))      # data is replaced last so that __XXX__ inside the data is not substituted
 
 
 def main():
@@ -59,7 +60,7 @@ def main():
     html = build(data)
     out.write_text(html, encoding="utf-8", newline="\n")
     if len(dumps(data).encode("utf-8")) > SIZE_WARN:
-        print(f"[警告] 內嵌資料超過 {SIZE_WARN // 1000} KB，載入會變慢；可考慮縮小 dream/notes 或 events 範圍", file=sys.stderr)
+        print(f"[warning] embedded data is over {SIZE_WARN // 1000} KB and will load slowly; consider shrinking the events range or the request source previews", file=sys.stderr)
     if a.split:
         (out.parent / "view-data.json").write_text(json.dumps(data, ensure_ascii=False, indent=1), encoding="utf-8")
     print(json.dumps({"ok": True, "file": str(out), "bytes": out.stat().st_size, "rev": data["rev"]}, ensure_ascii=False))

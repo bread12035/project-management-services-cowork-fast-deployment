@@ -3,3 +3,6 @@ __pycache__/
 *.pyc
 .DS_Store
 specs/plan.md.new
+.codegraph/
+specs/debug/*/log.txt
+specs/pack/

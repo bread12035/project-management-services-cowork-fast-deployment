@@ -1,116 +1,100 @@
 {
-  "as_of": "2026-12-07",
+  "as_of": "2026-12-10",
   "kpi": {
-    "completion": 36,
+    "completion": 68,
     "method": "average",
-    "total": 10,
-    "done": 2,
-    "review": 1,
-    "expected_finish": "2026-12-31",
+    "completion_average": 68,
+    "completion_weighted": 100,
+    "total": 37,
+    "done": 25,
+    "review": 0,
+    "expected_finish": null,
     "on_track": true,
-    "risks": 2
+    "risks": 0
   },
   "stages": [
     {
-      "stage": "需求",
-      "pct": 100,
-      "n": 2
+      "stage": "Requirements",
+      "pct": 0,
+      "n": 0,
+      "pct_average": 0,
+      "pct_weighted": 0
     },
     {
-      "stage": "設計",
-      "pct": 80,
-      "n": 1
+      "stage": "Design",
+      "pct": 0,
+      "n": 0,
+      "pct_average": 0,
+      "pct_weighted": 0
     },
     {
-      "stage": "開發",
-      "pct": 25,
-      "n": 3
+      "stage": "Build",
+      "pct": 62,
+      "n": 21,
+      "pct_average": 62,
+      "pct_weighted": 100
     },
     {
       "stage": "Refactor",
       "pct": 0,
-      "n": 1
+      "n": 0,
+      "pct_average": 0,
+      "pct_weighted": 0
     },
     {
-      "stage": "測試",
-      "pct": 0,
-      "n": 1
+      "stage": "Test",
+      "pct": 100,
+      "n": 9,
+      "pct_average": 100,
+      "pct_weighted": 100
     },
     {
-      "stage": "驗證",
-      "pct": 0,
-      "n": 2
+      "stage": "Verify",
+      "pct": 43,
+      "n": 7,
+      "pct_average": 43,
+      "pct_weighted": 100
     }
   ],
-  "risks": [
-    {
-      "rule": "approval_pending",
-      "tasks": [
-        "T-103",
-        "T-107"
-      ],
-      "title": "T-103 等核准已 2 天",
-      "detail": "沒有核准，T-107（Refactor） 無法開始。"
-    },
-    {
-      "rule": "same_spec",
-      "tasks": [
-        "T-104",
-        "T-105"
-      ],
-      "title": "T-104、T-105 同時改資料",
-      "detail": "2 個進行中的任務都依 notify-api 規格修改，可能互相衝突。"
-    }
-  ],
+  "risks": [],
   "reminders": [
     {
-      "kind": "blocked",
-      "text": "F1-3 重試與冪等 被未完成的上游擋住：F1-2（doing）、F2-1（review）"
+      "kind": "arch",
+      "text": "F1-1 architecture assessment: needs adjustment (衝突集中在 app.js／style.css／ops.py／schema／tests，需逐檔解)"
     },
     {
       "kind": "arch",
-      "text": "F1-2 架構評估：需要調整（Gateway 從 v1.4 升到 v2.0，token 取得流程不同，Worker 要跟著改。）"
+      "text": "F1-2 architecture assessment: needs adjustment (移除舊模型並改寫 factory.map.set 的寫入目標)"
     },
     {
       "kind": "arch",
-      "text": "F4 架構評估：缺口（指標需用平台要求的格式輸出；告警規則要向 SRE 申請，目前沒有人負責。）"
-    }
-  ],
-  "advice": [
-    {
-      "id": 1,
-      "task_id": "T-103",
-      "spec_id": null,
-      "body": "Outbox 模式：訂單與通知在同一個交易寫入，避免訂單成功但通知漏送。",
-      "source_skill": "plan-system-design",
-      "approved": 0,
-      "created_at": "2026-12-07 17:40:09"
+      "text": "F1-3 architecture assessment: needs adjustment (--migrate 擴充為升到 4，維持只加不刪)"
     },
     {
-      "id": 2,
-      "task_id": "T-106",
-      "spec_id": "notify-retry",
-      "body": "冪等鍵：每則通知帶 notification_id，重試時用它去重，才不會重複寄出。",
-      "source_skill": "plan-system-design",
-      "approved": 0,
-      "created_at": "2026-12-07 17:40:09"
+      "kind": "arch",
+      "text": "F2-1 architecture assessment: gap (需新增 cf_code_runs 與 4 個 op；沿用 apply_batch、meta)"
     },
     {
-      "id": 3,
-      "task_id": "T-107",
-      "spec_id": "refactor-notify",
-      "body": "深模組：對外只留 send()，把各通道的細節藏在模組內，之後換通道不影響呼叫端。",
-      "source_skill": "plan-system-design",
-      "approved": 0,
-      "created_at": "2026-12-07 17:40:09"
+      "kind": "arch",
+      "text": "F2-2 architecture assessment: needs adjustment (新增 Code 頁，沿用既有畫面元件與唯讀規則)"
+    },
+    {
+      "kind": "arch",
+      "text": "F3-1 architecture assessment: gap (需新增 cf_walkthroughs 與 2 個 op，存檔流程是新寫的小函式)"
+    },
+    {
+      "kind": "arch",
+      "text": "F3-2 architecture assessment: needs adjustment (新增導讀頁)"
+    },
+    {
+      "kind": "arch",
+      "text": "F4-1 architecture assessment: gap (需新增 cf_skill_diagnoses 與 1 個 op；內容存檔案)"
+    },
+    {
+      "kind": "arch",
+      "text": "F4-2 architecture assessment: needs adjustment (新增診斷頁與複製提示卡)"
     }
   ],
-  "next": [
-    "核准 T-103 的系統設計（解除 T-107 的阻塞）",
-    "T-104 完成後，讓 Claude 開始 T-106 重試與冪等處理",
-    "T-103 完成後，讓 Claude 開始 T-107 拆分舊的 NotifyManager",
-    "T-105 完成後，讓 Claude 開始 T-108 單元測試與需求涵蓋率",
-    "12/14 前審完 notify-retry 規格",
-    "12/17 前審完 refactor-notify 規格"
-  ]
+  "advice": [],
+  "next": []
 }

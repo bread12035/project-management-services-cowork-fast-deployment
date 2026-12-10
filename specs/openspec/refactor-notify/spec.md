@@ -1,15 +1,15 @@
-# refactor-notify：拆分舊的 NotifyManager（範例資料）
+# refactor-notify: split the legacy NotifyManager (sample data)
 
-狀態：草稿（draft）　關聯任務：T-107
+Status: draft  Related task: T-107
 
-## 問題
-`NotifyManager` 同時處理 Email、Slack、重試與格式化，改一個管道就會動到其他管道。
+## Problem
+`NotifyManager` handles Email, Slack, retries and formatting together, so changing one channel touches the others.
 
-## 做法（深模組）
-對外只留 `send()`；把各管道細節藏在 `Sender` 介面後面，之後換管道不影響呼叫端。
+## Approach (deep module)
+Expose only `send()`; hide each channel's details behind a `Sender` interface, so adding a channel never affects callers.
 
-## 步驟（展開草案見 expand-draft.json，核准前不進資料庫）
-1. 補特徵測試，鎖住現有行為
-2. 抽出 `Sender` 介面
-3. 把 Email、Slack 實作搬進去
-4. 移除舊的 `NotifyManager`
+## Steps (the expand draft is in expand-draft.json and stays out of the database until approved)
+1. Add characterization tests to lock the current behavior
+2. Extract the `Sender` interface
+3. Move the Email and Slack implementations behind it
+4. Remove the old `NotifyManager`

@@ -1,16 +1,21 @@
-# 文字捷徑語法（`crud.py parse`）
+# Text shortcuts (`crud.py parse`)
 
-一行一個指令；解析不了的會列在 `unparsed`，不會默默忽略。
+One command per line; anything that cannot be parsed is listed in `unparsed` and never silently ignored.
 
-| 你說 | 解析成 |
+| You say | Parsed as |
 |---|---|
-| `T-106 → 進行中`（待規劃／待辦／進行中／審查／完成，或 backlog／todo／doing／review／done） | `task.set status` |
-| `T-106 完成` | `task.set status=done`（pct 自動 100） |
-| `T-106 進度 60` | `task.set pct=60` |
-| `T-106 負責 Claude` | `task.set owner` |
-| `T-105 延後 3 天`／`提前 2 天` | `task.shift`（工作天，連動） |
-| `T-106 時程 12/10-12/18` | `task.set start_date／end_date`（年份取今天） |
-| `T-108 前置 T-105` | `dep.add` |
-| `T-103 核准` | `task.set approval=approved` |
-| `新增任務：標題；階段=開發；負責=Claude；前置=T-105,T-106；開始=12/10；結束=12/18` | `task.add`（階段必填） |
-| `刪除 T-109` | `task.remove`，但需要使用者確認 |
+| `T-106 -> doing` (backlog / todo / doing / in-progress / review / done / complete) | `task.set status` |
+| `T-106 done` | `task.set status=done` (pct becomes 100) |
+| `T-106 progress 60` | `task.set pct=60` |
+| `T-106 owner Claude` | `task.set owner` |
+| `T-105 delay 3 days` / `advance 2 days` | `task.shift` (working days, cascading) |
+| `T-106 schedule 12/10-12/18` | `task.set start_date / end_date` (year = today's) |
+| `T-108 after T-105` | `dep.add` |
+| `T-103 approve` | `task.set approval=approved` |
+| `F1-3 -> doing` (todo / draft / doing / review / done) | `feature.set status` |
+| `F1-3 needs F1-1` | `feature.dep.add` |
+| `add task: Title; stage=Build; owner=Claude; after=T-105,T-106; start=12/10; end=12/18` | `task.add` (`stage` is required) |
+| `add feature: Title; parent=F1; needs=F1-1; summary=...` | `feature.add` |
+| `adopt advice 2` | `advice.adopt` |
+| `expand notify-api` | `spec.expand` (R) |
+| `remove T-109` | `task.remove`, but needs the user's confirmation |
