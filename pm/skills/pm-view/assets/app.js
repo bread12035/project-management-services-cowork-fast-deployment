@@ -88,7 +88,7 @@
 
   // ---------- transient state (not saved) ----------
   var firstPend = D.tasks.filter(function (t) { return t.approval === "pending"; })[0] || D.tasks[0] || {};
-  var S = { sel: { main: firstPend.id, timeline: firstPend.id, features: (F.roots || [])[0], code: null, walk: "project", diag: null, red: null, redScope: "project" }, codeRepo: "",
+  var S = { sel: { main: firstPend.id, timeline: firstPend.id, features: (F.roots || [])[0], code: null, walk: "project", diag: null, red: null, redScope: "project", cg: null }, codeRepo: "",
     shift: 3, fsel: 0, scrollTo: 0, archNode: null, diff: null, h: { to: (D.handoff.receivers[0] || {}).id || "", note: "", stack: false, preview: false }, sent: false, drawer: false, drag: null };
   function route() { var r = (location.hash || "").replace(/^#\/?/, ""); return PG[r] ? r : (PG[P.page] ? P.page : "req"); }
 
@@ -689,15 +689,89 @@
   function wScopes() { return [{ id: "project", title: "The whole project" }].concat(F.nodes.map(function (f) { return { id: f.id, title: f.title }; })); }
   function wOf(scope) { return byId(CD.walkthroughs.map(function (w) { return { id: w.scope, w: w }; }), scope); }
   function selWalk() { return S.sel.walk && wScopes().some(function (x) { return x.id === S.sel.walk; }) ? S.sel.walk : "project"; }
+  // ---------- Code map: the code-graph/1 file made by the understand-codebase skill (box on Code Review with Eng.) ----------
+  var CG = CD.codegraph, CGW = 150, CGH = 46, CGX = 56, CGY = 12, CGT = 34, CGL = 30;
+  function cgNode(id) { return CG ? CG.nodes.filter(function (n) { return n.id === id; })[0] : null; }
+  function cgSel() { return CG && S.sel.cg && cgNode(S.sel.cg) ? S.sel.cg : null; }
+  function cgFirst(t) { var m = /^(.+?[.!?])(\s|$)/.exec(String(t || "")); return m ? m[1] : String(t || ""); }
+  function cgOut(id) { return CG.edges.filter(function (e) { return e.source === id; }); }
+  function cgIn(id) { return CG.edges.filter(function (e) { return e.target === id; }); }
+  function cgKind(n) { return n.role === "entry" ? "k-self" : n.role === "data" ? "k-infra" : n.role === "core" ? "" : "k-external"; }
+  function cgLayout() {
+    var pos = {}, cols = (CG.layers || []).slice().sort(function (a, b) { return a.order - b.order; }), rows = 0;
+    cols.forEach(function (L, i) {
+      var ids = (L.nodeIds || []).slice().sort(function (a, b) { var x = cgNode(a), y = cgNode(b); return (x.package + "/" + x.name) < (y.package + "/" + y.name) ? -1 : 1; });
+      rows = Math.max(rows, ids.length);
+      ids.forEach(function (id, r) { pos[id] = { x: CGL + i * (CGW + CGX), y: CGT + r * (CGH + CGY) }; });
+    });
+    return { pos: pos, cols: cols, W: CGL + cols.length * (CGW + CGX) - CGX + 24, H: CGT + rows * (CGH + CGY) + 8 };
+  }
+  function cgDiagram() {
+    var lay = cgLayout(), pos = lay.pos, sel = cgSel(), svg = "", nodes = "", heads = "";
+    CG.edges.forEach(function (e) {
+      var a = pos[e.source], b = pos[e.target]; if (!a || !b) return;
+      var ya = a.y + CGH / 2, yb = b.y + CGH / 2, d, cls = "cg-e", ah = "";
+      if (sel) { if (e.source === sel) { cls += " out"; ah = "-out"; } else if (e.target === sel) { cls += " in"; ah = "-in"; } else cls += " dim"; }
+      if (e.lazy || e.typeOnly) cls += " dash";
+      if (b.x > a.x) { var x1 = a.x + CGW, dx = (b.x - x1) / 2; d = "M" + x1 + " " + ya + " C" + (x1 + dx) + " " + ya + " " + (b.x - dx) + " " + yb + " " + (b.x - 2) + " " + yb; }
+      else if (b.x === a.x) { var bl = 20 + Math.min(Math.abs(ya - yb) / 6, 20); d = "M" + a.x + " " + ya + " C" + (a.x - bl) + " " + ya + " " + (a.x - bl) + " " + yb + " " + (a.x - 2) + " " + yb; }
+      else { var x2 = b.x + CGW, dx2 = (a.x - x2) / 2; d = "M" + a.x + " " + ya + " C" + (a.x - dx2) + " " + ya + " " + (x2 + dx2) + " " + yb + " " + (x2 + 2) + " " + yb; }
+      svg += '<path class="' + cls + '" d="' + d + '" marker-end="url(#cgah' + ah + ')"/>';
+    });
+    lay.cols.forEach(function (L, i) { heads += '<div class="cglay" style="left:' + (CGL + i * (CGW + CGX)) + 'px;width:' + CGW + 'px" title="' + esc(L.description || "") + '">' + esc(L.name) + "</div>"; });
+    CG.nodes.forEach(function (n) {
+      var p = pos[n.id]; if (!p) return;
+      var rel = sel && n.id !== sel ? (cgOut(sel).some(function (e) { return e.target === n.id; }) ? " rel-out" : cgIn(sel).some(function (e) { return e.source === n.id; }) ? " rel-in" : " dim") : "";
+      nodes += '<button class="cgnode ' + cgKind(n) + (n.complexity === "complex" ? " cx" : "") + rel + '" style="left:' + p.x + "px;top:" + p.y + 'px" aria-pressed="' + (sel === n.id) + '" aria-label="' + esc(n.path + ": " + cgFirst(n.summary)) + '" ' + A("selCg", n.id) + ">" +
+        "<b>" + ((CG.entry || []).indexOf(n.id) >= 0 ? "▶ " : "") + esc(n.name) + '</b><span class="small mute pre1">' + esc((n.package || "").split("/").slice(-2).join("/")) + " · " + n.lines + " lines</span></button>";
+    });
+    var defs = '<defs>' + ["", "-out", "-in"].map(function (k) { return '<marker id="cgah' + k + '" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto" markerUnits="userSpaceOnUse"><path class="cg-ah' + (k ? " " + k.slice(1) : "") + '" d="M0 0L8 4L0 8z"/></marker>'; }).join("") + "</defs>";
+    return '<div class="scrollx dagwrap"><div class="cgbox" style="width:' + lay.W + "px;height:" + lay.H + 'px">' + heads + '<svg class="cgsvg" width="' + lay.W + '" height="' + lay.H + '" aria-hidden="true">' + defs + svg + "</svg>" + nodes + "</div></div>";
+  }
+  function cgLink(id) { var n = cgNode(id); return n ? '<button class="linkbtn mono small" ' + A("selCg", id) + ">" + esc(n.path) + "</button>" : '<span class="mono small">' + esc(id) + "</span>"; }
+  function cgBox() {
+    var pr = CG ? CG.project : {}, h = '<section class="sec"><div class="sh"><h2>Code map</h2>' + (CG ? chip(CG.nodes.length + " files", "gray") + chip(CG.edges.length + " imports", "gray") + chip("analyzed " + String(pr.analyzedAt || "").slice(0, 10), "blue") + (pr.gitCommit ? chip(String(pr.gitCommit).slice(0, 7), "gray") : "") : chip("Not generated", "amber")) +
+      '<span class="sp"></span><button class="btn pri" ' + A("cgReq") + ">" + (CG ? "Update code map" : "Generate code map") + "</button></div>" +
+      '<div class="small mute">Made by the /understand-codebase skill from the repo: ' + repoLine() + "</div>";
+    if (!CG) return h + '<div class="empty">No code map yet. Press Generate, or say "code map" in the chat. Claude reads every .py file of the repo and saves the map as specs/codegraph/code-graph.json.</div>' + cgRepoInput() + "</section>";
+    h += cgRepoInput() + '<p class="sm13">' + esc(pr.description || "") + "</p>";
+    if (pr.howToStart || pr.architecture) h += "<details><summary>How to start reading</summary>" + (pr.howToStart ? '<p class="sm13"><b>Start:</b> ' + esc(pr.howToStart) + "</p>" : "") + (pr.architecture ? '<p class="sm13"><b>Architecture:</b> ' + esc(pr.architecture) + "</p>" : "") + "</details>";
+    h += '<div class="small mute" style="margin:6px 0">Columns are layers (entry on the left, shared base on the right). An arrow means "imports". Click a file to highlight what it imports and what imports it. ▶ marks an entry point; a thick border marks a complex file; dashed arrows are imports inside a function.</div>' + cgDiagram();
+    var legend = '<div class="row small" style="margin:6px 0"><span class="cgkey out"></span>imports (selected file)<span class="cgkey in"></span>imported by (selected file)</div>';
+    h += legend;
+    if ((CG.cycles || []).length) h += '<div class="warnbar">Circular imports: ' + esc(CG.cycles.map(function (c) { return c.join(" → "); }).join("; ")) + "</div>";
+    if ((CG.tour || []).length) h += "<details><summary>Suggested reading path (" + CG.tour.length + " steps)</summary>" + CG.tour.slice().sort(function (a, b) { return a.order - b.order; }).map(function (t) {
+      return '<div class="inner sm13"><b>' + t.order + ". " + esc(t.title) + "</b><br>" + esc(t.description || "") + '<div class="row">' + (t.nodeIds || []).map(cgLink).join("") + "</div></div>"; }).join("") + "</details>";
+    h += "<details open><summary>What each file does (" + CG.nodes.length + ")</summary>" + CG.layers.slice().sort(function (a, b) { return a.order - b.order; }).map(function (L) {
+      return '<div class="rt-h">' + esc(L.name) + '</div><div class="small mute">' + esc(L.description || "") + "</div>" + (L.nodeIds || []).map(function (id) { var n = cgNode(id); if (!n) return "";
+        return '<button class="crow' + (cgSel() === id ? " sel" : "") + '" ' + A("selCg", id) + '><span class="cmain"><span class="row"><b class="mono sm13">' + esc(n.path) + "</b>" + chip(n.role, "gray") + (n.complexity === "complex" ? chip("complex", "terra") : "") + '</span><span class="sm13">' + esc(cgFirst(n.summary)) + '</span><span class="small mute">imports ' + cgOut(id).length + " · imported by " + cgIn(id).length + "</span></span></button>"; }).join(""); }).join("") + "</details></section>";
+    return h;
+  }
+  function cgRepoInput() { return '<label class="fld">Repo for the code map (optional; Claude asks if none is set)<input type="text" data-bind="codeRepo" value="' + esc(S.codeRepo) + '" placeholder="' + esc(CD.default_repo || "e.g. /path/to/repo or owner/name") + '"></label>'; }
+  function cgDetail() {
+    var id = cgSel(); if (!id) return "";
+    var n = cgNode(id), hr = n.howToRead || {}, outs = cgOut(id), ins = cgIn(id);
+    function rel(list, key) { return list.length ? list.map(function (e) { return '<div class="inner sm13">' + cgLink(e[key]) + '<div class="small mute">' + esc((e.names || []).join(", ") || "module import") + (e.lazy ? " (inside a function)" : "") + "</div></div>"; }).join("") : '<div class="hint">None</div>'; }
+    return '<div class="rt-h">' + esc(n.name) + "</div>" +
+      '<div class="rt-sec"><div class="row">' + chip(n.role, "gray") + chip(n.layer, "blue") + chip(n.complexity || "-", n.complexity === "complex" ? "terra" : "gray") + chip(n.lines + " lines", "gray") + '</div><div class="mono small" style="word-break:break-all;margin-top:4px">' + esc(n.path) + '</div><p class="sm13" style="margin-top:6px">' + esc(n.summary) + "</p></div>" +
+      '<div class="rt-sec"><h2>How to read it</h2><div class="inner sm13"><b>Where to begin:</b> ' + esc(hr.startAt || "-") + "</div>" +
+      ((hr.readBefore || []).length ? '<div class="inner sm13"><b>Read first:</b><div class="row">' + hr.readBefore.map(cgLink).join("") + "</div></div>" : "") +
+      ((hr.keyPoints || []).length ? '<div class="inner sm13"><b>Key points</b><ul>' + hr.keyPoints.map(function (k) { return "<li>" + esc(k) + "</li>"; }).join("") + "</ul></div>" : "") +
+      ((hr.watchOut || []).length ? '<div class="warnbar"><b>Watch out</b><ul>' + hr.watchOut.map(function (k) { return "<li>" + esc(k) + "</li>"; }).join("") + "</ul></div>" : "") + "</div>" +
+      '<div class="rt-sec"><h2>Imports (' + outs.length + ")</h2>" + rel(outs, "target") + '</div><div class="rt-sec"><h2>Imported by (' + ins.length + ")</h2>" + rel(ins, "source") + "</div>" +
+      '<div class="rt-sec"><h2>Inside</h2><div class="small">' + ((n.classes || []).length ? "<b>Classes:</b> " + esc(n.classes.join(", ")) + "<br>" : "") + ((n.functions || []).length ? "<b>Functions:</b> " + esc(n.functions.join(", ")) : "") + "</div>" +
+      ((n.ioHints || []).length ? '<div class="small mute">Touches: ' + esc(n.ioHints.join(", ")) + "</div>" : "") + ((n.externalModules || []).length ? '<div class="small mute">Third-party: ' + esc(n.externalModules.join(", ")) + "</div>" : "") + "</div>";
+  }
+
   var WALK = {
     head: function () {
-      return { title: "Code Review with Eng.", sub: "A walkthrough of the codebase so an engineer can learn it: reading order, key files and functions, data flow, tests and trade-offs. It does not run tests or scans.",
+      return { title: "Code Review with Eng.", sub: "A code map (files, imports, what each file does) and a walkthrough of the codebase so an engineer can learn it: reading order, key files and functions, data flow, tests and trade-offs. It does not run tests or scans.",
         act: '<button class="btn" ' + A("setRepo") + ">Set default repo</button>" };
     },
     left: function () { return selectCtl("Scope", "setScope", selWalk(), wScopes().map(function (x) { return [x.id, x.id + (x.id === "project" ? "" : " " + x.title)]; })); },
     center: function () {
       var sc = selWalk(), rec = wOf(sc), w = rec && rec.w, t = byId(wScopes(), sc);
-      var h = '<section class="sec"><div class="sh"><h2>' + esc(sc === "project" ? "Project walkthrough" : sc + " " + t.title) + "</h2>" + (w ? chip("v" + w.version, "gray") : chip("Not generated", "amber")) + (w && w.modified ? chip("Edited by hand", "blue") : "") + (w && w.stale ? chip("Older than the last completed run", "amber") : "") + pendMark(sc) +
+      var h = cgBox() + '<section class="sec"><div class="sh"><h2>' + esc(sc === "project" ? "Project walkthrough" : sc + " " + t.title) + "</h2>" + (w ? chip("v" + w.version, "gray") : chip("Not generated", "amber")) + (w && w.modified ? chip("Edited by hand", "blue") : "") + (w && w.stale ? chip("Older than the last completed run", "amber") : "") + pendMark(sc) +
         '<span class="sp"></span><button class="btn pri" ' + A("walkReq", sc) + ">" + (w ? "Regenerate" : "Generate walkthrough") + "</button></div>";
       h += '<div class="small mute">Repo: ' + repoLine() + "</div>";
       if (w && w.stale) h += '<div class="warnbar">This walkthrough is older than the latest completed run of ' + esc(sc) + "; regenerating is recommended.</div>";
@@ -706,11 +780,11 @@
       return h;
     },
     right: function () {
-      var sc = selWalk(), rec = wOf(sc), w = rec && rec.w, h = '<div class="rt-h">Scope ' + esc(sc) + "</div>";
+      var sc = selWalk(), rec = wOf(sc), w = rec && rec.w, h = cgDetail() + '<div class="rt-h">Scope ' + esc(sc) + "</div>";
       h += '<div class="rt-sec"><h2>Walkthroughs</h2>' + wScopes().map(function (x) { var r = wOf(x.id);
         return '<button class="crow' + (x.id === sc ? " sel" : "") + '" ' + A("selWalk", x.id) + '><span class="cmain"><span class="row"><b class="mono sm13">' + esc(x.id) + '</b><span class="sm13">' + esc(x.title) + "</span>" + (r ? chip("v" + r.w.version, "green") : "") + "</span></span></button>"; }).join("") + "</div>";
       if (w) h += '<div class="rt-sec"><h2>Record</h2><div class="mono small" style="word-break:break-all">' + esc(w.path) + '</div><div class="small mute">v' + w.version + " · " + esc(w.hash || "") + " · " + esc((w.updated_at || "").slice(0, 16)) + '</div><div class="small mute">Repo ' + esc(w.repo || "-") + " at " + esc(w.repo_commit || "unknown commit") + "</div></div>";
-      return h + '<div class="rt-sec"><h2>Say this in the chat</h2><div class="inner sm13">Walkthrough ' + esc(sc) + '</div></div><div class="rt-sec"><div class="hint">Engineers can add notes by editing the file directly. The page then shows it as edited by hand.</div></div>';
+      return h + '<div class="rt-sec"><h2>Say this in the chat</h2><div class="inner sm13">Walkthrough ' + esc(sc) + '</div><div class="inner sm13">Code map</div></div><div class="rt-sec"><div class="hint">Engineers can add notes by editing the file directly. The page then shows it as edited by hand.</div></div>';
     }
   };
 
@@ -863,6 +937,8 @@
     codeComplete: function (p) { var f = cFeat(p); add({ op: "factory.code.complete", run: f.run.id, expect: { status: "passed" } }, "Complete " + p + " (run #" + f.run.id + ")"); },
     setScope: function (p, el) { selectItem("walk", el.value); },
     selWalk: function (p) { selectItem("walk", p); },
+    selCg: function (p) { S.sel.cg = S.sel.cg === p ? null : p; if (S.sel.cg && P.right !== "open") setP("right", "open"); },
+    cgReq: function () { var o = { op: "factory.codegraph.request" }, r = (S.codeRepo || "").trim(); if (r) o.repo = r; add(o, "Code map"); },
     walkReq: function (p) { var o = { op: "factory.walkthrough.request", scope: p }; add(o, "Walkthrough " + p); },
     setRedScope: function (p, el) { S.sel.redScope = el.value; S.sel.red = null; },
     selRed: function (p) { selectItem("red", p); },

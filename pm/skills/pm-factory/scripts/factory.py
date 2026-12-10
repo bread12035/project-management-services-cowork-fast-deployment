@@ -20,6 +20,8 @@
   code-complete --feature F1-2 | --run N     mark the job cards and the feature done (the run must have passed)
   walkthrough-request --scope F1-2|project [--repo X]     ask for a codebase walkthrough (agent_todo)
   walkthrough-save --scope S --file F.md [--repo X] [--repo-commit SHA] [--force]
+  codegraph-request [--repo X]                     ask for the code map of the repo (understand-codebase skill; agent_todo)
+  codegraph-save --file code-graph.json [--repo X]     record the code map (specs/codegraph/code-graph.json)
   redteam-request --scope F1-2|project [--repo X]      ask Claude to red-team the repo (agent_todo; asks for a repo when none is set)
   redteam-save --scope S --file report.md --results result.json [--fail-cases F]     record a run (tests are run in the repo by Claude)
   redteam-rerun --run RT-1 --total N --failed M        record a regression re-run of the same attack tests
@@ -102,6 +104,8 @@ def parse_text(text):
             ops.append({"op": "factory.code.repo.set", "repo": m.group(1).strip()})
         elif m := re.fullmatch(r"(?:\u5c0e\u8b80|walkthrough)\s+(f\d+(?:-\d+)*|project)", low):
             ops.append({"op": "factory.walkthrough.request", "scope": m.group(1) if m.group(1) == "project" else m.group(1).upper()})
+        elif re.fullmatch(r"(?:code[ -]?map|codegraph|understand[ -]codebase|\u7a0b\u5f0f\u5730\u5716)", low):
+            ops.append({"op": "factory.codegraph.request"})
         elif m := re.fullmatch(r"(?:\u7d05\u8ecd|red[ -]?team)\s+(f\d+(?:-\d+)*|project)", low):
             ops.append({"op": "factory.redteam.request", "scope": m.group(1) if m.group(1) == "project" else m.group(1).upper()})
         elif m := re.fullmatch(r"(?:\u65b0\u589e\u9700\u6c42|new requirement)\s*[:\uff1a]\s*(.+)", s, re.I):
@@ -171,6 +175,8 @@ def main(argv=None):
     P("code-complete", "--feature", ("--run", {"type": int}))
     P("walkthrough-request", ("--scope", {"required": True}), "--repo")
     P("walkthrough-save", ("--scope", {"required": True}), ("--file", {"required": True}), "--repo", "--repo-commit", ("--force", {"action": "store_true"}))
+    P("codegraph-request", "--repo")
+    P("codegraph-save", ("--file", {"required": True}), "--repo")
     P("redteam-request", ("--scope", {"required": True}), "--repo")
     P("redteam-save", ("--scope", {"required": True}), ("--file", {"required": True}), ("--results", {"required": True}), "--fail-cases")
     P("redteam-rerun", ("--run", {"required": True}), ("--total", {"type": int, "required": True}), ("--failed", {"type": int, "required": True}))
@@ -304,6 +310,10 @@ def main(argv=None):
                 o[k] = v
         if a.force:
             o["force"] = True
+    elif c == "codegraph-request":
+        o = {"op": "factory.codegraph.request", **({"repo": a.repo} if a.repo else {})}
+    elif c == "codegraph-save":
+        o = {"op": "factory.codegraph.save", "text": _read_text(a.file), **({"repo": a.repo} if a.repo else {})}
     elif c == "redteam-request":
         o = {"op": "factory.redteam.request", "scope": a.scope, **({"repo": a.repo} if a.repo else {})}
     elif c == "redteam-save":

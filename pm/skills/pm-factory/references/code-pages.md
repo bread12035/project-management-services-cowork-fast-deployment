@@ -19,6 +19,12 @@ These three pages come after the 8 steps. They need a requirement whose Steps 1-
 - The file is `specs/walkthroughs/<scope>.md`; `cf_walkthroughs` keeps hash, version, repo and commit. Engineers add notes by editing the file; the next save is refused ("edited by hand") unless `--force` is given. The page flags a manual as stale when the feature's last passed run is newer than the manual.
 - The page and the skill call it "Code Review with Eng." everywhere.
 
+## Code map (Code Review with Eng., first box)
+- `factory.py codegraph-request [--repo X]`. No repo -> ask the user. Then load the `understand-codebase` skill and run it in the repo (`scan.py`, `imports.py`, read every .py file and write its description, `validate.py`). Do not run tests or scans.
+- Save it: `factory.py codegraph-save --file .codegraph/code-graph.json` -> `specs/codegraph/code-graph.json` (checked: format `code-graph/1`, non-empty nodes, every edge points to a node; saving identical content changes nothing).
+- `.codegraph/` is gitignored (work files and the incremental baseline); the saved copy under `specs/codegraph/` is what the page reads and what is committed. To update after code changes, copy the saved file back to `.codegraph/code-graph.json` first so the skill only re-describes changed files.
+- Write descriptions in the project's shipped-docs language (English here).
+
 ## Red Team & Error Analysis (optional)
 Comes after Code Review with Eng. and is run **only when the user asks** ("Red team F1-2", "Red team project"); never start it on your own.
 - `factory.py redteam-request --scope F1-2|project [--repo X]`. **No repo (no default, none given) -> ask the user for it** (the op returns an `agent_todo` that says so); record the answer with `code-repo`.

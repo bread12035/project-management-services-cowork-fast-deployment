@@ -125,6 +125,30 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   await page.selectOption("#left select", "project");
   check(!(await text("#center")).includes("Older than"), "the project scope never shows the stale flag");
 
+  // ---- Code map box (understand-codebase output) ----
+  check((await text("#center")).includes("No code map yet"), "the code map box starts empty");
+  await page.click('#center button:has-text("Generate code map")');
+  check((await basket()).includes("factory.codegraph.request"), "Generate code map puts factory.codegraph.request into the basket");
+  const node = (id, name, role, layer, cx) => ({ id: "file:" + id, type: "file", path: id, name, package: "pm/lib", lines: 40, role, layer, complexity: cx, summary: name + " does one thing. It has a second sentence.", tags: [],
+    howToRead: { startAt: "main() at line 3", readBefore: [], keyPoints: ["key point of " + name], watchOut: ["careful with " + name] }, symbols: { classes: [], functions: [{ name: "main", line: 3 }] } });
+  const g = { format: "code-graph/1", project: { name: "demo", language: "python", analyzedAt: "2026-12-10T01:02:03", gitCommit: "abc1234def", description: "A demo project.", howToStart: "Read a.py first." },
+    nodes: [node("pm/lib/a.py", "a.py", "entry", "entry", "simple"), node("pm/lib/b.py", "b.py", "core", "core", "complex")],
+    edges: [{ source: "file:pm/lib/a.py", target: "file:pm/lib/b.py", type: "imports", names: ["run"], lines: [1], lazy: false, typeOnly: false, resolution: "absolute" }],
+    layers: [{ id: "entry", name: "Entry points", description: "CLIs", order: 1, nodeIds: ["file:pm/lib/a.py"] }, { id: "core", name: "Core", description: "Logic", order: 2, nodeIds: ["file:pm/lib/b.py"] }],
+    tour: [{ order: 1, title: "Start here", description: "the entry", nodeIds: ["file:pm/lib/a.py"] }], external: [], cycles: [], entryCandidates: [{ id: "file:pm/lib/a.py", why: ["main-guard"] }] };
+  fs.writeFileSync(path.join(root, "g.json"), JSON.stringify(g));
+  fac("codegraph-save", "--file", path.join(root, "g.json"), "--repo", "/work/repo");
+  await rebuild("#walk");
+  t = await text("#center");
+  check(t.includes("Code map") && t.includes("2 files") && t.includes("1 imports") && t.includes("abc1234") && t.includes("A demo project."), "the saved code map shows its counts, commit and description");
+  check((await page.locator(".cgnode").count()) === 2 && (await page.locator(".cg-e").count()) === 1, "the diagram draws one box per file and one arrow per import");
+  check(t.includes("Entry points") && t.includes("Core") && t.includes("b.py does one thing."), "layers and the one-sentence task of each file are listed");
+  await page.click('.cgnode:has-text("b.py")');
+  const rt = await text("#right");
+  check(rt.includes("main() at line 3") && rt.includes("key point of b.py") && rt.includes("careful with b.py") && rt.includes("Imported by (1)") && rt.includes("pm/lib/a.py"), "selecting a file shows how to read it and who imports it");
+  check((await page.locator(".cg-e.in").count()) === 1 && (await page.locator(".cgnode.rel-in").count()) === 1, "the selected file highlights the file that imports it");
+  check(!/#[0-9A-Fa-f]{6}\b/.test(await page.locator(".cgbox").evaluate(e => e.outerHTML)), "the diagram markup holds no color codes");
+
   // ---- Red Team & Error Analysis ----
   await open("#red");
   check((await text("#center h1")) === "Red Team & Error Analysis", "the page is named Red Team & Error Analysis");

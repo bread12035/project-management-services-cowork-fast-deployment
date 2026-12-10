@@ -1,16 +1,16 @@
 {
   "as_of": "2026-12-10",
   "kpi": {
-    "completion": 89,
+    "completion": 81,
     "method": "average",
-    "completion_average": 89,
+    "completion_average": 81,
     "completion_weighted": 100,
-    "total": 28,
+    "total": 31,
     "done": 25,
     "review": 0,
     "expected_finish": null,
     "on_track": true,
-    "risks": 3
+    "risks": 0
   },
   "stages": [
     {
@@ -29,9 +29,9 @@
     },
     {
       "stage": "Build",
-      "pct": 87,
-      "n": 15,
-      "pct_average": 87,
+      "pct": 76,
+      "n": 17,
+      "pct_average": 76,
       "pct_weighted": 100
     },
     {
@@ -50,38 +50,13 @@
     },
     {
       "stage": "Verify",
-      "pct": 75,
-      "n": 4,
-      "pct_average": 75,
+      "pct": 60,
+      "n": 5,
+      "pct_average": 60,
       "pct_weighted": 100
     }
   ],
-  "risks": [
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-126"
-      ],
-      "title": "T-126 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-127"
-      ],
-      "title": "T-127 has no owner",
-      "detail": "Please assign an owner."
-    },
-    {
-      "rule": "no_owner",
-      "tasks": [
-        "T-128"
-      ],
-      "title": "T-128 has no owner",
-      "detail": "Please assign an owner."
-    }
-  ],
+  "risks": [],
   "reminders": [
     {
       "kind": "arch",

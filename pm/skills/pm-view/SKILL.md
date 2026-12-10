@@ -20,7 +20,7 @@ The view is a **read-only snapshot** with eleven pages: Requirement Clarificatio
 ## Pages
 - **Requirement Clarification**: one box per step (8 steps), read-only, no basket; every step is driven from the chat.
 - **Code**: pick one leaf feature, start / resume / complete a development run; shows dependencies, job cards, repo and the self-reported verification result. Buttons only add ops to the basket.
-- **Code Review with Eng.**: codebase walkthrough per feature or for the project (reading order, files, data flow, tests, trade-offs); shows version, repo commit, hand-edit and stale flags.
+- **Code Review with Eng.**: a *Code map* box (layered import diagram, what each .py file does, reading path; from `specs/codegraph/code-graph.json`) and the codebase walkthrough per feature or for the project (reading order, files, data flow, tests, trade-offs); shows version, repo commit, hand-edit and stale flags.
 - **Red Team & Error Analysis**: optional, run only when the user wants it (after Code Review with Eng.). Scope (feature or project), repo, history of runs `RT-n` with the self-reported test results, failure types, report and re-runs.
 - **Skills Diagnosis**: copy-prompt card and the history of read-only diagnoses (`SD-n`).
 - **Board**: kanban with drag and drop. A drop only adds a `task.set` to the basket (the card shows a "pending" mark; dropping back removes it).

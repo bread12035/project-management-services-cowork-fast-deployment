@@ -50,10 +50,35 @@ def _text_file(rel, name=None):
     return (t if len(t) <= DOC_LIMIT else t[:DOC_LIMIT] + "\n... (too long, cut; read the file for the full text)"), True
 
 
+def codegraph():
+    """The saved code map (specs/codegraph/code-graph.json, output of the understand-codebase skill), trimmed for the view. None when absent or unreadable."""
+    import ops_code
+    f = common.abspath(ops_code.CODEGRAPH_PATH)
+    if not f.is_file():
+        return None
+    try:
+        g = json.loads(f.read_text(encoding="utf-8"))
+    except ValueError:
+        return None
+    if not isinstance(g, dict) or g.get("format") != "code-graph/1":
+        return None
+    nodes = []
+    for n in g.get("nodes", []):
+        sy = n.get("symbols") or {}
+        d = {k: n.get(k) for k in ("id", "path", "name", "package", "lines", "role", "layer", "complexity", "summary", "tags", "howToRead",
+                                   "entryHints", "ioHints", "externalModules", "fanIn", "fanOut", "level", "inCycle", "parseError")}
+        d["classes"] = [c.get("name") for c in sy.get("classes", [])]
+        d["functions"] = [x.get("name") for x in sy.get("functions", [])][:40]
+        nodes.append(d)
+    return {"project": g.get("project") or {}, "nodes": nodes, "edges": g.get("edges", []), "layers": g.get("layers", []), "tour": g.get("tour", []),
+            "external": g.get("external", []), "cycles": g.get("cycles", []), "entry": [e.get("id") for e in g.get("entryCandidates", [])]}
+
+
 def code_data(cx, feats_view=None, tasks=None):
     """Code, Code Review with Eng. and Skills Diagnosis pages (read-only). Empty when the database has no such tables."""
     import ops_code
-    out = {"default_repo": None, "min_coverage": ops_code.MIN_COVERAGE, "features": [], "runs": [], "walkthroughs": [], "diagnoses": [], "redteam": []}
+    out = {"default_repo": None, "min_coverage": ops_code.MIN_COVERAGE, "features": [], "runs": [], "walkthroughs": [], "diagnoses": [], "redteam": [], "codegraph": None}
+    out["codegraph"] = codegraph()
     try:
         out["default_repo"] = ops_code.default_repo(cx)
         nodes = (feats_view or {}).get("nodes", [])

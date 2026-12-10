@@ -27,7 +27,7 @@ Several `.db` files may exist in the repo. At the start of a session **list the 
 | Category | What the user says | Read this skill | Main script |
 |---|---|---|---|
 | **A. Coding Factory flow** | "Start Step N", "Q1 answer: ...", "Confirm AC-3", "Adopt suggestion 2", "Approve Final Spec", "New requirement: ..." | `pm-factory` (uses `grill-me`, `set-acceptance-criteria`, `elephant-goldfish-doc-reviewer`, `plan-system-design`, `diagram-design`) | `factory.py` |
-| **A2. Code and learning** | "Develop F1-2", "Complete F1-2", "Repo = ...", "Walkthrough F1-2 / project", "Red team F1-2 / project" (optional, only on request), a pasted skill to diagnose | `pm-factory` (`references/code-pages.md`; uses `ryan-coding-skills`) | `factory.py` (`code-*`, `walkthrough-*`, `redteam-*`, `skilldiag-add`) |
+| **A2. Code and learning** | "Develop F1-2", "Complete F1-2", "Repo = ...", "Walkthrough F1-2 / project", "Code map", "Red team F1-2 / project" (optional, only on request), a pasted skill to diagnose | `pm-factory` (`references/code-pages.md`; uses `ryan-coding-skills`) | `factory.py` (`code-*`, `walkthrough-*`, `codegraph-*`, `redteam-*`, `skilldiag-add`) |
 | **B. Tasks and schedule** | A pasted `pm-changes/1` JSON; `T-106 -> doing`; add / delay / delete a task | `pm-crud` | `crud.py` |
 | | Repeated paste, conflicts, how the basket works | `pm-basket` | `crud.py` (`basket.js` is the front end) |
 | **C. View and report** | Update the view, rebuild and republish the artifact | `pm-view` | `build_view.py` |
@@ -69,6 +69,7 @@ chat text   --> factory.py / crud.py parse --------------+
 | `specs/factory/<R-id>/` | The documents of the 8 steps (`01-requirement.md` ... `06-final-spec.md`, `feature_list.json`) |
 | `specs/openspec/<id>/spec.md` | OpenSpec specs |
 | `specs/walkthroughs/<scope>.md` | Code Review with Eng. manuals (`F1-2.md`, `project.md`) |
+| `specs/codegraph/code-graph.json` | Code Review with Eng. code map (output of the `understand-codebase` skill) |
 | `specs/red-team/RT-n/` | Red Team & Error Analysis: `report.md`, `fail_cases.json` |
 | `specs/skill-diagnoses/SD-n/` | Skills Diagnosis: `source.md` (verbatim) and `diagnosis.md` |
 | `arch/` | `skills/` (drawing and design skill stubs), `reference/` (infra catalog, patterns), diagrams |

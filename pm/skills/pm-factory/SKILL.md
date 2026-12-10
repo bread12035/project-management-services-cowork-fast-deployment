@@ -47,6 +47,7 @@ When `--req` is left out, the only active requirement is used.
 Four more pages sit after Timeline. Red Team is optional: run it only when the user asks. Read `references/code-pages.md` when the user says "Develop F1-2", "Complete F1-2", "Repo = ...", "Walkthrough F1-2 / project", "Red team F1-2 / project" or pastes a skill to diagnose.
 ```
 python pm/skills/pm-factory/scripts/factory.py code-repo --repo X | code-start --feature F1-2 [--repo X] | code-verify --feature F1-2 --file result.json | code-complete --feature F1-2
+python pm/skills/pm-factory/scripts/factory.py codegraph-request [--repo X] | codegraph-save --file .codegraph/code-graph.json [--repo X]
 python pm/skills/pm-factory/scripts/factory.py walkthrough-request --scope F1-2|project | walkthrough-save --scope S --file F.md [--repo X --repo-commit SHA --force]
 python pm/skills/pm-factory/scripts/factory.py redteam-request --scope F1-2|project [--repo X] | redteam-save --scope S --file report.md --results result.json [--fail-cases F] | redteam-rerun --run RT-1 --total N --failed M
 python pm/skills/pm-factory/scripts/factory.py skilldiag-add --name N --source F --diagnosis F

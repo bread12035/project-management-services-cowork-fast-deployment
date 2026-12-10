@@ -1,0 +1,5644 @@
+{
+ "format": "code-graph/1",
+ "project": {
+  "name": "project-management-services-cowork-fast-deployment",
+  "language": "python",
+  "analyzedAt": "2026-12-10T05:35:52Z",
+  "gitCommit": "5c98eaa",
+  "fileCount": 25,
+  "importRoots": [
+   "."
+  ],
+  "description": "A Python and SQLite project-management service run from chat (Claude Cowork / Claude Code). Tasks, a Feature Map, architecture and the Coding Factory flow live in one .db; every change goes through one op registry, and a single read-only HTML view shows the result.",
+  "howToStart": "1) Read PM_AGENT.md and instruction.md for the workflow. 2) Read pm/lib/common.py to see how a CLI finds the db. 3) Follow one write end to end: crud.py main -> common.cli_op -> ops.apply_batch -> one ops_*.py handler. 4) Then read viewdata.py and build_view.py to see how the view is made. 5) Skip ops_factory.py and run_all.py until you need a specific op or test.",
+  "architecture": "CLI scripts in pm/skills/*/scripts are thin: they build ops and call common.run_ops. ops.py applies batches atomically and idempotently, and the ops_*.py modules register the handlers. Read-only modules (viewdata, factorycore, reportcore, handoff_export) turn db rows into view data, reports and handoff items. handoff.py and hash.py are deliberately standalone."
+ },
+ "nodes": [
+  {
+   "id": "file:pm/lib/common.py",
+   "type": "file",
+   "path": "pm/lib/common.py",
+   "name": "common.py",
+   "package": "pm/lib",
+   "module": "pm.lib.common",
+   "lines": 199,
+   "hash": "1311d45db786",
+   "role": "util",
+   "layer": "base",
+   "complexity": "moderate",
+   "summary": "Shared base for every script: finds the project root and pm/config.json, opens the SQLite database, computes workdays and file hashes, and wraps one op into a one-op batch for the CLIs.",
+   "tags": [
+    "sqlite",
+    "config",
+    "cli-helpers",
+    "workdays"
+   ],
+   "howToRead": {
+    "startAt": "Start at connect() (line 55) and config() (line 20), then run_batch() (line 155) and cli_op() (line 183): this is how every CLI command reaches the database.",
+    "readBefore": [],
+    "keyPoints": [
+     "Where the project root and the db file come from (PM_ROOT env, pm/config.json)",
+     "run_ops/cli_op: a CLI command is a batch of exactly one op",
+     "backup_db keeps the last N copies before every write",
+     "text_hash normalises text so Cowork and Code compute the same 8-digit hash"
+    ],
+    "watchOut": [
+     "run_batch imports ops lazily (sys.path insert), so common.py and ops.py depend on each other at runtime only"
+    ]
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "root",
+      "line": 15,
+      "async": false,
+      "args": [],
+      "doc": "Working folder. Override with the PM_ROOT environment variable (tests, multiple projects)."
+     },
+     {
+      "name": "config",
+      "line": 20,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "theme",
+      "line": 28,
+      "async": false,
+      "args": [
+       "cfg"
+      ],
+      "doc": "View theme. Only ivory is implemented; other values (paper, console) fall back to ivory with a warning on stderr."
+     },
+     {
+      "name": "layout",
+      "line": 38,
+      "async": false,
+      "args": [
+       "cfg"
+      ],
+      "doc": "Default state of the left and right columns on first load."
+     },
+     {
+      "name": "db_path",
+      "line": 46,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "today",
+      "line": 50,
+      "async": false,
+      "args": [],
+      "doc": "Today. The PM_TODAY environment variable (YYYY-MM-DD) pins the date for reproducible sample views and tests."
+     },
+     {
+      "name": "connect",
+      "line": 55,
+      "async": false,
+      "args": [
+       "path"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "rel",
+      "line": 63,
+      "async": false,
+      "args": [
+       "path"
+      ],
+      "doc": "File path -> POSIX path relative to the working folder."
+     },
+     {
+      "name": "abspath",
+      "line": 71,
+      "async": false,
+      "args": [
+       "relpath"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_hash_module",
+      "line": 79,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "text_hash",
+      "line": 89,
+      "async": false,
+      "args": [
+       "text"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "file_hash",
+      "line": 93,
+      "async": false,
+      "args": [
+       "path"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "is_workday",
+      "line": 101,
+      "async": false,
+      "args": [
+       "d",
+       "holidays"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "add_workdays",
+      "line": 105,
+      "async": false,
+      "args": [
+       "d",
+       "n",
+       "holidays"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "count_workdays",
+      "line": 114,
+      "async": false,
+      "args": [
+       "a",
+       "b",
+       "holidays"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "parse_date",
+      "line": 122,
+      "async": false,
+      "args": [
+       "s"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "natural",
+      "line": 126,
+      "async": false,
+      "args": [
+       "s"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "backup_db",
+      "line": 132,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "new_batch_id",
+      "line": 148,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "run_batch",
+      "line": 155,
+      "async": false,
+      "args": [
+       "batch",
+       "actor",
+       "on_conflict",
+       "dry_run",
+       "backup"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "run_ops",
+      "line": 168,
+      "async": false,
+      "args": [
+       "op_list",
+       "actor",
+       "note"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "emit",
+      "line": 175,
+      "async": false,
+      "args": [
+       "result"
+      ],
+      "doc": "Print the result as JSON and return an exit code (0 ok, 1 validation failure, 2 system error)."
+     },
+     {
+      "name": "cli_op",
+      "line": 183,
+      "async": false,
+      "args": [
+       "op_dict",
+       "actor",
+       "note"
+      ],
+      "doc": "A CLI command = a batch of one op. Returns the exit code."
+     },
+     {
+      "name": "fetch",
+      "line": 191,
+      "async": false,
+      "args": [
+       "cx",
+       "sql",
+       "args"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "jload",
+      "line": 195,
+      "async": false,
+      "args": [
+       "s",
+       "default"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [],
+   "ioHints": [
+    "db"
+   ],
+   "externalModules": [
+    "datetime",
+    "importlib",
+    "json",
+    "os",
+    "pathlib",
+    "random",
+    "re",
+    "shutil",
+    "sqlite3",
+    "string",
+    "sys"
+   ],
+   "fanIn": 20,
+   "fanOut": 1,
+   "level": 0,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/lib/factorycore.py",
+   "type": "file",
+   "path": "pm/lib/factorycore.py",
+   "name": "factorycore.py",
+   "package": "pm/lib",
+   "module": "pm.lib.factorycore",
+   "lines": 244,
+   "hash": "69f86394677e",
+   "role": "core",
+   "layer": "read",
+   "complexity": "moderate",
+   "summary": "Read-only helpers for the Coding Factory: builds the factory part of the view data (steps, Q&A, criteria, runs, walkthroughs, red-team runs, diagnoses) and the Markdown that `factory.py status/context` prints.",
+   "tags": [
+    "read-only",
+    "view-data",
+    "coding-factory"
+   ],
+   "howToRead": {
+    "startAt": "Start at build() (line 118): it assembles the whole `factory` block; code_data() (line 53) is the part for the Code, Code Review with Eng. and Red Team pages.",
+    "readBefore": [
+     "pm/lib/ops_factory.py"
+    ],
+    "keyPoints": [
+     "Never writes the database (it only reads cf_* tables)",
+     "code_data tolerates older databases that lack the newer tables",
+     "context_md() is the material the agent reads for each step (documents capped at DOC_LIMIT)",
+     "status() gives the progress overview used by `factory.py status`"
+    ],
+    "watchOut": [
+     "Imports ops_factory only for the STEPS/HOW constants, not to write"
+    ]
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "_skill_catalog",
+      "line": 11,
+      "async": false,
+      "args": [
+       "cfg"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "meta",
+      "line": 15,
+      "async": false,
+      "args": [
+       "cfg"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_current",
+      "line": 24,
+      "async": false,
+      "args": [
+       "steps"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_doc",
+      "line": 34,
+      "async": false,
+      "args": [
+       "path"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_text_file",
+      "line": 44,
+      "async": false,
+      "args": [
+       "rel",
+       "name"
+      ],
+      "doc": "(text, exists) of a file under the project root; the text is cut like the step documents."
+     },
+     {
+      "name": "code_data",
+      "line": 53,
+      "async": false,
+      "args": [
+       "cx",
+       "feats_view",
+       "tasks"
+      ],
+      "doc": "Code, Code Review with Eng. and Skills Diagnosis pages (read-only). Empty when the database has no such tables."
+     },
+     {
+      "name": "build",
+      "line": 118,
+      "async": false,
+      "args": [
+       "cx",
+       "cfg",
+       "feats_view",
+       "tasks"
+      ],
+      "doc": "Data for the view. An older database without the cf_* tables gets an empty result so the view still opens."
+     },
+     {
+      "name": "_section",
+      "line": 170,
+      "async": false,
+      "args": [
+       "title",
+       "body"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "context_md",
+      "line": 174,
+      "async": false,
+      "args": [
+       "cx",
+       "rid",
+       "step"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "status",
+      "line": 226,
+      "async": false,
+      "args": [
+       "cx",
+       "cfg",
+       "rid"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [],
+   "ioHints": [
+    "db"
+   ],
+   "externalModules": [
+    "json",
+    "sqlite3"
+   ],
+   "fanIn": 2,
+   "fanOut": 3,
+   "level": 4,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/lib/featuremap.py",
+   "type": "file",
+   "path": "pm/lib/featuremap.py",
+   "name": "featuremap.py",
+   "package": "pm/lib",
+   "module": "pm.lib.featuremap",
+   "lines": 140,
+   "hash": "6e0c90543dd8",
+   "role": "core",
+   "layer": "base",
+   "complexity": "moderate",
+   "summary": "Pure functions for the Feature Map: parent/child tree, dependency cycle check, build order (layers of the dependency graph), progress roll-up and the slice of a feature for a handoff.",
+   "tags": [
+    "pure-functions",
+    "graph",
+    "rollup"
+   ],
+   "howToRead": {
+    "startAt": "Start at build_order() (line 83) and rollup() (line 104); find_cycle() (line 53) is the acyclic check used by feature ops.",
+    "readBefore": [
+     "pm/lib/common.py"
+    ],
+    "keyPoints": [
+     "Features form a tree (parent_id) plus a separate dependency DAG (feature_deps)",
+     "build_order returns each feature's layer number for the map and for developing in order",
+     "rollup aggregates linked task progress up the tree"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "children_map",
+      "line": 6,
+      "async": false,
+      "args": [
+       "features"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "subtree",
+      "line": 15,
+      "async": false,
+      "args": [
+       "features",
+       "fid"
+      ],
+      "doc": "fid plus all descendants."
+     },
+     {
+      "name": "depth",
+      "line": 26,
+      "async": false,
+      "args": [
+       "features"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "parent_cycle",
+      "line": 39,
+      "async": false,
+      "args": [
+       "features",
+       "fid",
+       "new_parent"
+      ],
+      "doc": "Would giving fid the parent new_parent create a hierarchy loop?"
+     },
+     {
+      "name": "find_cycle",
+      "line": 53,
+      "async": false,
+      "args": [
+       "deps"
+      ],
+      "doc": "deps: iterable of (feature, depends_on). Returns a list of ids forming a cycle, or None."
+     },
+     {
+      "name": "build_order",
+      "line": 83,
+      "async": false,
+      "args": [
+       "ids",
+       "deps"
+      ],
+      "doc": "Layers for the 'Build order' view: layer 0 has no unfinished prerequisites inside the set."
+     },
+     {
+      "name": "rollup",
+      "line": 104,
+      "async": false,
+      "args": [
+       "features",
+       "feature_tasks",
+       "tasks_by_id"
+      ],
+      "doc": "Per feature: own tasks, subtree tasks, progress (average pct of subtree tasks), counts."
+     },
+     {
+      "name": "slice_for",
+      "line": 122,
+      "async": false,
+      "args": [
+       "features",
+       "deps",
+       "focus"
+      ],
+      "doc": "Focus features + their descendants + everything that depends on them + their direct prerequisites + their parents."
+     }
+    ]
+   },
+   "entryHints": [],
+   "ioHints": [],
+   "externalModules": [],
+   "fanIn": 3,
+   "fanOut": 1,
+   "level": 1,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/lib/handoff_export.py",
+   "type": "file",
+   "path": "pm/lib/handoff_export.py",
+   "name": "handoff_export.py",
+   "package": "pm/lib",
+   "module": "pm.lib.handoff_export",
+   "lines": 104,
+   "hash": "cb3703eca97b",
+   "role": "core",
+   "layer": "read",
+   "complexity": "simple",
+   "summary": "Read-only export of db data as handoff items (specs, feature slices, architecture) so crud.py can feed them to the self-contained handoff.py.",
+   "tags": [
+    "handoff",
+    "export",
+    "read-only"
+   ],
+   "howToRead": {
+    "startAt": "Start at build_items() (line 33); feature_slice() (line 25) shows how one feature and its dependencies are cut out.",
+    "readBefore": [
+     "pm/lib/featuremap.py"
+    ],
+    "keyPoints": [
+     "Exists because handoff.py must never touch the database",
+     "Each item carries content plus a hash so the receiver can detect changes"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "_features_for",
+      "line": 12,
+      "async": false,
+      "args": [
+       "cx",
+       "feature",
+       "task"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "feature_slice",
+      "line": 25,
+      "async": false,
+      "args": [
+       "cx",
+       "focus"
+      ],
+      "doc": "Focus + descendants + everything that depends on them + direct prerequisites + parents."
+     },
+     {
+      "name": "build_items",
+      "line": 33,
+      "async": false,
+      "args": [
+       "cx",
+       "feature",
+       "task",
+       "kinds"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [],
+   "ioHints": [],
+   "externalModules": [
+    "json",
+    "re"
+   ],
+   "fanIn": 1,
+   "fanOut": 2,
+   "level": 2,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/lib/ops.py",
+   "type": "file",
+   "path": "pm/lib/ops.py",
+   "name": "ops.py",
+   "package": "pm/lib",
+   "module": "pm.lib.ops",
+   "lines": 146,
+   "hash": "d69311c541b2",
+   "role": "core",
+   "layer": "ops",
+   "complexity": "complex",
+   "summary": "The single write entry point. Keeps the op registry, and apply_batch() runs a pm-changes/1 batch atomically, idempotently (batch_id), with conflict handling (expect), events and a revision counter.",
+   "tags": [
+    "transaction",
+    "idempotent",
+    "registry",
+    "events"
+   ],
+   "howToRead": {
+    "startAt": "Start at apply_batch() (line 65): it is the main flow. The @op decorator (line 25) shows how ops_*.py register handlers.",
+    "readBefore": [
+     "pm/lib/common.py"
+    ],
+    "keyPoints": [
+     "Re-sending the same batch_id returns already_applied and writes nothing",
+     "The whole batch is one transaction: any error rolls everything back",
+     "expect values that differ from the current row follow on_conflict: skip / warn / abort",
+     "rev goes up by 1 only when something really changed"
+    ],
+    "watchOut": [
+     "This file holds no op logic; every op lives in an ops_*.py that load_all() imports"
+    ]
+   },
+   "symbols": {
+    "classes": [
+     {
+      "name": "OpError",
+      "line": 16,
+      "bases": [
+       "Exception"
+      ],
+      "methods": [],
+      "doc": ""
+     },
+     {
+      "name": "Conflict",
+      "line": 20,
+      "bases": [
+       "Exception"
+      ],
+      "methods": [
+       "__init__"
+      ],
+      "doc": ""
+     }
+    ],
+    "functions": [
+     {
+      "name": "op",
+      "line": 25,
+      "async": false,
+      "args": [
+       "name",
+       "kind"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "check_expect",
+      "line": 32,
+      "async": false,
+      "args": [
+       "ctx",
+       "o",
+       "row"
+      ],
+      "doc": "Compare the old values the UI saw (expect) with the current ones."
+     },
+     {
+      "name": "chg",
+      "line": 45,
+      "async": false,
+      "args": [
+       "entity",
+       "kind",
+       "note",
+       "field",
+       "old",
+       "new"
+      ],
+      "doc": "One real change (written as one events row)."
+     },
+     {
+      "name": "need",
+      "line": 50,
+      "async": false,
+      "args": [
+       "o"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "load_all",
+      "line": 56,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "_retry_id",
+      "line": 60,
+      "async": false,
+      "args": [
+       "bid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "apply_batch",
+      "line": 65,
+      "async": false,
+      "args": [
+       "cx",
+       "batch"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [],
+   "ioHints": [
+    "db"
+   ],
+   "externalModules": [
+    "datetime",
+    "sqlite3"
+   ],
+   "fanIn": 7,
+   "fanOut": 7,
+   "level": 1,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/lib/ops_arch.py",
+   "type": "file",
+   "path": "pm/lib/ops_arch.py",
+   "name": "ops_arch.py",
+   "package": "pm/lib",
+   "module": "pm.lib.ops_arch",
+   "lines": 281,
+   "hash": "008836ecd9e4",
+   "role": "core",
+   "layer": "ops",
+   "complexity": "moderate",
+   "summary": "Ops for the system architecture: diagram nodes and edges, feature assessments, drawing/design skill assets and syncing the company infra reference.",
+   "tags": [
+    "architecture",
+    "diagram",
+    "infra-sync"
+   ],
+   "howToRead": {
+    "startAt": "Start at node_add (line 21) and diagram_set (line 76); infra_sync (line 224) and infra_apply (line 258) are the infra reference flow.",
+    "readBefore": [
+     "pm/lib/ops.py"
+    ],
+    "keyPoints": [
+     "A diagram is nodes + edges rows plus a bumped version",
+     "arch.assess / redraw only record a request: the agent does the drawing",
+     "infra.sync stages changes; infra.apply or dismiss resolves them"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "_diagram",
+      "line": 9,
+      "async": false,
+      "args": [
+       "cx",
+       "did"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_bump",
+      "line": 16,
+      "async": false,
+      "args": [
+       "cx",
+       "did"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "node_add",
+      "line": 21,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "node_set",
+      "line": 31,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "node_remove",
+      "line": 46,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "edge_add",
+      "line": 56,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "edge_remove",
+      "line": 65,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "diagram_set",
+      "line": 76,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "arch_assess",
+      "line": 92,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "arch_reassess",
+      "line": 107,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "arch_redraw",
+      "line": 115,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "asset_register",
+      "line": 128,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "asset_select",
+      "line": 152,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": "Choose the drawing skill or the system-design skill (one selected per kind). References are toggled instead."
+     },
+     {
+      "name": "asset_set",
+      "line": 177,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "selected_skill",
+      "line": 189,
+      "async": false,
+      "args": [
+       "cx",
+       "kind"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "arch_design",
+      "line": 195,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": "Ask the agent to design (or revise) the system architecture with the selected system-design skill."
+     },
+     {
+      "name": "read_catalog",
+      "line": 205,
+      "async": false,
+      "args": [
+       "path"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "infra_sync",
+      "line": 224,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_pending",
+      "line": 251,
+      "async": false,
+      "args": [
+       "cx",
+       "ids"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "infra_apply",
+      "line": 258,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "infra_dismiss",
+      "line": 276,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [],
+   "ioHints": [],
+   "externalModules": [
+    "csv",
+    "json"
+   ],
+   "fanIn": 2,
+   "fanOut": 2,
+   "level": 2,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/lib/ops_code.py",
+   "type": "file",
+   "path": "pm/lib/ops_code.py",
+   "name": "ops_code.py",
+   "package": "pm/lib",
+   "module": "pm.lib.ops_code",
+   "lines": 304,
+   "hash": "a0e82f6cf4d5",
+   "role": "core",
+   "layer": "ops",
+   "complexity": "complex",
+   "summary": "Ops for the Code page, Code Review with Eng. and Skills Diagnosis: sets the repo, starts/verifies/completes a feature run, and records walkthrough requests and saved manuals.",
+   "tags": [
+    "coding-factory",
+    "code-run",
+    "walkthrough"
+   ],
+   "howToRead": {
+    "startAt": "Start at code_start() (line 129): the rules for when a feature may be developed; then code_verify() (line 174) and code_complete() (line 222).",
+    "readBefore": [
+     "pm/lib/ops.py",
+     "pm/lib/ops_factory.py"
+    ],
+    "keyPoints": [
+     "Only leaf features of a requirement whose Steps 1-8 are done can be developed",
+     "No repo anywhere means the op returns an agent_todo asking the user for one",
+     "Verification results are self-reported by the agent; coverage must reach MIN_COVERAGE",
+     "walkthrough.save stores the manual under specs/walkthroughs/ with a hash"
+    ],
+    "watchOut": [
+     "Imports ops_factory and ops_feature, so a change in either can break it"
+    ]
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "default_repo",
+      "line": 27,
+      "async": false,
+      "args": [
+       "cx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_feature",
+      "line": 32,
+      "async": false,
+      "args": [
+       "cx",
+       "fid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_req_of",
+      "line": 39,
+      "async": false,
+      "args": [
+       "cx",
+       "fid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_run",
+      "line": 44,
+      "async": false,
+      "args": [
+       "cx",
+       "rid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_run_for",
+      "line": 55,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "status"
+      ],
+      "doc": "The run an op refers to: run=<id>, or feature=<id> (the running run for verify, the latest passed one for complete)."
+     },
+     {
+      "name": "_entity",
+      "line": 67,
+      "async": false,
+      "args": [
+       "run_id"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_count",
+      "line": 71,
+      "async": false,
+      "args": [
+       "v",
+       "name",
+       "allow_none"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_repo",
+      "line": 79,
+      "async": false,
+      "args": [
+       "o",
+       "cx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_need_repo_todo",
+      "line": 84,
+      "async": false,
+      "args": [
+       "ctx",
+       "what"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "code_repo_set",
+      "line": 92,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_inputs",
+      "line": 105,
+      "async": false,
+      "args": [
+       "cx",
+       "rid",
+       "fid"
+      ],
+      "doc": "What the agent builds from: the Final Spec, the acceptance criteria and the architecture of the feature's requirement."
+     },
+     {
+      "name": "_code_todo",
+      "line": 117,
+      "async": false,
+      "args": [
+       "ctx",
+       "run",
+       "feat",
+       "repo",
+       "inputs"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "code_start",
+      "line": 129,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "code_verify",
+      "line": 174,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "code_complete",
+      "line": 222,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_scope",
+      "line": 237,
+      "async": false,
+      "args": [
+       "cx",
+       "scope"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "walkthrough_request",
+      "line": 248,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "walkthrough_save",
+      "line": 265,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "skilldiag_add",
+      "line": 294,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [],
+   "ioHints": [],
+   "externalModules": [
+    "json",
+    "re"
+   ],
+   "fanIn": 3,
+   "fanOut": 5,
+   "level": 4,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/lib/ops_factory.py",
+   "type": "file",
+   "path": "pm/lib/ops_factory.py",
+   "name": "ops_factory.py",
+   "package": "pm/lib",
+   "module": "pm.lib.ops_factory",
+   "lines": 865,
+   "hash": "f4a05f1203fc",
+   "role": "core",
+   "layer": "ops",
+   "complexity": "complex",
+   "summary": "Coding Factory core ops: requirements (R-n), the 8-step flow, Q&A, acceptance criteria, doc review findings, approvals, Feature Map / Architecture / Job Card generation. Largest file in the repo.",
+   "tags": [
+    "coding-factory",
+    "steps",
+    "approval",
+    "documents"
+   ],
+   "howToRead": {
+    "startAt": "Read STEPS and HOW (lines 21-45) first, then step_start (229), step_save (274), step_done (310) and the approve / map.set / jobs.set ops further down.",
+    "readBefore": [
+     "pm/lib/ops.py",
+     "pm/lib/ops_feature.py"
+    ],
+    "keyPoints": [
+     "Each step has a status (todo, doing, done, stale); changing an earlier step marks later ones stale",
+     "Text output lives in specs/factory/<R-id>/ files; the db keeps only path, hash, version",
+     "Approval gates (spec, design) unlock the next steps",
+     "factory.map.set / arch.set / jobs.set turn agent output into rows"
+    ],
+    "watchOut": [
+     "865 lines: do not read top to bottom; jump from the op name you are tracing"
+    ]
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "fcfg",
+      "line": 46,
+      "async": false,
+      "args": [
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_req",
+      "line": 51,
+      "async": false,
+      "args": [
+       "cx",
+       "rid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_step",
+      "line": 58,
+      "async": false,
+      "args": [
+       "cx",
+       "rid",
+       "n"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_n",
+      "line": 67,
+      "async": false,
+      "args": [
+       "n"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_label",
+      "line": 77,
+      "async": false,
+      "args": [
+       "n"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_skills",
+      "line": 81,
+      "async": false,
+      "args": [
+       "row"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_text",
+      "line": 85,
+      "async": false,
+      "args": [
+       "ctx",
+       "row"
+      ],
+      "doc": "The current content of a step document (a document queued earlier in the same batch and not yet written wins)."
+     },
+     {
+      "name": "doc_text",
+      "line": 96,
+      "async": false,
+      "args": [
+       "rid",
+       "n",
+       "cx"
+      ],
+      "doc": "For the view and the CLI (read-only): the full text of a step document."
+     },
+     {
+      "name": "_flush",
+      "line": 112,
+      "async": false,
+      "args": [
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_queue",
+      "line": 119,
+      "async": false,
+      "args": [
+       "ctx",
+       "rel",
+       "text"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_doc",
+      "line": 126,
+      "async": false,
+      "args": [
+       "cx",
+       "ctx",
+       "rid",
+       "n",
+       "text",
+       "fname"
+      ],
+      "doc": "Write (queue the write of) a step document and update path / hash / version in cf_steps. No version bump if the content "
+     },
+     {
+      "name": "_touch",
+      "line": 139,
+      "async": false,
+      "args": [
+       "cx",
+       "rid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_invalidate",
+      "line": 143,
+      "async": false,
+      "args": [
+       "cx",
+       "rid",
+       "n"
+      ],
+      "doc": "The content of step n changed: later steps that were done are marked \"needs redo\"."
+     },
+     {
+      "name": "_gate",
+      "line": 154,
+      "async": false,
+      "args": [
+       "cx",
+       "rid",
+       "n"
+      ],
+      "doc": "Content changes are only allowed in a step that is in progress. Returns the status change (stale -> doing) as a chg."
+     },
+     {
+      "name": "_set_status",
+      "line": 169,
+      "async": false,
+      "args": [
+       "cx",
+       "rid",
+       "n",
+       "status"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_todo",
+      "line": 178,
+      "async": false,
+      "args": [
+       "ctx",
+       "rid",
+       "n",
+       "extra"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_links",
+      "line": 185,
+      "async": false,
+      "args": [
+       "cx",
+       "rid",
+       "kind"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "req_add",
+      "line": 192,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "req_set",
+      "line": 215,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "step_start",
+      "line": 229,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "step_skills",
+      "line": 249,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "step_save",
+      "line": 274,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "step_done",
+      "line": 310,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_check_done",
+      "line": 331,
+      "async": false,
+      "args": [
+       "cx",
+       "rid",
+       "n",
+       "row",
+       "ctx",
+       "force"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "step_reopen",
+      "line": 362,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "step_run",
+      "line": 381,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_render_grill",
+      "line": 392,
+      "async": false,
+      "args": [
+       "cx",
+       "ctx",
+       "rid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "qa_ask",
+      "line": 407,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_qa",
+      "line": 420,
+      "async": false,
+      "args": [
+       "cx",
+       "o"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "qa_answer",
+      "line": 429,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "qa_skip",
+      "line": 445,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_render_criteria",
+      "line": 459,
+      "async": false,
+      "args": [
+       "cx",
+       "ctx",
+       "rid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_ac",
+      "line": 475,
+      "async": false,
+      "args": [
+       "cx",
+       "rid",
+       "aid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_kind",
+      "line": 482,
+      "async": false,
+      "args": [
+       "k"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "ac_add",
+      "line": 489,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "ac_set",
+      "line": 508,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "ac_confirm",
+      "line": 532,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "ac_remove",
+      "line": 550,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_render_review",
+      "line": 565,
+      "async": false,
+      "args": [
+       "cx",
+       "ctx",
+       "rid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "review_add",
+      "line": 578,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "review_set",
+      "line": 599,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "approve",
+      "line": 620,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_resolve_feature",
+      "line": 672,
+      "async": false,
+      "args": [
+       "cx",
+       "rid",
+       "ref",
+       "keymap"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_clear_features",
+      "line": 681,
+      "async": false,
+      "args": [
+       "cx",
+       "rid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "map_set",
+      "line": 692,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_resolve_existing",
+      "line": 734,
+      "async": false,
+      "args": [
+       "cx",
+       "ref"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "arch_set",
+      "line": 741,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_next_workday",
+      "line": 788,
+      "async": false,
+      "args": [
+       "d",
+       "hol"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "jobs_set",
+      "line": 795,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [],
+   "ioHints": [],
+   "externalModules": [
+    "datetime",
+    "json"
+   ],
+   "fanIn": 5,
+   "fanOut": 5,
+   "level": 3,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/lib/ops_feature.py",
+   "type": "file",
+   "path": "pm/lib/ops_feature.py",
+   "name": "ops_feature.py",
+   "package": "pm/lib",
+   "module": "pm.lib.ops_feature",
+   "lines": 137,
+   "hash": "e892cfcf509a",
+   "role": "core",
+   "layer": "ops",
+   "complexity": "moderate",
+   "summary": "Ops for the Feature Map: add, edit and remove features, add and remove dependencies (rejecting cycles) and link tasks to features.",
+   "tags": [
+    "feature-map",
+    "dependencies"
+   ],
+   "howToRead": {
+    "startAt": "Start at add_feature() (line 42) and _check_deps_acyclic() (line 36).",
+    "readBefore": [
+     "pm/lib/featuremap.py",
+     "pm/lib/ops.py"
+    ],
+    "keyPoints": [
+     "Feature ids are hierarchical (F1, F1-1, ...) via next_child_id",
+     "Dependencies must stay acyclic",
+     "Removing a feature with children is refused"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "_feature",
+      "line": 10,
+      "async": false,
+      "args": [
+       "cx",
+       "fid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_all",
+      "line": 17,
+      "async": false,
+      "args": [
+       "cx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_deps",
+      "line": 21,
+      "async": false,
+      "args": [
+       "cx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "next_child_id",
+      "line": 25,
+      "async": false,
+      "args": [
+       "cx",
+       "parent"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "next_root_id",
+      "line": 31,
+      "async": false,
+      "args": [
+       "cx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_check_deps_acyclic",
+      "line": 36,
+      "async": false,
+      "args": [
+       "deps"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "add_feature",
+      "line": 42,
+      "async": false,
+      "args": [
+       "cx",
+       "ctx",
+       "fid",
+       "title",
+       "summary",
+       "status"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "feature_add",
+      "line": 62,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "feature_set",
+      "line": 72,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "feature_remove",
+      "line": 91,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "feature_dep_add",
+      "line": 107,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "feature_dep_remove",
+      "line": 118,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "feature_tasks",
+      "line": 125,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [],
+   "ioHints": [],
+   "externalModules": [
+    "re"
+   ],
+   "fanIn": 3,
+   "fanOut": 2,
+   "level": 2,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/lib/ops_redteam.py",
+   "type": "file",
+   "path": "pm/lib/ops_redteam.py",
+   "name": "ops_redteam.py",
+   "package": "pm/lib",
+   "module": "pm.lib.ops_redteam",
+   "lines": 110,
+   "hash": "9faa2f4f7187",
+   "role": "core",
+   "layer": "ops",
+   "complexity": "moderate",
+   "summary": "Red Team & Error Analysis ops: request a run (asks for a repo when none), save a report with the self-reported test results, and record re-runs.",
+   "tags": [
+    "coding-factory",
+    "red-team",
+    "self-reported"
+   ],
+   "howToRead": {
+    "startAt": "Start at redteam_save() (line 67); redteam_request() (line 43) builds the agent_todo.",
+    "readBefore": [
+     "pm/lib/ops_code.py"
+    ],
+    "keyPoints": [
+     "total must be at least 1 and failed cannot exceed total",
+     "failure types and fail cases are refused when failed is 0",
+     "Each save is a new RT-n with report files under specs/red-team/",
+     "Results are what the agent reports; the op does not run any tests"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "_run",
+      "line": 21,
+      "async": false,
+      "args": [
+       "cx",
+       "rid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_tests",
+      "line": 31,
+      "async": false,
+      "args": [
+       "t",
+       "what"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "redteam_request",
+      "line": 43,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "redteam_save",
+      "line": 67,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "redteam_rerun",
+      "line": 102,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [],
+   "ioHints": [],
+   "externalModules": [
+    "json"
+   ],
+   "fanIn": 1,
+   "fanOut": 4,
+   "level": 5,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/lib/ops_task.py",
+   "type": "file",
+   "path": "pm/lib/ops_task.py",
+   "name": "ops_task.py",
+   "package": "pm/lib",
+   "module": "pm.lib.ops_task",
+   "lines": 262,
+   "hash": "41057bbd6bc2",
+   "role": "core",
+   "layer": "ops",
+   "complexity": "complex",
+   "summary": "Ops for the task board: add, edit, shift (with cascade to successors), remove tasks, dependencies, design advice, spec sync and handoff confirmation.",
+   "tags": [
+    "tasks",
+    "scheduling",
+    "cascade",
+    "handoff"
+   ],
+   "howToRead": {
+    "startAt": "Start at task_set() (line 80) and task_shift() (line 103) with _settle() (line 118), which moves dependent tasks.",
+    "readBefore": [
+     "pm/lib/ops.py"
+    ],
+    "keyPoints": [
+     "Dates are workdays and skip configured holidays",
+     "Shifting a task cascades to the tasks that depend on it",
+     "spec.sync compares file hashes and creates or updates specs rows",
+     "handoff.commit / confirm record the handoff state on tasks"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "_get_task",
+      "line": 13,
+      "async": false,
+      "args": [
+       "cx",
+       "tid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_update",
+      "line": 20,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "row",
+       "sets"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_reaches",
+      "line": 27,
+      "async": false,
+      "args": [
+       "cx",
+       "start",
+       "target"
+      ],
+      "doc": "Does start depend (transitively) on target?"
+     },
+     {
+      "name": "_add_dep",
+      "line": 41,
+      "async": false,
+      "args": [
+       "cx",
+       "task",
+       "after"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_next_task_id",
+      "line": 52,
+      "async": false,
+      "args": [
+       "cx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "task_add",
+      "line": 58,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "task_set",
+      "line": 80,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "task_shift",
+      "line": 103,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_settle",
+      "line": 118,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "tid",
+       "ctx"
+      ],
+      "doc": "Rule: a follower must start after every prerequisite ends; violators move as a block to the next"
+     },
+     {
+      "name": "task_remove",
+      "line": 140,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "dep_add",
+      "line": 153,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "dep_remove",
+      "line": 159,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "advice_add",
+      "line": 166,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "advice_adopt",
+      "line": 175,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "scan_specs",
+      "line": 187,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "spec_sync",
+      "line": 203,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "spec_expand",
+      "line": 225,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "view_refresh",
+      "line": 234,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "report_refresh",
+      "line": 240,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "handoff_commit",
+      "line": 246,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "handoff_confirm",
+      "line": 256,
+      "async": false,
+      "args": [
+       "cx",
+       "o",
+       "ctx"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [],
+   "ioHints": [],
+   "externalModules": [
+    "datetime",
+    "json",
+    "re"
+   ],
+   "fanIn": 3,
+   "fanOut": 2,
+   "level": 2,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/lib/reportcore.py",
+   "type": "file",
+   "path": "pm/lib/reportcore.py",
+   "name": "reportcore.py",
+   "package": "pm/lib",
+   "module": "pm.lib.reportcore",
+   "lines": 143,
+   "hash": "ac86b79c921a",
+   "role": "core",
+   "layer": "read",
+   "complexity": "moderate",
+   "summary": "Computes report metrics from the database (completion, stage progress, risks, next steps, advice slots) and renders them to Markdown. Read-only.",
+   "tags": [
+    "report",
+    "metrics",
+    "read-only"
+   ],
+   "howToRead": {
+    "startAt": "Start at compute() (line 20); to_markdown() (line 130) shows how it is printed.",
+    "readBefore": [
+     "pm/lib/common.py"
+    ],
+    "keyPoints": [
+     "Completion method (average / weighted) comes from config",
+     "Risks are derived from dates, dependencies and status; the text advice is written separately by the agent"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "_rnd",
+      "line": 10,
+      "async": false,
+      "args": [
+       "x"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "workdays",
+      "line": 14,
+      "async": false,
+      "args": [
+       "t",
+       "hol"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "compute",
+      "line": 20,
+      "async": false,
+      "args": [
+       "cx",
+       "cfg",
+       "today"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "to_markdown",
+      "line": 130,
+      "async": false,
+      "args": [
+       "r"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [],
+   "ioHints": [],
+   "externalModules": [
+    "datetime",
+    "json"
+   ],
+   "fanIn": 2,
+   "fanOut": 1,
+   "level": 1,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/lib/sample.py",
+   "type": "file",
+   "path": "pm/lib/sample.py",
+   "name": "sample.py",
+   "package": "pm/lib",
+   "module": "pm.lib.sample",
+   "lines": 164,
+   "hash": "8a34bf25a3eb",
+   "role": "data",
+   "layer": "base",
+   "complexity": "simple",
+   "summary": "Sample data for the demo project (Order Notification Service). The only code allowed to write data directly, and only into a freshly created empty database.",
+   "tags": [
+    "sample-data",
+    "seed"
+   ],
+   "howToRead": {
+    "startAt": "Start at load() (line 89); everything above it is data tables.",
+    "readBefore": [
+     "pm/lib/common.py"
+    ],
+    "keyPoints": [
+     "Used only by `init_db.py --sample`",
+     "Writes bypass ops on purpose and leave rev at 0"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "d",
+      "line": 10,
+      "async": false,
+      "args": [
+       "md"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "load",
+      "line": 89,
+      "async": false,
+      "args": [
+       "cx"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [],
+   "ioHints": [],
+   "externalModules": [
+    "json"
+   ],
+   "fanIn": 1,
+   "fanOut": 1,
+   "level": 1,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/lib/viewdata.py",
+   "type": "file",
+   "path": "pm/lib/viewdata.py",
+   "name": "viewdata.py",
+   "package": "pm/lib",
+   "module": "pm.lib.viewdata",
+   "lines": 196,
+   "hash": "206b3f229774",
+   "role": "core",
+   "layer": "read",
+   "complexity": "moderate",
+   "summary": "Builds `pm-data`, the read-only JSON snapshot embedded in view.html: tasks, features, architecture, handoff state, specs, report and the factory block.",
+   "tags": [
+    "view-data",
+    "snapshot",
+    "read-only"
+   ],
+   "howToRead": {
+    "startAt": "Start at build_data() (line 178): it merges every section; _features() (line 28) is the biggest one.",
+    "readBefore": [
+     "pm/lib/featuremap.py",
+     "pm/lib/reportcore.py",
+     "pm/lib/factorycore.py"
+    ],
+    "keyPoints": [
+     "The field list is documented in pm-view/references/view-data-contract.md",
+     "Reads db rows and a few files (handoff log, expand draft), never writes"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "core",
+      "line": 12,
+      "async": false,
+      "args": [
+       "cx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_features",
+      "line": 28,
+      "async": false,
+      "args": [
+       "cx",
+       "tasks"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_arch",
+      "line": 63,
+      "async": false,
+      "args": [
+       "cx"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_handoff_state",
+      "line": 84,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "_handoff",
+      "line": 104,
+      "async": false,
+      "args": [
+       "cx",
+       "tasks",
+       "report",
+       "feats"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_specs",
+      "line": 159,
+      "async": false,
+      "args": [
+       "cx",
+       "remotes"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "build_data",
+      "line": 178,
+      "async": false,
+      "args": [
+       "cx"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [],
+   "ioHints": [],
+   "externalModules": [
+    "datetime",
+    "json"
+   ],
+   "fanIn": 4,
+   "fanOut": 4,
+   "level": 5,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/skills/pm-arch/scripts/arch.py",
+   "type": "file",
+   "path": "pm/skills/pm-arch/scripts/arch.py",
+   "name": "arch.py",
+   "package": "pm/skills/pm-arch/scripts",
+   "module": "pm.skills.pm-arch.scripts.arch",
+   "lines": 75,
+   "hash": "d0c92b4d36e3",
+   "role": "entry",
+   "layer": "entry",
+   "complexity": "simple",
+   "summary": "CLI for the system architecture and the company infra reference: show, infra-diff, infra-sync, register/select assets, design and redraw requests.",
+   "tags": [
+    "cli",
+    "architecture"
+   ],
+   "howToRead": {
+    "startAt": "Start at main() (line 20): each subcommand builds one op and sends it with common.cli_op.",
+    "readBefore": [
+     "pm/lib/ops_arch.py"
+    ],
+    "keyPoints": [
+     "Write commands are a batch of one op",
+     "show and stale are read-only and use viewdata"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "main",
+      "line": 20,
+      "async": false,
+      "args": [
+       "argv"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [
+    "main-guard",
+    "cli:argparse"
+   ],
+   "ioHints": [],
+   "externalModules": [
+    "argparse",
+    "json",
+    "pathlib",
+    "sys"
+   ],
+   "fanIn": 0,
+   "fanOut": 2,
+   "level": 6,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/skills/pm-crud/scripts/crud.py",
+   "type": "file",
+   "path": "pm/skills/pm-crud/scripts/crud.py",
+   "name": "crud.py",
+   "package": "pm/skills/pm-crud/scripts",
+   "module": "pm.skills.pm-crud.scripts.crud",
+   "lines": 275,
+   "hash": "3083808754ce",
+   "role": "entry",
+   "layer": "entry",
+   "complexity": "moderate",
+   "summary": "CLI for the task board and for raw batches: list/show, task add/set/shift/remove, apply-batch, text-shortcut parsing, backup, init and exporting handoff items.",
+   "tags": [
+    "cli",
+    "batch",
+    "shortcuts"
+   ],
+   "howToRead": {
+    "startAt": "Start at main() (line 243) for the subcommands, then parse_text() (line 32) for the shortcut grammar and cmd_apply() (line 162).",
+    "readBefore": [
+     "pm/lib/common.py",
+     "pm/lib/ops.py"
+    ],
+    "keyPoints": [
+     "parse_text turns lines like `T-106 -> done` or `T-103 delay 2 days` into ops",
+     "apply-batch reads a pm-changes/1 JSON from a file or stdin",
+     "Every write goes through ops.apply_batch via common"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "parse_text",
+      "line": 32,
+      "async": false,
+      "args": [
+       "text",
+       "today"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "extract_json",
+      "line": 107,
+      "async": false,
+      "args": [
+       "text"
+      ],
+      "doc": "Tolerates an outer code fence and extra text."
+     },
+     {
+      "name": "cmd_list",
+      "line": 120,
+      "async": false,
+      "args": [
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_show",
+      "line": 139,
+      "async": false,
+      "args": [
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_snapshot",
+      "line": 153,
+      "async": false,
+      "args": [
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_apply",
+      "line": 162,
+      "async": false,
+      "args": [
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_parse",
+      "line": 177,
+      "async": false,
+      "args": [
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_task",
+      "line": 183,
+      "async": false,
+      "args": [
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_dep",
+      "line": 205,
+      "async": false,
+      "args": [
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_backup",
+      "line": 209,
+      "async": false,
+      "args": [
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_init",
+      "line": 215,
+      "async": false,
+      "args": [
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_export",
+      "line": 223,
+      "async": false,
+      "args": [
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "main",
+      "line": 243,
+      "async": false,
+      "args": [
+       "argv"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [
+    "main-guard",
+    "cli:argparse"
+   ],
+   "ioHints": [
+    "subprocess"
+   ],
+   "externalModules": [
+    "argparse",
+    "json",
+    "pathlib",
+    "re",
+    "subprocess",
+    "sys"
+   ],
+   "fanIn": 0,
+   "fanOut": 3,
+   "level": 1,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/skills/pm-db/scripts/init_db.py",
+   "type": "file",
+   "path": "pm/skills/pm-db/scripts/init_db.py",
+   "name": "init_db.py",
+   "package": "pm/skills/pm-db/scripts",
+   "module": "pm.skills.pm-db.scripts.init_db",
+   "lines": 143,
+   "hash": "86a07485f18a",
+   "role": "entry",
+   "layer": "entry",
+   "complexity": "moderate",
+   "summary": "CLI that creates or upgrades the SQLite database from schema.sql: empty, --sample, --factory (Coding Factory seed) or --migrate (additive upgrade to schema v5).",
+   "tags": [
+    "cli",
+    "schema",
+    "migration"
+   ],
+   "howToRead": {
+    "startAt": "Start at main() (line 82); migrate_v4() (line 65) shows what a migration does.",
+    "readBefore": [
+     "pm/lib/sample.py"
+    ],
+    "keyPoints": [
+     "Never overwrites an existing database unless --force",
+     "One of the few scripts allowed to write without ops",
+     "--migrate only adds tables and columns, plus one rebuild of tasks"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "seed_factory",
+      "line": 29,
+      "async": false,
+      "args": [
+       "cx",
+       "cfg"
+      ],
+      "doc": "Coding Factory starting data. Calls the op function directly (not through apply_batch), so rev and events are untouched."
+     },
+     {
+      "name": "rebuild_legacy_tasks",
+      "line": 45,
+      "async": false,
+      "args": [
+       "cx",
+       "sql"
+      ],
+      "doc": "Databases made before the English-only release have Chinese stage names in the tasks CHECK constraint."
+     },
+     {
+      "name": "migrate_v4",
+      "line": 65,
+      "async": false,
+      "args": [
+       "cx"
+      ],
+      "doc": "The additive part of the upgrade that plain CREATE ... IF NOT EXISTS cannot do."
+     },
+     {
+      "name": "main",
+      "line": 82,
+      "async": false,
+      "args": [
+       "argv"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [
+    "main-guard",
+    "cli:argparse"
+   ],
+   "ioHints": [
+    "db"
+   ],
+   "externalModules": [
+    "argparse",
+    "json",
+    "pathlib",
+    "re",
+    "sqlite3",
+    "sys"
+   ],
+   "fanIn": 0,
+   "fanOut": 3,
+   "level": 1,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/skills/pm-factory/scripts/factory.py",
+   "type": "file",
+   "path": "pm/skills/pm-factory/scripts/factory.py",
+   "name": "factory.py",
+   "package": "pm/skills/pm-factory/scripts",
+   "module": "pm.skills.pm-factory.scripts.factory",
+   "lines": 321,
+   "hash": "ad2b79800533",
+   "role": "entry",
+   "layer": "entry",
+   "complexity": "complex",
+   "summary": "CLI for the Coding Factory chat flow: status, context, req/step/Q&A/criteria/review/approval commands, Code, walkthrough, red-team and skill-diagnosis commands, plus text shortcuts.",
+   "tags": [
+    "cli",
+    "coding-factory",
+    "shortcuts"
+   ],
+   "howToRead": {
+    "startAt": "Start at main() (line 132) for the subcommand table, then parse_text() (line 57) for the chat shortcuts.",
+    "readBefore": [
+     "pm/lib/factorycore.py"
+    ],
+    "keyPoints": [
+     "Every write subcommand is a batch of one op",
+     "`context` prints the material the agent needs for a step",
+     "JSON or text inputs are read from files with _read_json / _read_text"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "default_req",
+      "line": 42,
+      "async": false,
+      "args": [
+       "cx",
+       "given"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "parse_text",
+      "line": 57,
+      "async": false,
+      "args": [
+       "text"
+      ],
+      "doc": "Chat shortcuts, one per line; lines that cannot be parsed are listed in unparsed. Chinese chat words are written as unic"
+     },
+     {
+      "name": "_read_json",
+      "line": 114,
+      "async": false,
+      "args": [
+       "path"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_read_text",
+      "line": 119,
+      "async": false,
+      "args": [
+       "path"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_run_ref",
+      "line": 124,
+      "async": false,
+      "args": [
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "main",
+      "line": 132,
+      "async": false,
+      "args": [
+       "argv"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [
+    "main-guard",
+    "cli:argparse"
+   ],
+   "ioHints": [
+    "file-io"
+   ],
+   "externalModules": [
+    "argparse",
+    "json",
+    "pathlib",
+    "re",
+    "sys"
+   ],
+   "fanIn": 0,
+   "fanOut": 2,
+   "level": 5,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/skills/pm-feature/scripts/feature.py",
+   "type": "file",
+   "path": "pm/skills/pm-feature/scripts/feature.py",
+   "name": "feature.py",
+   "package": "pm/skills/pm-feature/scripts",
+   "module": "pm.skills.pm-feature.scripts.feature",
+   "lines": 78,
+   "hash": "f802b6c91728",
+   "role": "entry",
+   "layer": "entry",
+   "complexity": "simple",
+   "summary": "CLI for the Feature Map: show the outline, build order, add/set/remove features and dependencies, and link tasks.",
+   "tags": [
+    "cli",
+    "feature-map"
+   ],
+   "howToRead": {
+    "startAt": "Start at main() (line 22).",
+    "readBefore": [
+     "pm/lib/ops_feature.py"
+    ],
+    "keyPoints": [
+     "show and order are read-only",
+     "Writes send one feature.* op"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "main",
+      "line": 22,
+      "async": false,
+      "args": [
+       "argv"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [
+    "main-guard",
+    "cli:argparse"
+   ],
+   "ioHints": [],
+   "externalModules": [
+    "argparse",
+    "json",
+    "pathlib",
+    "sys"
+   ],
+   "fanIn": 0,
+   "fanOut": 2,
+   "level": 6,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/skills/pm-handoff/scripts/handoff.py",
+   "type": "file",
+   "path": "pm/skills/pm-handoff/scripts/handoff.py",
+   "name": "handoff.py",
+   "package": "pm/skills/pm-handoff/scripts",
+   "module": "pm.skills.pm-handoff.scripts.handoff",
+   "lines": 412,
+   "hash": "314de0ac82b0",
+   "role": "entry",
+   "layer": "entry",
+   "complexity": "complex",
+   "summary": "Self-contained git-style handoff packets (handoff/3) between Cowork and Code: commit, verify, apply, report and bundle. Never touches the .db and imports nothing from pm/lib.",
+   "tags": [
+    "cli",
+    "handoff",
+    "hash-chain",
+    "standalone"
+   ],
+   "howToRead": {
+    "startAt": "Start at the pure functions commit() (line 49) and verify() (line 57); then main() (line 390) for the subcommands.",
+    "readBefore": [],
+    "keyPoints": [
+     "A commit id is the packet body hash; stream.parent links packets into a chain",
+     "verify checks protocol, recipient, body hash, parent and item hashes",
+     "The same text normalisation as hash.py keeps hashes equal on both sides",
+     "bundle prints the text a user pastes into Claude Code"
+    ],
+    "watchOut": [
+     "Copied on purpose: it duplicates the hash code from hash.py instead of importing it"
+    ]
+   },
+   "symbols": {
+    "classes": [
+     {
+      "name": "Ctx",
+      "line": 78,
+      "bases": [],
+      "methods": [
+       "__init__",
+       "_json",
+       "remotes",
+       "save_remotes",
+       "log",
+       "add_log",
+       "inbound",
+       "outbound",
+       "state_file",
+       "local_hash",
+       "next_id"
+      ],
+      "doc": ""
+     }
+    ],
+    "functions": [
+     {
+      "name": "norm_text",
+      "line": 31,
+      "async": false,
+      "args": [
+       "s"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "short_hash",
+      "line": 38,
+      "async": false,
+      "args": [
+       "text"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "body_hash",
+      "line": 42,
+      "async": false,
+      "args": [
+       "packet"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "commit",
+      "line": 49,
+      "async": false,
+      "args": [
+       "packet",
+       "parent"
+      ],
+      "doc": "Sender side: add stream.parent and body_hash; commit id = body_hash."
+     },
+     {
+      "name": "verify",
+      "line": 57,
+      "async": false,
+      "args": [
+       "packet"
+      ],
+      "doc": "Receiver side: returns (ok, code, detail). log = applied packets [{commit,...}]; local_hash(kind,id) returns the local c"
+     },
+     {
+      "name": "read_input",
+      "line": 137,
+      "async": false,
+      "args": [
+       "arg"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "parse_packet",
+      "line": 142,
+      "async": false,
+      "args": [
+       "text"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "wrap",
+      "line": 155,
+      "async": false,
+      "args": [
+       "packet"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "hnew",
+      "line": 159,
+      "async": false,
+      "args": [
+       "item"
+      ],
+      "doc": "New hash of an item (a report puts spec_seen as a plain string; everything else is {base,new})."
+     },
+     {
+      "name": "now_iso",
+      "line": 165,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "out",
+      "line": 169,
+      "async": false,
+      "args": [
+       "obj"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_commit",
+      "line": 174,
+      "async": false,
+      "args": [
+       "c",
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_status",
+      "line": 221,
+      "async": false,
+      "args": [
+       "c",
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "read_packet_or_fail",
+      "line": 238,
+      "async": false,
+      "args": [
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_verify",
+      "line": 246,
+      "async": false,
+      "args": [
+       "c",
+       "a",
+       "apply"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "suggest_changes",
+      "line": 293,
+      "async": false,
+      "args": [
+       "pkt"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_show",
+      "line": 307,
+      "async": false,
+      "args": [
+       "c",
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_make_report",
+      "line": 331,
+      "async": false,
+      "args": [
+       "c",
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_head",
+      "line": 362,
+      "async": false,
+      "args": [
+       "c",
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_log",
+      "line": 369,
+      "async": false,
+      "args": [
+       "c",
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "cmd_bundle",
+      "line": 375,
+      "async": false,
+      "args": [
+       "c",
+       "a"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "main",
+      "line": 390,
+      "async": false,
+      "args": [
+       "argv"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [
+    "main-guard",
+    "cli:argparse"
+   ],
+   "ioHints": [
+    "file-io"
+   ],
+   "externalModules": [
+    "argparse",
+    "datetime",
+    "hashlib",
+    "json",
+    "os",
+    "pathlib",
+    "re",
+    "sys",
+    "unicodedata"
+   ],
+   "fanIn": 0,
+   "fanOut": 0,
+   "level": 0,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/skills/pm-handoff/scripts/hash.py",
+   "type": "file",
+   "path": "pm/skills/pm-handoff/scripts/hash.py",
+   "name": "hash.py",
+   "package": "pm/skills/pm-handoff/scripts",
+   "module": "pm.skills.pm-handoff.scripts.hash",
+   "lines": 46,
+   "hash": "6a1123bb1225",
+   "role": "script",
+   "layer": "entry",
+   "complexity": "simple",
+   "summary": "Computes the 8-digit hash of a file after text normalisation (UTF-8, NFC, LF endings, no trailing spaces). The same algorithm runs on both sides of a handoff.",
+   "tags": [
+    "hash",
+    "standalone"
+   ],
+   "howToRead": {
+    "startAt": "Start at norm_text() (line 12); main() (line 27) is only argument handling.",
+    "readBefore": [],
+    "keyPoints": [
+     "Normalisation rules decide whether two files count as identical",
+     "Standard library only so it can be pasted anywhere"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "norm_text",
+      "line": 12,
+      "async": false,
+      "args": [
+       "s"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "full_hash",
+      "line": 19,
+      "async": false,
+      "args": [
+       "text"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "short_hash",
+      "line": 23,
+      "async": false,
+      "args": [
+       "text"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "main",
+      "line": 27,
+      "async": false,
+      "args": [
+       "argv"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [
+    "main-guard",
+    "uses-sys-argv"
+   ],
+   "ioHints": [
+    "file-io"
+   ],
+   "externalModules": [
+    "hashlib",
+    "sys",
+    "unicodedata"
+   ],
+   "fanIn": 0,
+   "fanOut": 0,
+   "level": 0,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/skills/pm-report/scripts/report.py",
+   "type": "file",
+   "path": "pm/skills/pm-report/scripts/report.py",
+   "name": "report.py",
+   "package": "pm/skills/pm-report/scripts",
+   "module": "pm.skills.pm-report.scripts.report",
+   "lines": 31,
+   "hash": "60d9c9bc7f60",
+   "role": "entry",
+   "layer": "entry",
+   "complexity": "simple",
+   "summary": "CLI that writes dist/report.json and dist/report.md from the current database. Read-only.",
+   "tags": [
+    "cli",
+    "report"
+   ],
+   "howToRead": {
+    "startAt": "Start at main() (line 15).",
+    "readBefore": [
+     "pm/lib/reportcore.py"
+    ],
+    "keyPoints": [
+     "It only calls reportcore.compute and to_markdown",
+     "--print shows the Markdown instead of writing files"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "main",
+      "line": 15,
+      "async": false,
+      "args": [
+       "argv"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [
+    "main-guard",
+    "cli:argparse"
+   ],
+   "ioHints": [],
+   "externalModules": [
+    "argparse",
+    "json",
+    "pathlib",
+    "sys"
+   ],
+   "fanIn": 0,
+   "fanOut": 2,
+   "level": 2,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/skills/pm-spec/scripts/spec.py",
+   "type": "file",
+   "path": "pm/skills/pm-spec/scripts/spec.py",
+   "name": "spec.py",
+   "package": "pm/skills/pm-spec/scripts",
+   "module": "pm.skills.pm-spec.scripts.spec",
+   "lines": 39,
+   "hash": "d712a2f0981f",
+   "role": "entry",
+   "layer": "entry",
+   "complexity": "simple",
+   "summary": "CLI for spec files: sync the specs table with the files on disk, show status, and ask the agent to expand a spec into sub-tasks.",
+   "tags": [
+    "cli",
+    "specs"
+   ],
+   "howToRead": {
+    "startAt": "Start at main() (line 15).",
+    "readBefore": [
+     "pm/lib/ops_task.py"
+    ],
+    "keyPoints": [
+     "sync sends the spec.sync op",
+     "expand only records a request (spec.expand)"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "main",
+      "line": 15,
+      "async": false,
+      "args": [
+       "argv"
+      ],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [
+    "main-guard",
+    "cli:argparse"
+   ],
+   "ioHints": [],
+   "externalModules": [
+    "argparse",
+    "json",
+    "pathlib",
+    "sys"
+   ],
+   "fanIn": 0,
+   "fanOut": 1,
+   "level": 1,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/skills/pm-view/scripts/build_view.py",
+   "type": "file",
+   "path": "pm/skills/pm-view/scripts/build_view.py",
+   "name": "build_view.py",
+   "package": "pm/skills/pm-view/scripts",
+   "module": "pm.skills.pm-view.scripts.build_view",
+   "lines": 71,
+   "hash": "40b00a670842",
+   "role": "entry",
+   "layer": "entry",
+   "complexity": "simple",
+   "summary": "CLI that turns the current database state into the single read-only dist/view.html, embedding the data as pm-data JSON next to app.js and the styles.",
+   "tags": [
+    "cli",
+    "view",
+    "html"
+   ],
+   "howToRead": {
+    "startAt": "Start at build() (line 34); dumps() (line 26) makes the JSON safe to embed in a script tag.",
+    "readBefore": [
+     "pm/lib/viewdata.py"
+    ],
+    "keyPoints": [
+     "The view is read-only: changes go through the basket and the chat",
+     "Colors come only from the theme tokens in config"
+    ],
+    "watchOut": []
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "dumps",
+      "line": 26,
+      "async": false,
+      "args": [
+       "data"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "build",
+      "line": 34,
+      "async": false,
+      "args": [
+       "data"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "main",
+      "line": 46,
+      "async": false,
+      "args": [],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [
+    "main-guard",
+    "cli:argparse"
+   ],
+   "ioHints": [],
+   "externalModules": [
+    "argparse",
+    "json",
+    "pathlib",
+    "sys"
+   ],
+   "fanIn": 0,
+   "fanOut": 2,
+   "level": 6,
+   "inCycle": false,
+   "parseError": null
+  },
+  {
+   "id": "file:pm/tests/run_all.py",
+   "type": "file",
+   "path": "pm/tests/run_all.py",
+   "name": "run_all.py",
+   "package": "pm/tests",
+   "module": "pm.tests.run_all",
+   "lines": 1384,
+   "hash": "7f15d20381b6",
+   "role": "test",
+   "layer": "test",
+   "complexity": "complex",
+   "summary": "Acceptance tests (t1 ... t65 plus browser checks). Each test runs the real CLIs as subprocesses on a temporary copy of the project, so the real databases are never touched.",
+   "tags": [
+    "tests",
+    "subprocess",
+    "playwright"
+   ],
+   "howToRead": {
+    "startAt": "Start at fresh() (line 29) and run() (line 58): every test builds on them; then read one test such as test_t5_idempotent (line 145).",
+    "readBefore": [
+     "pm/lib/common.py"
+    ],
+    "keyPoints": [
+     "PM_ROOT points the CLIs at the temp copy",
+     "fresh_factory() resets generated specs so tests do not see committed output",
+     "The browser tests are skipped when playwright is missing",
+     "`-k name` runs only the matching tests"
+    ],
+    "watchOut": [
+     "1384 lines of independent tests: read the helpers, then only the test you care about"
+    ]
+   },
+   "symbols": {
+    "classes": [],
+    "functions": [
+     {
+      "name": "fresh",
+      "line": 29,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "fresh_factory",
+      "line": 43,
+      "async": false,
+      "args": [],
+      "doc": "Coding Factory: the real setup (coding_factory.db), only the first requirement, all 8 steps not done yet."
+     },
+     {
+      "name": "run",
+      "line": 58,
+      "async": false,
+      "args": [
+       "name",
+       "root"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "j",
+      "line": 64,
+      "async": false,
+      "args": [
+       "name",
+       "root"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "batch",
+      "line": 72,
+      "async": false,
+      "args": [
+       "ops",
+       "bid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "tasks",
+      "line": 76,
+      "async": false,
+      "args": [
+       "root"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "data",
+      "line": 80,
+      "async": false,
+      "args": [
+       "root"
+      ],
+      "doc": "The full data of the view (build_view.py --data, read-only)."
+     },
+     {
+      "name": "rev",
+      "line": 85,
+      "async": false,
+      "args": [
+       "root"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "apply",
+      "line": 89,
+      "async": false,
+      "args": [
+       "root",
+       "ops",
+       "bid"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "feats",
+      "line": 93,
+      "async": false,
+      "args": [
+       "root"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "eq",
+      "line": 97,
+      "async": false,
+      "args": [
+       "a",
+       "b",
+       "msg"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "ok",
+      "line": 101,
+      "async": false,
+      "args": [
+       "c",
+       "msg"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "test_t1_sample_loaded",
+      "line": 106,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t2_report_numbers",
+      "line": 114,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t3_dry_run_no_write",
+      "line": 125,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t4_shift_cascade",
+      "line": 133,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t5_idempotent",
+      "line": 145,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t6_atomic",
+      "line": 154,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t7_conflict_modes",
+      "line": 165,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t8_noop_keeps_rev",
+      "line": 181,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t8b_batch_options_in_json",
+      "line": 187,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t8c_board_drag_ops",
+      "line": 194,
+      "async": false,
+      "args": [],
+      "doc": "A board drag-and-drop arrives as task.set with expect: apply it, then a stale one is skipped."
+     },
+     {
+      "name": "test_t14_parse",
+      "line": 206,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t15_feature_map_rollup",
+      "line": 219,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t16_feature_cycle_rejected",
+      "line": 231,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t17_feature_ops",
+      "line": 240,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "rc_of",
+      "line": 262,
+      "async": false,
+      "args": [
+       "res"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "test_t23_spec_sync_hash",
+      "line": 267,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t24_infra_sync_apply_stale",
+      "line": 280,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t25_infra_sync_idempotent",
+      "line": 295,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t26_assess_replaces",
+      "line": 304,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t27_arch_skill_selection",
+      "line": 312,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t31_view_builds_and_parses",
+      "line": 330,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t31b_js_syntax",
+      "line": 348,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t31c_basket_merge_rules",
+      "line": 358,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "_code_side",
+      "line": 391,
+      "async": false,
+      "args": [
+       "tmp_parent"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "_commit",
+      "line": 401,
+      "async": false,
+      "args": [
+       "root",
+       "task",
+       "extra"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "test_t32_handoff_self_contained",
+      "line": 407,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t33_roundtrip",
+      "line": 422,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t34_tamper_detected",
+      "line": 443,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t35_truncated_packet",
+      "line": 454,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t36_ahead_blocks_without_stack",
+      "line": 463,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t37_missing_parent",
+      "line": 473,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t38_base_mismatch",
+      "line": 483,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t39_wrong_recipient",
+      "line": 501,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t39b_feature_handoff_items",
+      "line": 510,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t40_bundle_and_hash_stable",
+      "line": 519,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t41_only_ops_write_db",
+      "line": 532,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t42_skills_have_frontmatter",
+      "line": 546,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t43_committed_db_is_clean",
+      "line": 560,
+      "async": false,
+      "args": [],
+      "doc": "project_A.db is sample data and stays at rev 0 in version control; coding_factory.db is the live project database, only "
+     },
+     {
+      "name": "test_t45_english_only_and_no_removed_features",
+      "line": 576,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t44_view_layout_rules",
+      "line": 603,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "_launch",
+      "line": 625,
+      "async": false,
+      "args": [
+       "p"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "test_t44b_view_interaction",
+      "line": 635,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "fj",
+      "line": 695,
+      "async": false,
+      "args": [
+       "root"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "fstatus",
+      "line": 699,
+      "async": false,
+      "args": [
+       "root"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "st",
+      "line": 703,
+      "async": false,
+      "args": [
+       "root",
+       "n"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "fails",
+      "line": 707,
+      "async": false,
+      "args": [
+       "root"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "test_t50_factory_seed",
+      "line": 713,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "_flow_to_step",
+      "line": 737,
+      "async": false,
+      "args": [
+       "r",
+       "upto"
+      ],
+      "doc": "Walk the requirement through the chat path (CLI) up to just before Step upto starts. Returns None."
+     },
+     {
+      "name": "test_t51_factory_full_flow",
+      "line": 769,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t52_factory_stale_replace_cap",
+      "line": 869,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t53_factory_batch_semantics",
+      "line": 908,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "common_hash",
+      "line": 936,
+      "async": false,
+      "args": [
+       "text",
+       "r"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "test_t54_factory_parse_shortcuts",
+      "line": 944,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t55_factory_view_data_and_header",
+      "line": 962,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t56_factory_ui_end_to_end",
+      "line": 985,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t46_new_database_has_no_removed_tables",
+      "line": 1007,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t47_migration_keeps_data_and_converts_the_feature_model",
+      "line": 1047,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "built_factory",
+      "line": 1102,
+      "async": false,
+      "args": [
+       "finish"
+      ],
+      "doc": "A Coding Factory db that went through Steps 1-8 (Step 8 left open when finish=False). Feature ids: F1 > F1-1, and F2 whi"
+     },
+     {
+      "name": "_db",
+      "line": 1117,
+      "async": false,
+      "args": [
+       "r",
+       "sql"
+      ],
+      "doc": ""
+     },
+     {
+      "name": "test_t60_code_ops",
+      "line": 1129,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t61_walkthrough_ops",
+      "line": 1210,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t62_skill_diagnosis_ops",
+      "line": 1248,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t65_red_team_ops",
+      "line": 1277,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t63_code_ops_by_basket_path",
+      "line": 1326,
+      "async": false,
+      "args": [],
+      "doc": "The same ops work through apply-batch (the basket path), with expect for conflicts."
+     },
+     {
+      "name": "_node_ready",
+      "line": 1340,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "test_t64_code_pages_ui",
+      "line": 1354,
+      "async": false,
+      "args": [],
+      "doc": ""
+     },
+     {
+      "name": "main",
+      "line": 1366,
+      "async": false,
+      "args": [],
+      "doc": ""
+     }
+    ]
+   },
+   "entryHints": [
+    "main-guard",
+    "uses-sys-argv",
+    "test"
+   ],
+   "ioHints": [
+    "db",
+    "subprocess"
+   ],
+   "externalModules": [
+    "ast",
+    "importlib",
+    "json",
+    "os",
+    "pathlib",
+    "playwright",
+    "re",
+    "shutil",
+    "sqlite3",
+    "subprocess",
+    "sys",
+    "tempfile"
+   ],
+   "fanIn": 0,
+   "fanOut": 0,
+   "level": 0,
+   "inCycle": false,
+   "parseError": null
+  }
+ ],
+ "edges": [
+  {
+   "source": "file:pm/lib/common.py",
+   "target": "file:pm/lib/ops.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    157
+   ],
+   "lazy": true,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/factorycore.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    5
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/factorycore.py",
+   "target": "file:pm/lib/ops_code.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    55
+   ],
+   "lazy": true,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/factorycore.py",
+   "target": "file:pm/lib/ops_factory.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    6
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/featuremap.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    3
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/handoff_export.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    6
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/handoff_export.py",
+   "target": "file:pm/lib/featuremap.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    7
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [
+    "add_workdays",
+    "count_workdays",
+    "is_workday"
+   ],
+   "lines": [
+    11,
+    11,
+    11
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops.py",
+   "target": "file:pm/lib/ops_arch.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    57
+   ],
+   "lazy": true,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops.py",
+   "target": "file:pm/lib/ops_code.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    57
+   ],
+   "lazy": true,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops.py",
+   "target": "file:pm/lib/ops_factory.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    57
+   ],
+   "lazy": true,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops.py",
+   "target": "file:pm/lib/ops_feature.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    57
+   ],
+   "lazy": true,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops.py",
+   "target": "file:pm/lib/ops_redteam.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    57
+   ],
+   "lazy": true,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops.py",
+   "target": "file:pm/lib/ops_task.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    57
+   ],
+   "lazy": true,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_arch.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    5
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_arch.py",
+   "target": "file:pm/lib/ops.py",
+   "type": "imports",
+   "names": [
+    "OpError",
+    "chg",
+    "need",
+    "op"
+   ],
+   "lines": [
+    6,
+    6,
+    6,
+    6
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_code.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    14
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_code.py",
+   "target": "file:pm/lib/ops.py",
+   "type": "imports",
+   "names": [
+    "OpError",
+    "check_expect",
+    "chg",
+    "need",
+    "op"
+   ],
+   "lines": [
+    18,
+    18,
+    18,
+    18,
+    18
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_code.py",
+   "target": "file:pm/lib/ops_factory.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    15
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_code.py",
+   "target": "file:pm/lib/ops_feature.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    16
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_code.py",
+   "target": "file:pm/lib/ops_task.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    17
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_factory.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    12
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_factory.py",
+   "target": "file:pm/lib/ops.py",
+   "type": "imports",
+   "names": [
+    "OpError",
+    "add_workdays",
+    "check_expect",
+    "chg",
+    "is_workday",
+    "need",
+    "op"
+   ],
+   "lines": [
+    16,
+    16,
+    16,
+    16,
+    16,
+    16,
+    16
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_factory.py",
+   "target": "file:pm/lib/ops_arch.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    13
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_factory.py",
+   "target": "file:pm/lib/ops_feature.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    14
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_factory.py",
+   "target": "file:pm/lib/ops_task.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    15
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_feature.py",
+   "target": "file:pm/lib/featuremap.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    4
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_feature.py",
+   "target": "file:pm/lib/ops.py",
+   "type": "imports",
+   "names": [
+    "OpError",
+    "check_expect",
+    "chg",
+    "need",
+    "op"
+   ],
+   "lines": [
+    5,
+    5,
+    5,
+    5,
+    5
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_redteam.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    12
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_redteam.py",
+   "target": "file:pm/lib/ops.py",
+   "type": "imports",
+   "names": [
+    "OpError",
+    "chg",
+    "need",
+    "op"
+   ],
+   "lines": [
+    15,
+    15,
+    15,
+    15
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_redteam.py",
+   "target": "file:pm/lib/ops_code.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    13
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_redteam.py",
+   "target": "file:pm/lib/ops_factory.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    14
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_task.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    6
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/ops_task.py",
+   "target": "file:pm/lib/ops.py",
+   "type": "imports",
+   "names": [
+    "OpError",
+    "add_workdays",
+    "check_expect",
+    "chg",
+    "count_workdays",
+    "need",
+    "op"
+   ],
+   "lines": [
+    7,
+    7,
+    7,
+    7,
+    7,
+    7,
+    7
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/reportcore.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    5
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/sample.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    5
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/viewdata.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    6
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/viewdata.py",
+   "target": "file:pm/lib/factorycore.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    7
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/viewdata.py",
+   "target": "file:pm/lib/featuremap.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    8
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/lib/viewdata.py",
+   "target": "file:pm/lib/reportcore.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    9
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "sibling"
+  },
+  {
+   "source": "file:pm/skills/pm-arch/scripts/arch.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    15
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-arch/scripts/arch.py",
+   "target": "file:pm/lib/viewdata.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    17
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-crud/scripts/crud.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    24
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-crud/scripts/crud.py",
+   "target": "file:pm/lib/handoff_export.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    224
+   ],
+   "lazy": true,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-crud/scripts/crud.py",
+   "target": "file:pm/lib/viewdata.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    154
+   ],
+   "lazy": true,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-db/scripts/init_db.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    24
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-db/scripts/init_db.py",
+   "target": "file:pm/lib/ops_factory.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    31
+   ],
+   "lazy": true,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-db/scripts/init_db.py",
+   "target": "file:pm/lib/sample.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    126
+   ],
+   "lazy": true,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-factory/scripts/factory.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    38
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-factory/scripts/factory.py",
+   "target": "file:pm/lib/factorycore.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    39
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-feature/scripts/feature.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    18
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-feature/scripts/feature.py",
+   "target": "file:pm/lib/viewdata.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    19
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-report/scripts/report.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    10
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-report/scripts/report.py",
+   "target": "file:pm/lib/reportcore.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    12
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-spec/scripts/spec.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    12
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-view/scripts/build_view.py",
+   "target": "file:pm/lib/common.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    19
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "suffix"
+  },
+  {
+   "source": "file:pm/skills/pm-view/scripts/build_view.py",
+   "target": "file:pm/lib/viewdata.py",
+   "type": "imports",
+   "names": [],
+   "lines": [
+    20
+   ],
+   "lazy": false,
+   "typeOnly": false,
+   "resolution": "suffix"
+  }
+ ],
+ "layers": [
+  {
+   "id": "entry",
+   "name": "Entry points",
+   "description": "CLI scripts a user or the agent runs. Each write command sends one op through common.cli_op. handoff.py and hash.py are standalone: they import nothing from pm/lib so they can be pasted into another environment.",
+   "order": 1,
+   "nodeIds": [
+    "file:pm/skills/pm-arch/scripts/arch.py",
+    "file:pm/skills/pm-crud/scripts/crud.py",
+    "file:pm/skills/pm-db/scripts/init_db.py",
+    "file:pm/skills/pm-factory/scripts/factory.py",
+    "file:pm/skills/pm-feature/scripts/feature.py",
+    "file:pm/skills/pm-handoff/scripts/handoff.py",
+    "file:pm/skills/pm-handoff/scripts/hash.py",
+    "file:pm/skills/pm-report/scripts/report.py",
+    "file:pm/skills/pm-spec/scripts/spec.py",
+    "file:pm/skills/pm-view/scripts/build_view.py"
+   ]
+  },
+  {
+   "id": "read",
+   "name": "Read-only views",
+   "description": "Build view data, reports and exports from the database. Never write.",
+   "order": 2,
+   "nodeIds": [
+    "file:pm/lib/factorycore.py",
+    "file:pm/lib/handoff_export.py",
+    "file:pm/lib/reportcore.py",
+    "file:pm/lib/viewdata.py"
+   ]
+  },
+  {
+   "id": "ops",
+   "name": "Operations",
+   "description": "The registry and every op that writes. ops.apply_batch is the only write path.",
+   "order": 3,
+   "nodeIds": [
+    "file:pm/lib/ops.py",
+    "file:pm/lib/ops_arch.py",
+    "file:pm/lib/ops_code.py",
+    "file:pm/lib/ops_factory.py",
+    "file:pm/lib/ops_feature.py",
+    "file:pm/lib/ops_redteam.py",
+    "file:pm/lib/ops_task.py"
+   ]
+  },
+  {
+   "id": "base",
+   "name": "Shared base",
+   "description": "Config, database connection, hashes, the Feature Map functions and sample data.",
+   "order": 4,
+   "nodeIds": [
+    "file:pm/lib/common.py",
+    "file:pm/lib/featuremap.py",
+    "file:pm/lib/sample.py"
+   ]
+  },
+  {
+   "id": "test",
+   "name": "Tests",
+   "description": "Acceptance tests that run the CLIs on a temporary copy.",
+   "order": 5,
+   "nodeIds": [
+    "file:pm/tests/run_all.py"
+   ]
+  }
+ ],
+ "tour": [
+  {
+   "order": 1,
+   "title": "A CLI command comes in",
+   "description": "crud.py is the main entry. It shows how a shortcut or a batch becomes ops.",
+   "nodeIds": [
+    "file:pm/skills/pm-crud/scripts/crud.py",
+    "file:pm/lib/common.py"
+   ]
+  },
+  {
+   "order": 2,
+   "title": "One write path",
+   "description": "ops.py applies the batch in one transaction. Everything else plugs into it.",
+   "nodeIds": [
+    "file:pm/lib/ops.py",
+    "file:pm/lib/ops_task.py"
+   ]
+  },
+  {
+   "order": 3,
+   "title": "Feature Map",
+   "description": "Tree and dependency rules, and the ops that use them.",
+   "nodeIds": [
+    "file:pm/lib/featuremap.py",
+    "file:pm/lib/ops_feature.py"
+   ]
+  },
+  {
+   "order": 4,
+   "title": "Coding Factory flow",
+   "description": "The 8-step flow, then the Code, walkthrough and red-team ops built on it.",
+   "nodeIds": [
+    "file:pm/skills/pm-factory/scripts/factory.py",
+    "file:pm/lib/ops_factory.py",
+    "file:pm/lib/ops_code.py",
+    "file:pm/lib/ops_redteam.py"
+   ]
+  },
+  {
+   "order": 5,
+   "title": "From database to view",
+   "description": "Read-only code that builds the snapshot embedded in view.html.",
+   "nodeIds": [
+    "file:pm/lib/viewdata.py",
+    "file:pm/lib/factorycore.py",
+    "file:pm/lib/reportcore.py",
+    "file:pm/skills/pm-view/scripts/build_view.py"
+   ]
+  },
+  {
+   "order": 6,
+   "title": "Handoff and tests",
+   "description": "The standalone handoff scripts, the export that feeds them, and the acceptance tests.",
+   "nodeIds": [
+    "file:pm/skills/pm-handoff/scripts/handoff.py",
+    "file:pm/lib/handoff_export.py",
+    "file:pm/tests/run_all.py"
+   ]
+  }
+ ],
+ "external": [
+  {
+   "name": "argparse",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/skills/pm-arch/scripts/arch.py",
+    "file:pm/skills/pm-crud/scripts/crud.py",
+    "file:pm/skills/pm-db/scripts/init_db.py",
+    "file:pm/skills/pm-factory/scripts/factory.py",
+    "file:pm/skills/pm-feature/scripts/feature.py",
+    "file:pm/skills/pm-handoff/scripts/handoff.py",
+    "file:pm/skills/pm-report/scripts/report.py",
+    "file:pm/skills/pm-spec/scripts/spec.py",
+    "file:pm/skills/pm-view/scripts/build_view.py"
+   ]
+  },
+  {
+   "name": "ast",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/tests/run_all.py"
+   ]
+  },
+  {
+   "name": "csv",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/lib/ops_arch.py"
+   ]
+  },
+  {
+   "name": "datetime",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/lib/common.py",
+    "file:pm/lib/ops.py",
+    "file:pm/lib/ops_factory.py",
+    "file:pm/lib/ops_task.py",
+    "file:pm/lib/reportcore.py",
+    "file:pm/lib/viewdata.py",
+    "file:pm/skills/pm-handoff/scripts/handoff.py"
+   ]
+  },
+  {
+   "name": "hashlib",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/skills/pm-handoff/scripts/handoff.py",
+    "file:pm/skills/pm-handoff/scripts/hash.py"
+   ]
+  },
+  {
+   "name": "importlib",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/lib/common.py",
+    "file:pm/tests/run_all.py"
+   ]
+  },
+  {
+   "name": "json",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/lib/common.py",
+    "file:pm/lib/factorycore.py",
+    "file:pm/lib/handoff_export.py",
+    "file:pm/lib/ops_arch.py",
+    "file:pm/lib/ops_code.py",
+    "file:pm/lib/ops_factory.py",
+    "file:pm/lib/ops_redteam.py",
+    "file:pm/lib/ops_task.py",
+    "file:pm/lib/reportcore.py",
+    "file:pm/lib/sample.py",
+    "file:pm/lib/viewdata.py",
+    "file:pm/skills/pm-arch/scripts/arch.py",
+    "file:pm/skills/pm-crud/scripts/crud.py",
+    "file:pm/skills/pm-db/scripts/init_db.py",
+    "file:pm/skills/pm-factory/scripts/factory.py",
+    "file:pm/skills/pm-feature/scripts/feature.py",
+    "file:pm/skills/pm-handoff/scripts/handoff.py",
+    "file:pm/skills/pm-report/scripts/report.py",
+    "file:pm/skills/pm-spec/scripts/spec.py",
+    "file:pm/skills/pm-view/scripts/build_view.py",
+    "file:pm/tests/run_all.py"
+   ]
+  },
+  {
+   "name": "os",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/lib/common.py",
+    "file:pm/skills/pm-handoff/scripts/handoff.py",
+    "file:pm/tests/run_all.py"
+   ]
+  },
+  {
+   "name": "pathlib",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/lib/common.py",
+    "file:pm/skills/pm-arch/scripts/arch.py",
+    "file:pm/skills/pm-crud/scripts/crud.py",
+    "file:pm/skills/pm-db/scripts/init_db.py",
+    "file:pm/skills/pm-factory/scripts/factory.py",
+    "file:pm/skills/pm-feature/scripts/feature.py",
+    "file:pm/skills/pm-handoff/scripts/handoff.py",
+    "file:pm/skills/pm-report/scripts/report.py",
+    "file:pm/skills/pm-spec/scripts/spec.py",
+    "file:pm/skills/pm-view/scripts/build_view.py",
+    "file:pm/tests/run_all.py"
+   ]
+  },
+  {
+   "name": "playwright",
+   "kind": "third_party",
+   "usedBy": [
+    "file:pm/tests/run_all.py"
+   ]
+  },
+  {
+   "name": "random",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/lib/common.py"
+   ]
+  },
+  {
+   "name": "re",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/lib/common.py",
+    "file:pm/lib/handoff_export.py",
+    "file:pm/lib/ops_code.py",
+    "file:pm/lib/ops_feature.py",
+    "file:pm/lib/ops_task.py",
+    "file:pm/skills/pm-crud/scripts/crud.py",
+    "file:pm/skills/pm-db/scripts/init_db.py",
+    "file:pm/skills/pm-factory/scripts/factory.py",
+    "file:pm/skills/pm-handoff/scripts/handoff.py",
+    "file:pm/tests/run_all.py"
+   ]
+  },
+  {
+   "name": "shutil",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/lib/common.py",
+    "file:pm/tests/run_all.py"
+   ]
+  },
+  {
+   "name": "sqlite3",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/lib/common.py",
+    "file:pm/lib/factorycore.py",
+    "file:pm/lib/ops.py",
+    "file:pm/skills/pm-db/scripts/init_db.py",
+    "file:pm/tests/run_all.py"
+   ]
+  },
+  {
+   "name": "string",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/lib/common.py"
+   ]
+  },
+  {
+   "name": "subprocess",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/skills/pm-crud/scripts/crud.py",
+    "file:pm/tests/run_all.py"
+   ]
+  },
+  {
+   "name": "sys",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/lib/common.py",
+    "file:pm/skills/pm-arch/scripts/arch.py",
+    "file:pm/skills/pm-crud/scripts/crud.py",
+    "file:pm/skills/pm-db/scripts/init_db.py",
+    "file:pm/skills/pm-factory/scripts/factory.py",
+    "file:pm/skills/pm-feature/scripts/feature.py",
+    "file:pm/skills/pm-handoff/scripts/handoff.py",
+    "file:pm/skills/pm-handoff/scripts/hash.py",
+    "file:pm/skills/pm-report/scripts/report.py",
+    "file:pm/skills/pm-spec/scripts/spec.py",
+    "file:pm/skills/pm-view/scripts/build_view.py",
+    "file:pm/tests/run_all.py"
+   ]
+  },
+  {
+   "name": "tempfile",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/tests/run_all.py"
+   ]
+  },
+  {
+   "name": "unicodedata",
+   "kind": "stdlib",
+   "usedBy": [
+    "file:pm/skills/pm-handoff/scripts/handoff.py",
+    "file:pm/skills/pm-handoff/scripts/hash.py"
+   ]
+  }
+ ],
+ "cycles": [],
+ "entryCandidates": [
+  {
+   "id": "file:pm/skills/pm-crud/scripts/crud.py",
+   "why": [
+    "main-guard",
+    "cli:argparse",
+    "not-imported-by-others"
+   ]
+  },
+  {
+   "id": "file:pm/skills/pm-db/scripts/init_db.py",
+   "why": [
+    "main-guard",
+    "cli:argparse",
+    "not-imported-by-others"
+   ]
+  },
+  {
+   "id": "file:pm/skills/pm-arch/scripts/arch.py",
+   "why": [
+    "main-guard",
+    "cli:argparse",
+    "not-imported-by-others"
+   ]
+  },
+  {
+   "id": "file:pm/skills/pm-factory/scripts/factory.py",
+   "why": [
+    "main-guard",
+    "cli:argparse",
+    "not-imported-by-others"
+   ]
+  },
+  {
+   "id": "file:pm/skills/pm-feature/scripts/feature.py",
+   "why": [
+    "main-guard",
+    "cli:argparse",
+    "not-imported-by-others"
+   ]
+  },
+  {
+   "id": "file:pm/skills/pm-report/scripts/report.py",
+   "why": [
+    "main-guard",
+    "cli:argparse",
+    "not-imported-by-others"
+   ]
+  },
+  {
+   "id": "file:pm/skills/pm-view/scripts/build_view.py",
+   "why": [
+    "main-guard",
+    "cli:argparse",
+    "not-imported-by-others"
+   ]
+  },
+  {
+   "id": "file:pm/skills/pm-spec/scripts/spec.py",
+   "why": [
+    "main-guard",
+    "cli:argparse",
+    "not-imported-by-others"
+   ]
+  },
+  {
+   "id": "file:pm/skills/pm-handoff/scripts/handoff.py",
+   "why": [
+    "main-guard",
+    "cli:argparse"
+   ]
+  },
+  {
+   "id": "file:pm/skills/pm-handoff/scripts/hash.py",
+   "why": [
+    "main-guard"
+   ]
+  }
+ ]
+}

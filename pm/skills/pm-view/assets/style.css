@@ -266,6 +266,16 @@ th { text-align: left; font-size: 12px; background: var(--col); padding: 8px 10p
 details > summary { cursor: pointer; margin: 6px 0; }
 .skillcard.pick { text-align: left; font: inherit; color: var(--text); cursor: pointer; width: 100%; margin-bottom: 6px; } .skillcard.pick.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
 
+/* code map (Code Review with Eng.) */
+.cgbox { position: relative; } .cgsvg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
+.cg-e { fill: none; stroke: var(--border-2); stroke-width: 1.2; } .cg-e.dim { opacity: .2; } .cg-e.out { stroke: var(--accent); stroke-width: 2; } .cg-e.dash { stroke-dasharray: 5 5; }
+.cg-ah { fill: var(--border-2); } .cg-ah.out { fill: var(--accent); }
+.cglay { position: absolute; top: 6px; font-size: 12px; font-weight: 600; color: var(--text-3); text-align: center; }
+.cgnode { position: absolute; width: 150px; height: 46px; border-radius: 8px; border-width: 1.5px; border-style: solid; border-color: var(--border-2); background: var(--card); color: var(--text); padding: 3px 8px; text-align: left; font: inherit; cursor: pointer; display: flex; flex-direction: column; justify-content: center; overflow: hidden; }
+.cgnode b { font-size: 12.5px; line-height: 1.25; overflow-wrap: anywhere; } .cgnode.cx { border-width: 2.5px; } .cgnode.dim { opacity: .35; }
+.cgnode[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
+.cgkey { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--border-2); margin: 0 4px 0 12px; } .cgkey.out { border-color: var(--accent); }
+.linkbtn { background: none; border: 0; padding: 0; color: var(--accent-text); cursor: pointer; text-align: left; text-decoration: underline; }
 /* ===== PALETTE-CLASSES START (fixed palette: chips, statuses, diagram kinds. Components must not hold color codes; use the tokens above) ===== */
 .chip-green { background: #DDF1EE; color: #0B5B54; } .chip-blue { background: #E6EDF5; color: #28508A; } .chip-amber { background: #FFF0D9; color: #7A4300; }
 .chip-gray { background: #ECE9DF; color: #3D3D3A; } .chip-purple { background: #F1E7FF; color: #5B21B6; } .chip-pink { background: #FCE4EC; color: #9D174D; } .chip-terra { background: #F6E4DB; color: #8A3A1E; }
@@ -274,10 +284,11 @@ details > summary { cursor: pointer; margin: 6px 0; }
 .dot-backlog { background: #6B6A64; } .dot-todo { background: #8A5A00; } .dot-doing { background: #28508A; } .dot-review { background: #9A6A00; } .dot-done { background: #2F7D57; }
 .k-self { background: #E6EDF5; border-color: #28508A; color: #28508A; } .k-infra { background: #FFF0D9; border-color: #9A6A00; color: #7A4300; } .k-external { background: #ECE9DF; border-color: #8C897E; color: #3D3D3A; }
 .seg-svg.dash path, .seg-svg.dash line { stroke: #9A6A00; } .seg-svg.dash .ah { fill: #9A6A00; }
-.dagwrap, .dagwrap .archbox { background: #FCFBF8; }
+.dagwrap, .dagwrap .archbox, .cgbox { background: #FCFBF8; }
 .okbar { background: #DDF1EE; color: #0B5B54; } .diffm { background: #FCE4EC; } .diffp { background: #DDF1EE; }
 .lg-done { background: #2F7D57; } .lg-doing { background: #28508A; } .lg-review { background: #9A6A00; } .lg-todo { background: #8C897E; }
 .dotc-blue { background: #28508A; } .dotc-amber { background: #7A4300; } .dotc-green { background: #0B5B54; } .dotc-purple { background: #5B21B6; } .dotc-gray { background: #3D3D3A; } .dotc-pink { background: #9D174D; }
 .fcard.st-done { background: #FFFFFF; color: #141413; border-left-color: #2F7D57; } .fcard.st-doing { background: #FFFFFF; color: #141413; border-left-color: #28508A; }
 .fcard.st-review { background: #FFFFFF; color: #141413; border-left-color: #9A6A00; } .fcard.st-todo { background: #FFFFFF; color: #141413; border-left-color: #8C897E; }
+.cg-e.in { stroke: #28508A; stroke-width: 2; } .cg-ah.in { fill: #28508A; } .cgkey.in { border-color: #28508A; } .cgnode.rel-in { border-color: #28508A; } .cgnode.rel-out { border-color: #B5502F; }
 /* ===== PALETTE-CLASSES END ===== */

@@ -47,7 +47,7 @@ def fresh_factory():
     shutil.copytree(REPO, d / "r", ignore=shutil.ignore_patterns(".git", "backups", "dist", "__pycache__", "factory"))
     root = d / "r"
     shutil.rmtree(root / "specs" / "factory", ignore_errors=True)
-    for d in ("walkthroughs", "skill-diagnoses", "red-team"):                              # generated output of the live project, not part of a fresh one
+    for d in ("walkthroughs", "skill-diagnoses", "red-team", "codegraph"):                              # generated output of the live project, not part of a fresh one
         shutil.rmtree(root / "specs" / d, ignore_errors=True)
     (root / "coding_factory.db").unlink(missing_ok=True)
     rc, out, err = run("init", root, "--factory")
@@ -1321,6 +1321,49 @@ def test_t65_red_team_ops():
     eq([(o["op"], o["scope"]) for o in out["ops"]], [("factory.redteam.request", "F1-2"), ("factory.redteam.request", "project")])
     rc, res2 = j("crud", r, "apply-batch", stdin=batch([{"op": "factory.redteam.request", "scope": "F1-1", "repo": "/x"}], bid="B-rt-1"))
     eq((res2["status"], res2["agent_todo"][0]["op"]), ("applied", "factory.redteam"))
+
+
+def test_t66_code_map_ops():
+    """Code Review with Eng.: the code map made by understand-codebase (request, save, validation, view data)."""
+    r = built_factory()
+    F = lambda *a, **k: fj(r, *a, **k)
+    rv = rev(r)
+    rc, out = F("codegraph-request")
+    eq(out["agent_todo"][0]["op"], "factory.code.repo", "no repo -> ask the user")
+    rc, out = F("codegraph-request", "--repo", "/work/repo")
+    todo = out["agent_todo"][0]
+    eq((todo["op"], todo["load_skills"], todo["path"]), ("factory.codegraph", ["understand-codebase"], "specs/codegraph/code-graph.json"))
+    ok("Do not run tests" in todo["how"] and "code-graph.json" in todo["how"], "the instructions name the skill output and forbid tests")
+    eq(rev(r), rv, "a request writes no data")
+    g = {"format": "code-graph/1", "project": {"name": "demo", "language": "python", "analyzedAt": "2026-12-10T00:00:00", "gitCommit": "abc1234def", "description": "Demo."},
+         "nodes": [{"id": "file:a.py", "type": "file", "path": "a.py", "name": "a.py", "package": ".", "lines": 10, "role": "entry", "layer": "entry", "complexity": "simple",
+                    "summary": "Starts things.", "howToRead": {"startAt": "main()", "readBefore": [], "keyPoints": ["one"]}, "symbols": {"classes": [], "functions": [{"name": "main", "line": 3}]}},
+                   {"id": "file:b.py", "type": "file", "path": "b.py", "name": "b.py", "package": ".", "lines": 20, "role": "core", "layer": "core", "complexity": "moderate",
+                    "summary": "Does the work.", "howToRead": {"startAt": "run()", "readBefore": [], "keyPoints": ["two"]}, "symbols": {"classes": [], "functions": []}}],
+         "edges": [{"source": "file:a.py", "target": "file:b.py", "type": "imports", "names": ["run"], "lines": [1], "lazy": False, "typeOnly": False, "resolution": "absolute"}],
+         "layers": [{"id": "entry", "name": "Entry", "description": "", "order": 1, "nodeIds": ["file:a.py"]}, {"id": "core", "name": "Core", "description": "", "order": 2, "nodeIds": ["file:b.py"]}],
+         "tour": [{"order": 1, "title": "Start", "description": "d", "nodeIds": ["file:a.py"]}], "external": [], "cycles": [], "entryCandidates": [{"id": "file:a.py", "why": ["main-guard"]}]}
+    f = r / "g.json"
+    for bad, msg in (("not json", "valid JSON"), (json.dumps({"format": "other/1"}), "code-graph/1"), (json.dumps({**g, "nodes": []}), "non-empty"),
+                     (json.dumps({**g, "edges": [{"source": "file:a.py", "target": "file:zzz.py"}]}), "not in nodes")):
+        f.write_text(bad, encoding="utf-8")
+        ok(msg in fails(r, "codegraph-save", "--file", str(f)), f"refused: {msg}")
+    ok(not (r / "specs/codegraph/code-graph.json").exists(), "refused saves leave no file")
+    f.write_text(json.dumps(g), encoding="utf-8")
+    rc, out = F("codegraph-save", "--file", str(f), "--repo", "/work/repo")
+    eq(out["status"], "applied")
+    eq(json.loads((r / "specs/codegraph/code-graph.json").read_text(encoding="utf-8"))["project"]["name"], "demo")
+    rv = rev(r)
+    rc, out = F("codegraph-save", "--file", str(f))
+    eq(rev(r), rv, "saving the same map again changes nothing")
+    rc, d = j("view", r, "--print") if False else (0, None)
+    data = json.loads(subprocess.run([PY, "-c", "import sys; sys.path.insert(0, 'pm/lib'); import common, viewdata, json; cx = common.connect(); print(json.dumps(viewdata.build_data(cx)['factory']['code']['codegraph']))"],
+                                     capture_output=True, text=True, cwd=r, env=dict(os.environ, PM_ROOT=str(r), PYTHONIOENCODING="utf-8")).stdout)
+    eq((len(data["nodes"]), len(data["edges"]), data["entry"], data["nodes"][0]["functions"]), (2, 1, ["file:a.py"], ["main"]))
+    rc, out = fj(r, "parse", "code map\nunderstand codebase")
+    eq([o["op"] for o in out["ops"]], ["factory.codegraph.request"] * 2)
+    rc, res2 = j("crud", r, "apply-batch", stdin=batch([{"op": "factory.codegraph.request", "repo": "/x"}], bid="B-cg-1"))
+    eq((res2["status"], res2["agent_todo"][0]["op"]), ("applied", "factory.codegraph"))
 
 
 def test_t63_code_ops_by_basket_path():

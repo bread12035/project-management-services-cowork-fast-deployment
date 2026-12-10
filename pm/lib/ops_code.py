@@ -2,6 +2,7 @@
 
 Code            factory.code.repo.set / code.start / code.verify / code.complete   (cf_code_runs)
 Walkthrough      factory.walkthrough.request / walkthrough.save                      (cf_walkthroughs)
+Code map         factory.codegraph.request / codegraph.save                         (specs/codegraph/code-graph.json)
 Skills Diagnosis factory.skilldiag.add                                              (cf_skill_diagnoses)
 
 The agent does the real work in the target repo (ryan-coding-skills stages 3-5); these ops only record it.
@@ -287,6 +288,50 @@ def walkthrough_save(cx, o, ctx):
         cx.execute("UPDATE cf_walkthroughs SET hash=?, version=?, repo=?, repo_commit=?, updated_at=datetime('now','localtime') WHERE scope=?",
                    (h, ver, repo, commit, scope))
     return [chg(f"WT:{scope}", "factory.walkthrough.save", f"saved walkthrough {scope} v{ver}", "version", row["version"] if row else None, ver)]
+
+
+# ---------- Code map (output of the understand-codebase skill) ----------
+CODEGRAPH_PATH = "specs/codegraph/code-graph.json"
+
+
+@op("factory.codegraph.request", "R")
+def codegraph_request(cx, o, ctx):
+    repo = _repo(o, cx)
+    if not repo:
+        _need_repo_todo(ctx, "code map")
+        return []
+    ctx["agent_todo"].append({
+        "op": "factory.codegraph", "repo": repo, "path": CODEGRAPH_PATH, "load_skills": ["understand-codebase"],
+        "how": "Load the understand-codebase skill and run it in the repo: scan.py, imports.py, read every .py file and write its description, "
+               "then validate.py. It writes .codegraph/code-graph.json (format code-graph/1). Do not run tests, Semgrep or a security review. "
+               "Save the result with factory.codegraph.save (text = the content of code-graph.json)."})
+    return []
+
+
+@op("factory.codegraph.save")
+def codegraph_save(cx, o, ctx):
+    need(o, "text")
+    try:
+        g = json.loads(o["text"])
+    except ValueError as e:
+        raise OpError(f"the code map is not valid JSON: {e}")
+    if not isinstance(g, dict) or g.get("format") != "code-graph/1":
+        raise OpError("the code map must be a code-graph/1 JSON file (the output of the understand-codebase skill)")
+    nodes, edges = g.get("nodes"), g.get("edges")
+    if not isinstance(nodes, list) or not nodes or not isinstance(edges, list):
+        raise OpError("the code map needs a non-empty nodes list and an edges list")
+    ids = {n.get("id") for n in nodes if isinstance(n, dict)}
+    bad = [e for e in edges if not isinstance(e, dict) or e.get("source") not in ids or e.get("target") not in ids]
+    if bad:
+        raise OpError(f"{len(bad)} edge(s) point to a file that is not in nodes")
+    h = common.text_hash(o["text"])
+    p = common.abspath(CODEGRAPH_PATH)
+    if p.exists() and common.file_hash(CODEGRAPH_PATH) == h:
+        return []
+    ops_factory._queue(ctx, CODEGRAPH_PATH, o["text"])
+    repo = (o.get("repo") or "").strip() or default_repo(cx) or "-"
+    return [chg("CG:project", "factory.codegraph.save", f"saved code map: {len(nodes)} files, {len(edges)} imports ({repo}, {(g.get('project') or {}).get('gitCommit') or 'no commit'})",
+                "hash", None, h)]
 
 
 # ---------- Skills Diagnosis ----------
