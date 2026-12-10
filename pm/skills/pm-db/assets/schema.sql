@@ -1,11 +1,11 @@
--- project database schema (Feature Map + Coding Factory); schema_version = 4
+-- project database schema (Feature Map + Coding Factory); schema_version = 5
 PRAGMA foreign_keys = ON;
 
 -- ===== 1. Core tables =====
 CREATE TABLE meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
-);  -- rev (integer, +1 per real change), project_name, schema_version (=4), sample
+);  -- rev (integer, +1 per real change), project_name, schema_version (=5), sample
 
 CREATE TABLE specs (
   id         TEXT PRIMARY KEY,
@@ -296,4 +296,20 @@ CREATE TABLE cf_skill_diagnoses (                              -- Skills Diagnos
   diagnosis_hash TEXT,
   path           TEXT NOT NULL,                                -- specs/skill-diagnoses/<id>/
   created_at     TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE cf_red_team (                                     -- Red Team & Error Analysis: one row per red-team run; the attack tests run in the target repo
+  id            TEXT PRIMARY KEY CHECK (id GLOB 'RT-[0-9]*'),
+  scope         TEXT NOT NULL,                                 -- a feature id such as F1-2, or project
+  repo          TEXT,
+  repo_commit   TEXT,
+  total         INTEGER NOT NULL CHECK (total >= 1),           -- attack tests run (self-reported by the agent)
+  failed        INTEGER NOT NULL CHECK (failed >= 0 AND failed <= total),
+  test_command  TEXT NOT NULL,
+  failure_types TEXT,                                          -- JSON [{"name":..., "count":...}] from the failure taxonomy
+  reruns        TEXT NOT NULL DEFAULT '[]',                    -- JSON [{"at":..., "total":..., "failed":...}] regression re-runs after fixes
+  report_path   TEXT NOT NULL,                                 -- specs/red-team/<id>/report.md
+  report_hash   TEXT,
+  cases_path    TEXT,                                          -- specs/red-team/<id>/fail_cases.json when there were failures
+  created_at    TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );

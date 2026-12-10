@@ -1,4 +1,4 @@
-# Schema summary (v4)
+# Schema summary (v5)
 
 | Table | Purpose | Notes |
 |---|---|---|
@@ -33,6 +33,7 @@ Step order is enforced by ops: the previous step must be `done`; changing upstre
 |---|---|
 | `cf_code_runs` | One development run of one leaf feature: `repo`, `status` (running / passed), `results` (JSON, self-reported by Claude), `verification_path`; at most one `running` run per feature (`ux_code_running`) |
 | `cf_walkthroughs` | One codebase walkthrough per scope: `path` (`specs/walkthroughs/<scope>.md`), `hash`, `version`, `repo`, `repo_commit` |
+| `cf_red_team` | One row per Red Team & Error Analysis run `RT-n`: `scope`, `repo`, `repo_commit`, `total`, `failed`, `test_command`, `failure_types`, `reruns`, `report_path`, `report_hash`, `cases_path` (self-reported test results; report under `specs/red-team/<id>/`) |
 | `cf_skill_diagnoses` | One row per Skills Diagnosis `SD-n`: `name`, `source_hash`, `diagnosis_hash`, `path` (`specs/skill-diagnoses/<id>/`); the original skill is never modified |
 
 `meta` also holds the key `code.default_repo` (the repository the Code page uses unless a run names another one).

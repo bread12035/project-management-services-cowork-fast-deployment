@@ -8,9 +8,9 @@
               all 8 steps are "not done yet". The database stays at rev 0
   --sample    load the sample data (only for a freshly created database at rev=0)
   --force     delete and rebuild the database (a backup is taken first)
-  --migrate   upgrade an older database to schema version 4 without deleting anything: adds the missing tables / indexes / triggers,
+  --migrate   upgrade an older database to schema version 5 without deleting anything: adds the missing tables / indexes / triggers,
               adds features.parent_id (filled in from the F-number prefix, e.g. F1-2 is a child of F1), converts old feature_edges rows
-              into feature_deps, rebuilds tasks once if it still has the Chinese stage names (rows are kept, stages are mapped), and sets schema_version to 4. Legacy tables that are no longer used are left in place.
+              into feature_deps, rebuilds tasks once if it still has the Chinese stage names (rows are kept, stages are mapped), and sets schema_version to 5. Legacy tables that are no longer used are left in place.
 """
 import argparse
 import json
@@ -103,7 +103,7 @@ def main(argv=None):
         rebuild_legacy_tasks(cx, sql)
         cx.executescript(sql)
         migrate_v4(cx)
-        cx.execute("INSERT INTO meta(key,value) VALUES('schema_version','4') ON CONFLICT(key) DO UPDATE SET value='4'")
+        cx.execute("INSERT INTO meta(key,value) VALUES('schema_version','5') ON CONFLICT(key) DO UPDATE SET value='5'")
         cx.commit()
         cx.close()
         print(json.dumps({"ok": True, "status": "migrated", "db": path.name}, ensure_ascii=False))
@@ -120,7 +120,7 @@ def main(argv=None):
     cx.row_factory = sqlite3.Row
     cx.execute("PRAGMA foreign_keys=ON")
     cx.executescript(SCHEMA.read_text(encoding="utf-8"))
-    for k, v in (("rev", "0"), ("project_name", cfg.get("project_name", "Project")), ("schema_version", "4")):
+    for k, v in (("rev", "0"), ("project_name", cfg.get("project_name", "Project")), ("schema_version", "5")):
         cx.execute("INSERT INTO meta(key,value) VALUES (?,?)", (k, v))
     if a.sample:
         import sample

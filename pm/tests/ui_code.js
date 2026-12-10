@@ -28,7 +28,7 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   const basket = async () => { await page.click('#top button:has-text("Basket")'); await page.waitForTimeout(100); const t = await page.locator("#bout").inputValue().catch(() => ""); await page.click('#drawer header button[aria-label="Close the basket"]'); return t; };
 
   if (EMPTY) {
-    for (const pg of ["code", "walk", "diag"]) {
+    for (const pg of ["code", "walk", "red", "diag"]) {
       await open("#" + pg);
       check((await page.locator("#center .fstep .fs-n").count()) === 8, "empty db: page " + pg + " opens with the stepper");
     }
@@ -47,7 +47,7 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   const links = await page.locator("#left .nav a").allInnerTexts();
   const names = links.map(t => t.replace(/\s+/g, " ").trim().replace(/ \d+$/, ""));
   const i = names.indexOf("Timeline");
-  check(names.slice(i, i + 4).join("|") === "Timeline|Code|Code Review with Eng.|Skills Diagnosis", "navigation order: Timeline, Code, Code Review with Eng., Skills Diagnosis");
+  check(names.slice(i, i + 5).join("|") === "Timeline|Code|Code Review with Eng.|Red Team & Error Analysis|Skills Diagnosis", "navigation order: Timeline, Code, Code Review with Eng., Red Team & Error Analysis, Skills Diagnosis");
   check((await page.locator("#center .fstep .fs-n").count()) === 8, "the Code page has the 8-step stepper");
 
   // ---- Code page ----
@@ -125,6 +125,28 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   await page.selectOption("#left select", "project");
   check(!(await text("#center")).includes("Older than"), "the project scope never shows the stale flag");
 
+  // ---- Red Team & Error Analysis ----
+  await open("#red");
+  check((await text("#center h1")) === "Red Team & Error Analysis", "the page is named Red Team & Error Analysis");
+  check((await text("#center")).includes("No red-team run for this scope yet"), "the project scope starts empty");
+  await page.click('#center button:has-text("Run red team")');
+  check((await basket()).includes("factory.redteam.request"), "Run red team puts factory.redteam.request into the basket");
+  fs.writeFileSync(path.join(root, "rt.md"), "# Red team report\n- RT012 missing input check\n");
+  fs.writeFileSync(path.join(root, "rt.json"), JSON.stringify({ tests: { total: 8, failed: 2 }, test_command: "pytest tests/red_team", repo: "/work/repo", repo_commit: "abc1234", failure_types: [{ name: "missing input check", count: 2 }] }));
+  fs.writeFileSync(path.join(root, "cases.json"), "[{\"id\": \"RT012\"}]");
+  fac("redteam-save", "--scope", "project", "--file", path.join(root, "rt.md"), "--results", path.join(root, "rt.json"), "--fail-cases", path.join(root, "cases.json"));
+  fs.writeFileSync(path.join(root, "rt.json"), JSON.stringify({ tests: { total: 300, failed: 0 }, test_command: "pytest tests/red_team", failure_types: [] }));
+  fac("redteam-save", "--scope", "F1-1", "--file", path.join(root, "rt.md"), "--results", path.join(root, "rt.json"));
+  await rebuild("#red");
+  t = await text("#center");
+  check(t.includes("RT-1") && t.includes("8 attack tests") && t.includes("2 failed") && t.includes("missing input check"), "a run with failures shows counts, failure types and the report");
+  check((await text("#right")).includes("pytest tests/red_team") && (await text("#right")).includes("abc1234") && (await text("#right")).includes("Self-reported"), "the right panel shows how it was run, the commit and the self-reported note");
+  check((await page.locator('#center details pre').count()) === 1, "the failure cases are available");
+  await page.selectOption("#left select", "F1-1");
+  t = await text("#center");
+  check(t.includes("0 failures does not mean the code is safe") && t.includes("1%"), "a clean run says it is not proof of safety and shows the rule-of-three bound");
+  check((await text("#left .nav a[aria-current=page]")).includes("Red Team"), "the nav marks the page");
+
   // ---- Skills Diagnosis ----
   fs.writeFileSync(path.join(root, "skill.md"), "---\nname: demo\n---\nDo the thing.\n");
   fs.writeFileSync(path.join(root, "diag.md"), "## Purpose\nDemo skill.\n## Steps\n- one\n## Suggestions\n- two\n");
@@ -151,7 +173,7 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   check(!(await text(".archbox")).includes("Long details of box one"), "the details never appear inside the box");
 
   // ---- stepper and no JS errors on every page ----
-  for (const pg of ["req", "features", "main", "timeline", "code", "walk", "diag", "arch", "report", "handoff"]) {
+  for (const pg of ["req", "features", "arch", "main", "timeline", "code", "walk", "red", "diag", "report", "handoff"]) {
     await open("#" + pg);
     check((await page.locator("#center .fstep .fs-n").count()) === 8, "page " + pg + " has the 8-step stepper at the top");
   }

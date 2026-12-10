@@ -53,7 +53,7 @@ def _text_file(rel, name=None):
 def code_data(cx, feats_view=None, tasks=None):
     """Code, Code Review with Eng. and Skills Diagnosis pages (read-only). Empty when the database has no such tables."""
     import ops_code
-    out = {"default_repo": None, "min_coverage": ops_code.MIN_COVERAGE, "features": [], "runs": [], "walkthroughs": [], "diagnoses": []}
+    out = {"default_repo": None, "min_coverage": ops_code.MIN_COVERAGE, "features": [], "runs": [], "walkthroughs": [], "diagnoses": [], "redteam": []}
     try:
         out["default_repo"] = ops_code.default_repo(cx)
         nodes = (feats_view or {}).get("nodes", [])
@@ -96,6 +96,16 @@ def code_data(cx, feats_view=None, tasks=None):
             last = cx.execute("SELECT MAX(finished_at) FROM cf_code_runs WHERE feature_id=? AND status='passed'", (w["scope"],)).fetchone()[0] if w["scope"] != "project" else None
             w["stale"] = bool(last and last > w["updated_at"])
             out["walkthroughs"].append(w)
+        try:
+            red = common.fetch(cx, "SELECT * FROM cf_red_team ORDER BY CAST(substr(id,4) AS INTEGER) DESC")
+        except sqlite3.OperationalError:                                   # a v4 database without the table yet
+            red = []
+        for r in red:
+            r["failure_types"] = common.jload(r["failure_types"], [])
+            r["reruns"] = common.jload(r["reruns"], [])
+            r["report"], r["exists"] = _text_file(r["report_path"])
+            r["cases"] = _text_file(r["cases_path"])[0] if r["cases_path"] else ""
+            out["redteam"].append(r)
         for d in common.fetch(cx, "SELECT * FROM cf_skill_diagnoses ORDER BY CAST(substr(id,4) AS INTEGER) DESC"):
             d["source"], _ = _text_file(d["path"], "source.md")
             d["diagnosis"], _ = _text_file(d["path"], "diagnosis.md")

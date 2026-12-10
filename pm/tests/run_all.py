@@ -47,7 +47,7 @@ def fresh_factory():
     shutil.copytree(REPO, d / "r", ignore=shutil.ignore_patterns(".git", "backups", "dist", "__pycache__", "factory"))
     root = d / "r"
     shutil.rmtree(root / "specs" / "factory", ignore_errors=True)
-    for d in ("walkthroughs", "skill-diagnoses"):                              # generated output of the live project, not part of a fresh one
+    for d in ("walkthroughs", "skill-diagnoses", "red-team"):                              # generated output of the live project, not part of a fresh one
         shutil.rmtree(root / "specs" / d, ignore_errors=True)
     (root / "coding_factory.db").unlink(missing_ok=True)
     rc, out, err = run("init", root, "--factory")
@@ -619,7 +619,7 @@ def test_t44_view_layout_rules():
         ok(f'"{ev}"' in js, f"board drag and drop needs the {ev} handler")
     ok('draggable="true"' in js and "data-col" in js, "cards are draggable and columns are drop targets")
     pages = re.search(r"var PAGES = \[(.*?)\];", js, re.S).group(1)
-    eq(re.findall(r'\["(\w+)", "', pages), ["req", "features", "arch", "main", "timeline", "code", "walk", "diag", "report", "handoff"], "page order: Requirement Clarification first, Architecture right under Feature Map, the Code pages after Timeline")
+    eq(re.findall(r'\["(\w+)", "', pages), ["req", "features", "arch", "main", "timeline", "code", "walk", "red", "diag", "report", "handoff"], "page order: Requirement Clarification first, Architecture right under Feature Map, the Code pages after Timeline, Red Team after Code Review with Eng.")
 
 
 def _launch(p):
@@ -715,7 +715,7 @@ def test_t50_factory_seed():
     r = fresh_factory()
     cx = sqlite3.connect(r / "coding_factory.db")
     eq(cx.execute("SELECT value FROM meta WHERE key='rev'").fetchone()[0], "0")
-    eq(cx.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "4")
+    eq(cx.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "5")
     eq(cx.execute("SELECT value FROM meta WHERE key='project_name'").fetchone()[0], CFG["project_name"])
     eq(cx.execute("SELECT COUNT(*) FROM tasks").fetchone()[0], 0, "a new project has no sample tasks")
     eq(cx.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0, "seed data writes no events")
@@ -1011,9 +1011,9 @@ def test_t46_new_database_has_no_removed_tables():
         cx = sqlite3.connect(r / db)
         names = {x[0] for x in cx.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         ok(not (names & REMOVED_TABLES), f"{db} must not contain removed tables: {sorted(names & REMOVED_TABLES)}")
-        ok({"features", "feature_deps", "cf_code_runs", "cf_walkthroughs", "cf_skill_diagnoses"} <= names, "the v4 tables exist")
+        ok({"features", "feature_deps", "cf_code_runs", "cf_walkthroughs", "cf_skill_diagnoses", "cf_red_team"} <= names, "the v5 tables exist")
         ok("parent_id" in [c[1] for c in cx.execute("PRAGMA table_info(features)")], "features has parent_id")
-        eq(cx.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "4")
+        eq(cx.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "5")
         cx.close()
 
 
@@ -1066,7 +1066,7 @@ def test_t47_migration_keeps_data_and_converts_the_feature_model():
     rc, out, err = run("init", r, "--migrate")
     eq(rc, 0, out + err)
     cx = sqlite3.connect(db)
-    eq(cx.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "4")
+    eq(cx.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "5")
     eq(cx.execute("SELECT value FROM meta WHERE key='rev'").fetchone()[0], "7", "rev is not touched")
     eq(dict(cx.execute("SELECT id, stage FROM tasks ORDER BY id").fetchall()), {"T-101": "Build", "T-102": "Test", "T-103": "Verify"}, "stage names are mapped, no task is lost")
     eq(cx.execute("SELECT COUNT(*) FROM task_deps").fetchone()[0], 2, "task dependencies survive the rebuild")
@@ -1076,7 +1076,7 @@ def test_t47_migration_keeps_data_and_converts_the_feature_model():
     eq(cx.execute("SELECT COUNT(*) FROM feature_edges").fetchone()[0], 4, "the legacy table is left in place")
     eq([x[0] for x in cx.execute("SELECT status FROM cf_steps WHERE req_id='R-1' ORDER BY step")], ["done"] * 6 + ["todo"] * 2, "Steps 1-6 of the requirement are kept")
     eq(cx.execute("SELECT answer FROM cf_qa").fetchone()[0], "A!")
-    ok({"cf_code_runs", "cf_walkthroughs", "cf_skill_diagnoses", "feature_deps"} <= {x[0] for x in cx.execute("SELECT name FROM sqlite_master WHERE type='table'")}, "new tables were added")
+    ok({"cf_code_runs", "cf_walkthroughs", "cf_skill_diagnoses", "cf_red_team", "feature_deps"} <= {x[0] for x in cx.execute("SELECT name FROM sqlite_master WHERE type='table'")}, "new tables were added")
     eq(cx.execute("PRAGMA foreign_key_check").fetchall(), [], "no broken foreign key")
     ok(cx.execute("SELECT 1 FROM sqlite_master WHERE type='trigger' AND name='trg_tasks_updated'").fetchone(), "the tasks trigger is back")
     cx.execute("INSERT INTO tasks(id, title, stage) VALUES ('T-104','new','Build')")                       # the new CHECK accepts English stages
@@ -1272,6 +1272,55 @@ def test_t62_skill_diagnosis_ops():
     cx.close()
     ok("req_id" not in cols, "a diagnosis is not tied to a requirement")
     ok("skilldiag-add" in (REPO / SK / "pm-factory/scripts/factory.py").read_text(encoding="utf-8"), "the CLI exposes the op")
+
+
+def test_t65_red_team_ops():
+    r = built_factory()
+    F = lambda *a, **k: fj(r, *a, **k)
+    rv = rev(r)
+    rc, out = F("redteam-request", "--scope", "F1-1")
+    eq(out["agent_todo"][0]["op"], "factory.code.repo", "no repo -> ask the user")
+    rc, out = F("redteam-request", "--scope", "F1-1", "--repo", "/work/repo")
+    todo = out["agent_todo"][0]
+    eq((todo["op"], todo["scope"], todo["load_skills"]), ("factory.redteam", "F1-1", ["red-team-error-analysis", "fail-cases-error-analysis"]))
+    ok("tests/red_team/" in todo["how"] and "never change the code under test" in todo["how"] and "zero failures" in todo["how"].lower(), "the instructions carry the skill's safety rules")
+    ok(todo["inputs"]["ac"], "a feature scope hands over its acceptance criteria")
+    rc, out = F("redteam-request", "--scope", "project", "--repo", "/work/repo")
+    eq(sorted(out["agent_todo"][0]["features"]), ["F1", "F1-1", "F2"])
+    eq(rev(r), rv, "a request writes no data")
+    ok("scope" in fails(r, "redteam-request", "--scope", "../x", "--repo", "/r"), "a scope cannot escape")
+    report = r / "rt.md"
+    report.write_text("# Red team report\n0 of 5 failed\n", encoding="utf-8")
+    res = r / "rt.json"
+    res.write_text(json.dumps({"tests": {"total": 5, "failed": 0}, "test_command": "pytest tests/red_team", "repo": "/work/repo", "repo_commit": "abc1234"}), encoding="utf-8")
+    rc, out = F("redteam-save", "--scope", "F1-1", "--file", str(report), "--results", str(res))
+    eq(out["outputs"][0]["id"], "RT-1")
+    eq((r / "specs/red-team/RT-1/report.md").read_text(encoding="utf-8"), report.read_text(encoding="utf-8"))
+    row = _db(r, "SELECT scope, total, failed, test_command, repo, repo_commit, report_hash, cases_path, failure_types FROM cf_red_team WHERE id='RT-1'")[0]
+    eq(row, ("F1-1", 5, 0, "pytest tests/red_team", "/work/repo", "abc1234", common_hash(report.read_text(encoding="utf-8"), r), None, None))
+    # a run with failures keeps the failure cases and the taxonomy
+    cases = r / "cases.json"
+    cases.write_text(json.dumps([{"id": "RT012", "reruns": ["fail", "fail", "fail"]}]), encoding="utf-8")
+    res.write_text(json.dumps({"tests": {"total": 8, "failed": 2}, "test_command": "pytest tests/red_team", "failure_types": [{"name": "missing input check", "count": 2}]}), encoding="utf-8")
+    rc, out = F("redteam-save", "--scope", "F1-1", "--file", str(report), "--results", str(res), "--fail-cases", str(cases))
+    eq(out["outputs"][0]["id"], "RT-2", "every run is its own record")
+    ok((r / "specs/red-team/RT-2/fail_cases.json").exists(), "the failure cases are kept as a file")
+    eq(json.loads(_db(r, "SELECT failure_types FROM cf_red_team WHERE id='RT-2'")[0][0]), [{"name": "missing input check", "count": 2}])
+    # refusals
+    for bad, msg in (({"tests": {"total": 0, "failed": 0}, "test_command": "x"}, "run in the codebase"), ({"tests": {"total": 3, "failed": 4}, "test_command": "x"}, "larger than"),
+                     ({"tests": {"total": 3, "failed": 0}, "test_command": " "}, "test_command"), ({"tests": {"total": 3, "failed": 0}, "test_command": "x", "failure_types": [{"name": "a", "count": 1}]}, "failed is 0")):
+        res.write_text(json.dumps(bad), encoding="utf-8")
+        ok(msg in fails(r, "redteam-save", "--scope", "project", "--file", str(report), "--results", str(res)), f"refused: {msg}")
+    eq(_db(r, "SELECT COUNT(*) FROM cf_red_team")[0][0], 2, "refused runs leave nothing behind")
+    # re-run after fixes
+    F("redteam-rerun", "--run", "RT-2", "--total", "8", "--failed", "0")
+    rr = json.loads(_db(r, "SELECT reruns FROM cf_red_team WHERE id='RT-2'")[0][0])
+    eq([(x["total"], x["failed"]) for x in rr], [(8, 0)])
+    ok("not found" in fails(r, "redteam-rerun", "--run", "RT-9", "--total", "1", "--failed", "0"), "an unknown run is refused")
+    rc, out = fj(r, "parse", "red team F1-2\n\u7d05\u8ecd project")
+    eq([(o["op"], o["scope"]) for o in out["ops"]], [("factory.redteam.request", "F1-2"), ("factory.redteam.request", "project")])
+    rc, res2 = j("crud", r, "apply-batch", stdin=batch([{"op": "factory.redteam.request", "scope": "F1-1", "repo": "/x"}], bid="B-rt-1"))
+    eq((res2["status"], res2["agent_todo"][0]["op"]), ("applied", "factory.redteam"))
 
 
 def test_t63_code_ops_by_basket_path():

@@ -1,11 +1,11 @@
 ---
 name: pm-view
-description: Rebuild the project-management view (Requirement Clarification, Feature Map, Architecture, Board, Timeline, Code, Code Review with Eng., Skills Diagnosis, Report, Handoff) and update the artifact. Use when the user says "update the view".
+description: Rebuild the project-management view (Requirement Clarification, Feature Map, Architecture, Board, Timeline, Code, Code Review with Eng., Red Team & Error Analysis, Skills Diagnosis, Report, Handoff) and update the artifact. Use when the user says "update the view".
 ---
 
 # pm-view: the view
 
-The view is a **read-only snapshot** with ten pages: Requirement Clarification (first), Feature Map, Architecture, Board, Timeline, Code, Code Review with Eng., Skills Diagnosis, Report, Handoff. A stepper (Step 1 - Step 8) sits on top of every page. The shell is the warm-paper Ivory three-column layout: left (navigation + view settings of the page), centre, right (details). To change anything the user acts on the page; the change goes into the **basket**, the user copies the JSON back to Cowork, and pm-crud applies it.
+The view is a **read-only snapshot** with eleven pages: Requirement Clarification (first), Feature Map, Architecture, Board, Timeline, Code, Code Review with Eng., Red Team & Error Analysis, Skills Diagnosis, Report, Handoff. A stepper (Step 1 - Step 8) sits on top of every page. The shell is the warm-paper Ivory three-column layout: left (navigation + view settings of the page), centre, right (details). To change anything the user acts on the page; the change goes into the **basket**, the user copies the JSON back to Cowork, and pm-crud applies it.
 
 ## Flow
 1. `python pm/skills/pm-view/scripts/build_view.py` -> `dist/view.html` (one file, data embedded in `<script id="pm-data">`; a size warning appears above ~1.5 MB, `--split` also saves `dist/view-data.json` for inspection).
@@ -21,6 +21,7 @@ The view is a **read-only snapshot** with ten pages: Requirement Clarification (
 - **Requirement Clarification**: one box per step (8 steps), read-only, no basket; every step is driven from the chat.
 - **Code**: pick one leaf feature, start / resume / complete a development run; shows dependencies, job cards, repo and the self-reported verification result. Buttons only add ops to the basket.
 - **Code Review with Eng.**: codebase walkthrough per feature or for the project (reading order, files, data flow, tests, trade-offs); shows version, repo commit, hand-edit and stale flags.
+- **Red Team & Error Analysis**: optional, run only when the user wants it (after Code Review with Eng.). Scope (feature or project), repo, history of runs `RT-n` with the self-reported test results, failure types, report and re-runs.
 - **Skills Diagnosis**: copy-prompt card and the history of read-only diagnoses (`SD-n`).
 - **Board**: kanban with drag and drop. A drop only adds a `task.set` to the basket (the card shows a "pending" mark; dropping back removes it).
 - **Timeline**: table plus Gantt computed from dates and prerequisites.
@@ -30,7 +31,7 @@ The view is a **read-only snapshot** with ten pages: Requirement Clarification (
 
 ## Rules
 - The page reads only the result of `viewdata.build_data()`; it never queries or writes the database.
-- Routes are `#req`, `#features`, `#arch`, `#main`, `#timeline`, `#code`, `#walk`, `#diag`, `#report`, `#handoff` (artifact sandboxes only allow a plain `#name`).
+- Routes are `#req`, `#features`, `#arch`, `#main`, `#timeline`, `#code`, `#walk`, `#red`, `#diag`, `#report`, `#handoff` (artifact sandboxes only allow a plain `#name`).
 - Layout and theme rules: `references/layout-rules.md`; theme and default left/right panel state come from `theme` / `layout` in `pm/config.json` (only `ivory` is implemented).
 - "How to look" settings (grouping, filters, collapsing) are browser prefs only (`pm:<project>:prefs`): no db write, no op, rev unchanged. Buttons that change data only put ops (with `expect`) into the basket.
 - No `alert` / `prompt`; copy calls the clipboard only inside a click handler and falls back to a selectable text box.
