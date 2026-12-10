@@ -54,7 +54,7 @@
     "advice.adopt": ["id"], "arch.reassess": [], "arch.design": [], "arch.redraw": ["diagram"], "view.refresh": [], "report.refresh": [],
     "infra.apply": [], "infra.dismiss": [], "asset.set": ["id"], "spec.expand": ["spec"], "spec.sync": [], "handoff.commit": ["to"],
     "handoff.confirm": ["id"],
-    "factory.code.repo.set": [], "factory.code.start": ["feature"], "factory.code.complete": ["run"], "factory.walkthrough.request": ["scope"], "factory.redteam.request": ["scope"], "factory.codegraph.request": [] };
+    "factory.code.repo.set": [], "factory.code.start": ["feature"], "factory.code.complete": ["run"], "factory.walkthrough.request": ["scope"], "factory.redteam.request": ["scope"], "factory.codegraph.request": [], "factory.debuglog.request": ["log"], "factory.comparison.request": [] };
   function sameTarget(a, b) {
     if (a.op !== b.op) return false;
     if (a.op === "asset.select") {                 // one drawing skill / one design skill at a time: the later choice replaces the earlier one

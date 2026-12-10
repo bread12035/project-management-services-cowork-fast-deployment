@@ -77,7 +77,7 @@ def codegraph():
 def code_data(cx, feats_view=None, tasks=None):
     """Code, Code Review with Eng. and Skills Diagnosis pages (read-only). Empty when the database has no such tables."""
     import ops_code
-    out = {"default_repo": None, "min_coverage": ops_code.MIN_COVERAGE, "features": [], "runs": [], "walkthroughs": [], "diagnoses": [], "redteam": [], "codegraph": None}
+    out = {"default_repo": None, "min_coverage": ops_code.MIN_COVERAGE, "features": [], "runs": [], "walkthroughs": [], "diagnoses": [], "redteam": [], "debuglogs": [], "comparisons": [], "codegraph": None}
     out["codegraph"] = codegraph()
     try:
         out["default_repo"] = ops_code.default_repo(cx)
@@ -131,6 +131,20 @@ def code_data(cx, feats_view=None, tasks=None):
             r["report"], r["exists"] = _text_file(r["report_path"])
             r["cases"] = _text_file(r["cases_path"])[0] if r["cases_path"] else ""
             out["redteam"].append(r)
+        for key, sql in (("debuglogs", "SELECT * FROM cf_debug_logs ORDER BY CAST(substr(id,4) AS INTEGER) DESC"),
+                         ("comparisons", "SELECT * FROM cf_comparisons ORDER BY CAST(substr(id,4) AS INTEGER) DESC")):
+            try:
+                rows = common.fetch(cx, sql)
+            except sqlite3.OperationalError:                               # a v5 database without the table yet
+                rows = []
+            for r in rows:
+                if key == "debuglogs":
+                    r["log"], _ = _text_file(r["log_path"])
+                    r["log"] = r["log"][:20000]
+                    r["analysis"], r["exists"] = _text_file(r["analysis_path"]) if r["analysis_path"] else ("", False)
+                else:
+                    r["report"], r["exists"] = _text_file(r["report_path"])
+                out[key].append(r)
         for d in common.fetch(cx, "SELECT * FROM cf_skill_diagnoses ORDER BY CAST(substr(id,4) AS INTEGER) DESC"):
             d["source"], _ = _text_file(d["path"], "source.md")
             d["diagnosis"], _ = _text_file(d["path"], "diagnosis.md")

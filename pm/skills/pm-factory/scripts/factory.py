@@ -22,6 +22,10 @@
   walkthrough-save --scope S --file F.md [--repo X] [--repo-commit SHA] [--force]
   codegraph-request [--repo X]                     ask for the code map of the repo (understand-codebase skill; agent_todo)
   codegraph-save --file code-graph.json [--repo X]     record the code map (specs/codegraph/code-graph.json)
+  debuglog-request --file LOG.txt [--repo X] [--title T]   store a pasted log and ask Claude for the cause (agent_todo)
+  debuglog-save --id DL-1 --file analysis.md --cause "..." [--repo X] [--repo-commit SHA]   record the cause analysis
+  comparison-request [--repo X] [--topic T]            ask for a comparison test (failure-analysis-comparison-experiment skill; agent_todo)
+  comparison-save [--id CP-1] [--title T] --file report.md [--status draft|final] [--verdict V] [--repo X] [--repo-commit SHA]
   redteam-request --scope F1-2|project [--repo X]      ask Claude to red-team the repo (agent_todo; asks for a repo when none is set)
   redteam-save --scope S --file report.md --results result.json [--fail-cases F]     record a run (tests are run in the repo by Claude)
   redteam-rerun --run RT-1 --total N --failed M        record a regression re-run of the same attack tests
@@ -104,6 +108,8 @@ def parse_text(text):
             ops.append({"op": "factory.code.repo.set", "repo": m.group(1).strip()})
         elif m := re.fullmatch(r"(?:\u5c0e\u8b80|walkthrough)\s+(f\d+(?:-\d+)*|project)", low):
             ops.append({"op": "factory.walkthrough.request", "scope": m.group(1) if m.group(1) == "project" else m.group(1).upper()})
+        elif re.fullmatch(r"(?:comparison[ -]test|a/?b[ -]comparison|\u6bd4\u8f03\u6e2c\u8a66)", low):
+            ops.append({"op": "factory.comparison.request"})
         elif re.fullmatch(r"(?:code[ -]?map|codegraph|understand[ -]codebase|\u7a0b\u5f0f\u5730\u5716)", low):
             ops.append({"op": "factory.codegraph.request"})
         elif m := re.fullmatch(r"(?:\u7d05\u8ecd|red[ -]?team)\s+(f\d+(?:-\d+)*|project)", low):
@@ -175,6 +181,10 @@ def main(argv=None):
     P("code-complete", "--feature", ("--run", {"type": int}))
     P("walkthrough-request", ("--scope", {"required": True}), "--repo")
     P("walkthrough-save", ("--scope", {"required": True}), ("--file", {"required": True}), "--repo", "--repo-commit", ("--force", {"action": "store_true"}))
+    P("debuglog-request", ("--file", {"required": True}), "--repo", "--title")
+    P("debuglog-save", ("--id", {"required": True}), ("--file", {"required": True}), ("--cause", {"required": True}), "--repo", "--repo-commit")
+    P("comparison-request", "--repo", "--topic")
+    P("comparison-save", "--id", "--title", ("--file", {"required": True}), "--status", "--verdict", "--repo", "--repo-commit")
     P("codegraph-request", "--repo")
     P("codegraph-save", ("--file", {"required": True}), "--repo")
     P("redteam-request", ("--scope", {"required": True}), "--repo")
@@ -310,6 +320,19 @@ def main(argv=None):
                 o[k] = v
         if a.force:
             o["force"] = True
+    elif c == "debuglog-request":
+        o = {"op": "factory.debuglog.request", "log": _read_text(a.file), **({"repo": a.repo} if a.repo else {}), **({"title": a.title} if a.title else {})}
+    elif c == "debuglog-save":
+        o = {"op": "factory.debuglog.save", "id": a.id, "text": _read_text(a.file), "cause": a.cause, **({"repo": a.repo} if a.repo else {}), **({"repo_commit": a.repo_commit} if a.repo_commit else {})}
+    elif c == "comparison-request":
+        o = {"op": "factory.comparison.request", **({"repo": a.repo} if a.repo else {}), **({"topic": a.topic} if a.topic else {})}
+    elif c == "comparison-save":
+        o = {"op": "factory.comparison.save", "text": _read_text(a.file)}
+        for k in ("id", "title", "status", "verdict", "repo"):
+            if getattr(a, k):
+                o[k] = getattr(a, k)
+        if a.repo_commit:
+            o["repo_commit"] = a.repo_commit
     elif c == "codegraph-request":
         o = {"op": "factory.codegraph.request", **({"repo": a.repo} if a.repo else {})}
     elif c == "codegraph-save":

@@ -28,7 +28,7 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   const basket = async () => { await page.click('#top button:has-text("Basket")'); await page.waitForTimeout(100); const t = await page.locator("#bout").inputValue().catch(() => ""); await page.click('#drawer header button[aria-label="Close the basket"]'); return t; };
 
   if (EMPTY) {
-    for (const pg of ["code", "walk", "red", "diag"]) {
+    for (const pg of ["code", "walk", "err", "diag"]) {
       await open("#" + pg);
       check((await page.locator("#center .fstep .fs-n").count()) === 8, "empty db: page " + pg + " opens with the stepper");
     }
@@ -47,7 +47,7 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   const links = await page.locator("#left .nav a").allInnerTexts();
   const names = links.map(t => t.replace(/\s+/g, " ").trim().replace(/ \d+$/, ""));
   const i = names.indexOf("Timeline");
-  check(names.slice(i, i + 5).join("|") === "Timeline|Code|Code Review with Eng.|Red Team & Error Analysis|Skills Diagnosis", "navigation order: Timeline, Code, Code Review with Eng., Red Team & Error Analysis, Skills Diagnosis");
+  check(names.slice(i, i + 5).join("|") === "Timeline|Code|Code Review with Eng.|Error Analysis|Skills Diagnosis", "navigation order: Timeline, Code, Code Review with Eng., Error Analysis, Skills Diagnosis");
   check((await page.locator("#center .fstep .fs-n").count()) === 8, "the Code page has the 8-step stepper");
 
   // ---- Code page ----
@@ -149,10 +149,10 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   check((await page.locator(".cg-e.in").count()) === 1 && (await page.locator(".cgnode.rel-in").count()) === 1, "the selected file highlights the file that imports it");
   check(!/#[0-9A-Fa-f]{6}\b/.test(await page.locator(".cgbox").evaluate(e => e.outerHTML)), "the diagram markup holds no color codes");
 
-  // ---- Red Team & Error Analysis ----
-  await open("#red");
-  check((await text("#center h1")) === "Red Team & Error Analysis", "the page is named Red Team & Error Analysis");
-  check((await text("#center")).includes("No red-team run for this scope yet"), "the project scope starts empty");
+  // ---- Error Analysis: Red Team card ----
+  await open("#err");
+  check((await text("#center h1")) === "Error Analysis", "the page is named Error Analysis");
+  check((await text("#center")).includes("No red-team run for the whole project yet"), "the project scope starts empty");
   await page.click('#center button:has-text("Run red team")');
   check((await basket()).includes("factory.redteam.request"), "Run red team puts factory.redteam.request into the basket");
   fs.writeFileSync(path.join(root, "rt.md"), "# Red team report\n- RT012 missing input check\n");
@@ -161,15 +161,54 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   fac("redteam-save", "--scope", "project", "--file", path.join(root, "rt.md"), "--results", path.join(root, "rt.json"), "--fail-cases", path.join(root, "cases.json"));
   fs.writeFileSync(path.join(root, "rt.json"), JSON.stringify({ tests: { total: 300, failed: 0 }, test_command: "pytest tests/red_team", failure_types: [] }));
   fac("redteam-save", "--scope", "F1-1", "--file", path.join(root, "rt.md"), "--results", path.join(root, "rt.json"));
-  await rebuild("#red");
+  await rebuild("#err");
   t = await text("#center");
   check(t.includes("RT-1") && t.includes("8 attack tests") && t.includes("2 failed") && t.includes("missing input check"), "a run with failures shows counts, failure types and the report");
   check((await text("#right")).includes("pytest tests/red_team") && (await text("#right")).includes("abc1234") && (await text("#right")).includes("Self-reported"), "the right panel shows how it was run, the commit and the self-reported note");
   check((await page.locator('#center details pre').count()) === 1, "the failure cases are available");
-  await page.selectOption("#left select", "F1-1");
+  await page.selectOption("#center select", "F1-1");
   t = await text("#center");
   check(t.includes("0 failures does not mean the code is safe") && t.includes("1%"), "a clean run says it is not proof of safety and shows the rule-of-three bound");
-  check((await text("#left .nav a[aria-current=page]")).includes("Red Team"), "the nav marks the page");
+  check((await text("#left .nav a[aria-current=page]")).includes("Error Analysis"), "the nav marks the page");
+
+  // ---- Error Analysis: Debug with Log and Comparison Test cards ----
+  await open("#err");
+  const titles = await page.locator(".ecard > .sh:first-child h2").allTextContents();
+  check(titles.join("|") === "Debug with Log|Red Team|Comparison Test", "the page holds three cards in order: Debug with Log, Red Team, Comparison Test");
+  check((await text("#center")).includes("No log analysed yet") && (await text("#center")).includes("No comparison report yet"), "the new cards start empty");
+  await page.click('#center button:has-text("Analyze log")');
+  check(!(await basket()).includes("factory.debuglog.request"), "an empty log adds nothing to the basket");
+  await page.fill('[data-bind="dlRepo"]', "/work/repo");
+  await page.fill('[data-bind="dlLog"]', "ERROR 12:00 KeyError: 'retry_limit'\n  at worker.py:42");
+  await page.click('#center button:has-text("Analyze log")');
+  const b1 = await basket();
+  check(b1.includes("factory.debuglog.request") && b1.includes("retry_limit") && b1.includes("/work/repo"), "Analyze log puts the log and the repo into the basket");
+  check((await page.locator('[data-bind="dlLog"]').inputValue()) === "", "the log box is cleared after it is added");
+  fs.writeFileSync(path.join(root, "dl.txt"), "ERROR 12:00 KeyError: 'retry_limit'\n  at worker.py:42\n");
+  fs.writeFileSync(path.join(root, "dl.md"), "## Cause\nThe config has no retry_limit.\n## Next check\n- read config.py\n");
+  const dl = fac("debuglog-request", "--file", path.join(root, "dl.txt"), "--repo", "/work/repo");
+  await rebuild("#err");
+  t = await text("#center");
+  check(t.includes("DL-1") && t.includes("Waiting for the analysis"), "a stored log waits for its analysis");
+  fac("debuglog-save", "--id", "DL-1", "--file", path.join(root, "dl.md"), "--cause", "retry_limit is missing from the config", "--repo-commit", "abc1234");
+  await rebuild("#err");
+  t = await text("#center");
+  check(t.includes("Likely cause: retry_limit is missing from the config") && t.includes("The config has no retry_limit.") && t.includes("Analysed"), "the cause analysis is shown in the card");
+  check((await page.locator("#center details pre").filter({ hasText: "KeyError" }).count()) === 1, "the pasted log is available in the card");
+  check((await text("#right")).includes("DL-1") && (await text("#right")).includes("abc1234"), "the right panel lists the log with its repo commit");
+  await page.click('#center button:has-text("Start comparison test")');
+  check((await basket()).includes("factory.comparison.request"), "Start comparison test puts factory.comparison.request into the basket");
+  fs.writeFileSync(path.join(root, "cp.md"), "# Comparison A vs B\n- plan locked\n");
+  fac("comparison-save", "--title", "Retry policy A vs B", "--file", path.join(root, "cp.md"), "--repo", "/work/repo");
+  await rebuild("#err");
+  t = await text("#center");
+  check(t.includes("CP-1 Retry policy A vs B") && t.includes("Draft") && t.includes("plan locked"), "a draft comparison report is rendered");
+  fs.writeFileSync(path.join(root, "cp.md"), "# Comparison A vs B\n- B is not worse\n");
+  fac("comparison-save", "--id", "CP-1", "--file", path.join(root, "cp.md"), "--status", "final", "--verdict", "B is not worse than A on the dev set");
+  await rebuild("#err");
+  t = await text("#center");
+  check(t.includes("Final") && t.includes("v2") && t.includes("Verdict: B is not worse than A on the dev set") && t.includes("B is not worse"), "the final report shows its verdict and version");
+  check((await text("#right")).includes("CP-1") && (await text("#right")).includes("Comparison test"), "the right panel lists the report and the chat hint");
 
   // ---- Skills Diagnosis ----
   fs.writeFileSync(path.join(root, "skill.md"), "---\nname: demo\n---\nDo the thing.\n");
@@ -197,7 +236,7 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   check(!(await text(".archbox")).includes("Long details of box one"), "the details never appear inside the box");
 
   // ---- stepper and no JS errors on every page ----
-  for (const pg of ["req", "features", "arch", "main", "timeline", "code", "walk", "red", "diag", "report", "handoff"]) {
+  for (const pg of ["req", "features", "arch", "main", "timeline", "code", "walk", "err", "diag", "report", "handoff"]) {
     await open("#" + pg);
     check((await page.locator("#center .fstep .fs-n").count()) === 8, "page " + pg + " has the 8-step stepper at the top");
   }

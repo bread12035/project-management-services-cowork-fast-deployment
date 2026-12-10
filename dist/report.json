@@ -1,11 +1,11 @@
 {
   "as_of": "2026-12-10",
   "kpi": {
-    "completion": 81,
+    "completion": 74,
     "method": "average",
-    "completion_average": 81,
+    "completion_average": 74,
     "completion_weighted": 100,
-    "total": 31,
+    "total": 34,
     "done": 25,
     "review": 0,
     "expected_finish": null,
@@ -29,9 +29,9 @@
     },
     {
       "stage": "Build",
-      "pct": 76,
-      "n": 17,
-      "pct_average": 76,
+      "pct": 68,
+      "n": 19,
+      "pct_average": 68,
       "pct_weighted": 100
     },
     {
@@ -50,9 +50,9 @@
     },
     {
       "stage": "Verify",
-      "pct": 60,
-      "n": 5,
-      "pct_average": 60,
+      "pct": 50,
+      "n": 6,
+      "pct_average": 50,
       "pct_weighted": 100
     }
   ],

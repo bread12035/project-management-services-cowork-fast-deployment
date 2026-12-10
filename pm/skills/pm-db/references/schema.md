@@ -1,4 +1,4 @@
-# Schema summary (v5)
+# Schema summary (v6)
 
 | Table | Purpose | Notes |
 |---|---|---|
@@ -33,7 +33,9 @@ Step order is enforced by ops: the previous step must be `done`; changing upstre
 |---|---|
 | `cf_code_runs` | One development run of one leaf feature: `repo`, `status` (running / passed), `results` (JSON, self-reported by Claude), `verification_path`; at most one `running` run per feature (`ux_code_running`) |
 | `cf_walkthroughs` | One codebase walkthrough per scope: `path` (`specs/walkthroughs/<scope>.md`), `hash`, `version`, `repo`, `repo_commit` |
-| `cf_red_team` | One row per Red Team & Error Analysis run `RT-n`: `scope`, `repo`, `repo_commit`, `total`, `failed`, `test_command`, `failure_types`, `reruns`, `report_path`, `report_hash`, `cases_path` (self-reported test results; report under `specs/red-team/<id>/`) |
+| `cf_red_team` | One row per Error Analysis, Red Team card: one run `RT-n`: `scope`, `repo`, `repo_commit`, `total`, `failed`, `test_command`, `failure_types`, `reruns`, `report_path`, `report_hash`, `cases_path` (self-reported test results; report under `specs/red-team/<id>/`) |
+| `cf_debug_logs` | Error Analysis, Debug with Log: one row per pasted log `DL-n`: `title`, `repo`, `repo_commit`, `log_path` (git-ignored), `log_hash`, `log_chars`, `cause`, `analysis_path`, `analysis_hash`, `analyzed_at` |
+| `cf_comparisons` | Error Analysis, Comparison Test: one row per comparison report `CP-n`: `title`, `repo`, `repo_commit`, `status` (draft/final), `verdict`, `report_path`, `report_hash`, `version` |
 | `cf_skill_diagnoses` | One row per Skills Diagnosis `SD-n`: `name`, `source_hash`, `diagnosis_hash`, `path` (`specs/skill-diagnoses/<id>/`); the original skill is never modified |
 
 `meta` also holds the key `code.default_repo` (the repository the Code page uses unless a run names another one).

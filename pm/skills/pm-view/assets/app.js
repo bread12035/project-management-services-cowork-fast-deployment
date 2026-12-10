@@ -20,8 +20,8 @@
   var REQ_LABEL = { intake: "Intake", clarifying: "Clarify", spec: "Spec & design", review: "Review", done: "Done", abandoned: "Abandoned" };
   var ICON = { req: "M6 3h8l4 4v14H6zM14 3v4h4M9 12h6M9 16h6", main: "M4 5h4v14H4zM10 5h4v9h-4zM16 5h4v12h-4z", timeline: "M4 6h10M8 12h12M6 18h9",
     features: "M3 10h6v4H3zM15 4h6v4h-6zM15 16h6v4h-6zM9 12h3l3-6M12 12l3 6", arch: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5", handoff: "M4 8h14l-3-3M20 16H6l3 3", report: "M5 20V10M12 20V4M19 20v-7",
-    code: "M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16", red: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4", walk: "M4 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H4zM20 5h-7", diag: "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5" };
-  var PAGES = [["req", "Requirement Clarification"], ["features", "Feature Map"], ["arch", "Architecture"], ["main", "Board"], ["timeline", "Timeline"], ["code", "Code"], ["walk", "Code Review with Eng."], ["red", "Red Team & Error Analysis"], ["diag", "Skills Diagnosis"], ["report", "Report"], ["handoff", "Handoff"]];
+    code: "M8 7l-5 5 5 5M16 7l5 5-5 5M14 4l-4 16", err: "M12 3l8 3v6c0 5-3.5 8-8 9-4.5-1-8-4-8-9V6zM9 12l2 2 4-4", walk: "M4 5h7a3 3 0 0 1 3 3v12a2 2 0 0 0-2-2H4zM20 5h-7", diag: "M10 4a6 6 0 1 0 0 12 6 6 0 0 0 0-12zM15 15l5 5" };
+  var PAGES = [["req", "Requirement Clarification"], ["features", "Feature Map"], ["arch", "Architecture"], ["main", "Board"], ["timeline", "Timeline"], ["code", "Code"], ["walk", "Code Review with Eng."], ["err", "Error Analysis"], ["diag", "Skills Diagnosis"], ["report", "Report"], ["handoff", "Handoff"]];
   var ARROW_L = "M15 6l-6 6 6 6", ARROW_R = "M9 6l6 6-6 6";
   var AW = 148, AH = 64;
 
@@ -88,7 +88,7 @@
 
   // ---------- transient state (not saved) ----------
   var firstPend = D.tasks.filter(function (t) { return t.approval === "pending"; })[0] || D.tasks[0] || {};
-  var S = { sel: { main: firstPend.id, timeline: firstPend.id, features: (F.roots || [])[0], code: null, walk: "project", diag: null, red: null, redScope: "project", cg: null }, codeRepo: "",
+  var S = { sel: { main: firstPend.id, timeline: firstPend.id, features: (F.roots || [])[0], code: null, walk: "project", diag: null, red: null, redScope: "project", cg: null, dl: null, cp: null }, codeRepo: "", dlRepo: "", dlLog: "", cpRepo: "",
     shift: 3, fsel: 0, scrollTo: 0, archNode: null, diff: null, h: { to: (D.handoff.receivers[0] || {}).id || "", note: "", stack: false, preview: false }, sent: false, drawer: false, drag: null };
   function route() { var r = (location.hash || "").replace(/^#\/?/, ""); return PG[r] ? r : (PG[P.page] ? P.page : "req"); }
 
@@ -788,38 +788,79 @@
     }
   };
 
-  // ---------- page: Red Team & Error Analysis (optional, after Code Review with Eng.) ----------
+  // ---------- page: Error Analysis (three cards: Debug with Log, Red Team, Comparison Test) ----------
   function rtRuns(scope) { return (CD.redteam || []).filter(function (r) { return r.scope === scope; }); }
   function selRed() { var r = S.sel.red && byId(CD.redteam || [], S.sel.red); if (r) return r; var l = rtRuns(selWalkScope("red"))[0]; return l || null; }
   function selWalkScope(page) { var s = S.sel[page + "Scope"]; return s && wScopes().some(function (x) { return x.id === s; }) ? s : "project"; }
   function rtUpper(r) { return r.failed === 0 ? Math.min(100, 300 / r.total).toFixed(1).replace(/\.0$/, "") + "%" : ""; }
-  var RED = {
-    head: function () {
-      return { title: "Red Team & Error Analysis", sub: "Optional, run when you want it. Claude attacks your own code with tests it writes in the repo, runs them there, analyses the failures and writes a report. Test results are self-reported.",
-        act: '<button class="btn" ' + A("setRepo") + ">Set default repo</button>" };
-    },
-    left: function () { return selectCtl("Scope", "setRedScope", selWalkScope("red"), wScopes().map(function (x) { return [x.id, x.id + (x.id === "project" ? "" : " " + x.title)]; })) + '<div class="hint">Run it after Code Review with Eng., when you decide the code needs an attack pass.</div>'; },
-    center: function () {
-      var sc = selWalkScope("red"), runs = rtRuns(sc), r = selRed(), t = byId(wScopes(), sc);
-      var h = '<section class="sec"><div class="sh"><h2>' + esc(sc === "project" ? "Whole project" : sc + " " + t.title) + "</h2>" + chip(runs.length ? runs.length + " run" + (runs.length > 1 ? "s" : "") : "Not run", runs.length ? "blue" : "amber") + pendMark(sc) +
-        '<span class="sp"></span><button class="btn pri" ' + A("redReq", sc) + ">" + (runs.length ? "Run again" : "Run red team") + '</button></div><div class="small mute">Repo: ' + repoLine() + '</div><label class="fld">Repo for this run (optional; Claude asks if none is set)<input type="text" data-bind="codeRepo" value="' + esc(S.codeRepo) + '" placeholder="' + esc(CD.default_repo || "e.g. /path/to/repo or owner/name") + '"></label></section>';
-      if (!r || r.scope !== sc) return h + '<section class="sec"><div class="empty">No red-team run for this scope yet. Press Run red team, or say "Red team ' + esc(sc) + '" in the chat.</div></section>';
-      h += '<section class="sec"><div class="sh"><h2>' + esc(r.id) + "</h2>" + chip(r.total + " attack tests", "gray") + chip(r.failed ? r.failed + " failed" : "0 failed", r.failed ? "terra" : "green") + chip(r.created_at.slice(0, 16), "gray") + "</div>";
+  function selDl() { var l = CD.debuglogs || []; return (S.sel.dl && byId(l, S.sel.dl)) || l[0] || null; }
+  function selCp() { var l = CD.comparisons || []; return (S.sel.cp && byId(l, S.sel.cp)) || l[0] || null; }
+  function repoField(bind, val, label) { return '<label class="fld">' + esc(label) + '<input type="text" data-bind="' + bind + '" value="' + esc(val) + '" placeholder="' + esc(CD.default_repo || "e.g. /path/to/repo or owner/name") + '"></label>'; }
+  function ecard(title, sub, body, chips, act) { return '<section class="ecard"><div class="sh"><h2>' + esc(title) + "</h2>" + (chips || "") + '<span class="sp"></span>' + (act || "") + '</div><div class="small mute">' + sub + "</div>" + body + "</section>"; }
+
+  function dlCard() {
+    var l = CD.debuglogs || [], d = selDl(), h = repoField("dlRepo", S.dlRepo, "Repo the log came from (optional if a default repo is set; Claude asks if none)") +
+      '<label class="fld">Log<textarea data-bind="dlLog" rows="8" placeholder="Paste the log here: the error and the lines around it">' + esc(S.dlLog) + "</textarea></label>" +
+      '<div class="hint">Logs are stored under specs/debug/ and are not committed to git. Remove passwords and tokens before you paste.</div>';
+    if (!d) return ecard("Debug with Log", "Paste a log and name the repo. Claude reads the repo and writes the likely cause here.", h + '<div class="empty">No log analysed yet.</div>', chip("None yet", "amber"), '<button class="btn pri" ' + A("dlReq") + ">Analyze log</button>");
+    h += '<div class="sh" style="margin-top:12px"><h2>' + esc(d.id) + " " + esc(d.title) + "</h2>" + chip(d.analysis_path ? "Analysed" : "Waiting for the analysis", d.analysis_path ? "green" : "amber") + chip(d.log_chars + " characters", "gray") + "</div>";
+    if (d.cause) h += '<div class="infobar"><b>Likely cause:</b> ' + esc(d.cause) + "</div>";
+    h += d.analysis_path ? (d.exists ? mdHtml(d.analysis) : '<div class="warnbar">The file ' + esc(d.analysis_path) + " is missing.</div>") : '<div class="empty">Claude has not saved the analysis yet. Say "Analyze ' + esc(d.id) + '" in the chat if it does not start by itself.</div>';
+    h += d.log ? '<details><summary class="small">The pasted log</summary><pre class="fdoc">' + esc(d.log) + "</pre></details>" : '<div class="hint">The log file is not in this checkout (logs are not committed).</div>';
+    return ecard("Debug with Log", "Paste a log and name the repo. Claude reads the repo and writes the likely cause here.", h, chip(l.length + " log" + (l.length > 1 ? "s" : ""), "blue"), '<button class="btn pri" ' + A("dlReq") + ">Analyze log</button>");
+  }
+  function redCard() {
+    var sc = selWalkScope("red"), runs = rtRuns(sc), r = selRed(), t = byId(wScopes(), sc);
+    var h = selectCtl("Scope", "setRedScope", sc, wScopes().map(function (x) { return [x.id, x.id + (x.id === "project" ? "" : " " + x.title)]; })) +
+      '<div class="small mute">Repo: ' + repoLine() + "</div>" + repoField("codeRepo", S.codeRepo, "Repo for this run (optional; Claude asks if none is set)");
+    if (!r || r.scope !== sc) h += '<div class="empty">No red-team run for ' + esc(sc === "project" ? "the whole project" : sc + " " + t.title) + ' yet. Press Run red team, or say "Red team ' + esc(sc) + '" in the chat.</div>';
+    else {
+      h += '<div class="sh" style="margin-top:12px"><h2>' + esc(r.id) + "</h2>" + chip(r.total + " attack tests", "gray") + chip(r.failed ? r.failed + " failed" : "0 failed", r.failed ? "terra" : "green") + chip(r.created_at.slice(0, 16), "gray") + "</div>";
       if (!r.failed) h += '<div class="infobar">0 failures does not mean the code is safe. With ' + r.total + " tests the failure rate is still only bounded above by about " + rtUpper(r) + " (rule of three), and a red team only finds the attacks it thinks of.</div>";
       if (r.failure_types.length) h += '<table><tr><th>Failure type</th><th>Cases</th></tr>' + r.failure_types.map(function (f) { return "<tr><td>" + esc(f.name) + "</td><td>" + f.count + "</td></tr>"; }).join("") + "</table>";
       h += (r.exists ? mdHtml(r.report) : '<div class="warnbar">The report file ' + esc(r.report_path) + " is missing.</div>");
       if (r.cases) h += '<details><summary class="small">Failure cases (fail_cases.json)</summary><pre class="fdoc">' + esc(r.cases) + "</pre></details>";
-      return h + "</section>";
+    }
+    return ecard("Red Team", "Optional, run when you want it (after Code Review with Eng.). Claude attacks your own code with tests it writes in the repo, runs them there, analyses the failures and writes a report. Test results are self-reported.",
+      h, chip(runs.length ? runs.length + " run" + (runs.length > 1 ? "s" : "") : "Not run", runs.length ? "blue" : "amber") + pendMark(sc), '<button class="btn pri" ' + A("redReq", sc) + ">" + (runs.length ? "Run again" : "Run red team") + "</button>");
+  }
+  function cpCard() {
+    var l = CD.comparisons || [], c = selCp(), h = repoField("cpRepo", S.cpRepo, "Repo (optional if a default repo is set; Claude asks if none)") +
+      '<div class="hint">The conversation happens in the chat on the left: Claude gives a recommendation for each design decision and asks you; it runs nothing until you say to start. This card only shows the report.</div>';
+    if (!c) h += '<div class="empty">No comparison report yet. Press Start, or say "Comparison test" in the chat.</div>';
+    else {
+      h += '<div class="sh" style="margin-top:12px"><h2>' + esc(c.id) + " " + esc(c.title) + "</h2>" + chip(c.status === "final" ? "Final" : "Draft", c.status === "final" ? "green" : "amber") + chip("v" + c.version, "gray") + chip(c.updated_at.slice(0, 16), "gray") + "</div>";
+      if (c.verdict) h += '<div class="infobar"><b>Verdict:</b> ' + esc(c.verdict) + "</div>";
+      h += c.exists ? mdHtml(c.report) : '<div class="warnbar">The report file ' + esc(c.report_path) + " is missing.</div>";
+      h += '<div class="hint">An offline comparison can show whether B got worse or looks better. To say B is really better you need a small live A/B.</div>';
+    }
+    return ecard("Comparison Test", "Compare two designs (A baseline, B candidate) with the /failure-analysis-comparison-experiment skill: the plan is discussed and locked before anything is run.",
+      h, chip(l.length ? l.length + " report" + (l.length > 1 ? "s" : "") : "None yet", l.length ? "blue" : "amber"), '<button class="btn pri" ' + A("cpReq") + ">Start comparison test</button>");
+  }
+  var ERR = {
+    head: function () {
+      return { title: "Error Analysis", sub: "Three cards: Debug with Log (find the cause from a log), Red Team (attack your own code with tests) and Comparison Test (compare two designs). Claude does the work in the repo; the cards show the results.",
+        act: '<button class="btn" ' + A("setRepo") + ">Set default repo</button>" };
     },
+    left: function () {
+      return '<div class="small mute" style="margin-bottom:6px">Cards on this page, in order:</div><ol class="small" style="margin:0 0 8px;padding-left:18px"><li>Debug with Log</li><li>Red Team</li><li>Comparison Test</li></ol>' +
+        '<div class="hint">Red Team and Comparison Test are optional: run them when you decide you need them.</div>';
+    },
+    center: function () { return dlCard() + redCard() + cpCard(); },
     right: function () {
-      var sc = selWalkScope("red"), runs = rtRuns(sc), r = selRed(), h = '<div class="rt-h">Runs of ' + esc(sc) + "</div>";
-      h += runs.map(function (x) { return '<button class="crow' + (r && x.id === r.id ? " sel" : "") + '" ' + A("selRed", x.id) + '><span class="cmain"><span class="row"><b class="mono sm13">' + esc(x.id) + "</b>" + chip(x.failed ? x.failed + " failed" : "0 failed", x.failed ? "terra" : "green") + '<span class="small mute">of ' + x.total + "</span></span><span class=\"small mute\">" + esc(x.created_at.slice(0, 16)) + "</span></span></button>"; }).join("") || '<div class="hint">None yet</div>';
+      var d = selDl(), c = selCp(), sc = selWalkScope("red"), runs = rtRuns(sc), r = selRed(), h = '<div class="rt-h">Debug logs</div>';
+      h += (CD.debuglogs || []).map(function (x) { return '<button class="crow' + (d && x.id === d.id ? " sel" : "") + '" ' + A("selDl", x.id) + '><span class="cmain"><span class="row"><b class="mono sm13">' + esc(x.id) + "</b>" + chip(x.analysis_path ? "Analysed" : "Waiting", x.analysis_path ? "green" : "amber") + '</span><span class="sm13">' + esc(x.cause || x.title) + "</span></span></button>"; }).join("") || '<div class="hint">None yet</div>';
+      if (d) h += '<div class="rt-sec"><h2>Record ' + esc(d.id) + '</h2><div class="small mute">Repo ' + esc(d.repo || "not set") + " at " + esc(d.repo_commit || "unknown commit") + '</div><div class="mono small" style="word-break:break-all">' + esc(d.analysis_path || d.log_path) + '</div><div class="small mute">' + esc((d.analyzed_at || d.created_at || "").slice(0, 16)) + "</div></div>";
+      h += '<div class="rt-h">Red team runs of ' + esc(sc) + "</div>" + runs.map(function (x) { return '<button class="crow' + (r && x.id === r.id ? " sel" : "") + '" ' + A("selRed", x.id) + '><span class="cmain"><span class="row"><b class="mono sm13">' + esc(x.id) + "</b>" + chip(x.failed ? x.failed + " failed" : "0 failed", x.failed ? "terra" : "green") + '<span class="small mute">of ' + x.total + " · " + esc(x.created_at.slice(0, 16)) + "</span></span></span></button>"; }).join("");
+      if (!runs.length) h += '<div class="hint">None yet</div>';
       if (r && r.scope === sc) {
         h += '<div class="rt-sec"><h2>How it was run</h2><div class="mono small" style="word-break:break-all">' + esc(r.test_command) + '</div><div class="small mute">Repo ' + esc(r.repo || "-") + " at " + esc(r.repo_commit || "unknown commit") + '</div><div class="small mute">' + esc(r.report_path) + " · " + esc(r.report_hash || "") + "</div></div>";
         h += '<div class="rt-sec"><h2>Re-runs after fixes</h2>' + (r.reruns.map(function (x) { return '<div class="inner sm13">' + esc(x.at.slice(0, 16)) + ": " + x.failed + " of " + x.total + " failed</div>"; }).join("") || '<div class="hint">None. After fixing, say "Re-run RT-n" and Claude runs the same attack tests again.</div>') + "</div>";
         h += '<div class="hint">Self-reported by Claude: the numbers come from tests it ran in the repo. Read the report and the failure cases before you trust them.</div>';
       }
-      return h + '<div class="rt-sec"><h2>Say this in the chat</h2><div class="inner sm13">Red team ' + esc(sc) + "</div></div>";
+      h += '<div class="rt-h">Comparison reports</div>' + (CD.comparisons || []).map(function (x) { return '<button class="crow' + (c && x.id === c.id ? " sel" : "") + '" ' + A("selCp", x.id) + '><span class="cmain"><span class="row"><b class="mono sm13">' + esc(x.id) + "</b>" + chip(x.status === "final" ? "Final" : "Draft", x.status === "final" ? "green" : "amber") + '</span><span class="sm13">' + esc(x.title) + "</span></span></button>"; }).join("") || '<div class="hint">None yet</div>';
+      if (c) h += '<div class="rt-sec"><h2>Record ' + esc(c.id) + '</h2><div class="small mute">Repo ' + esc(c.repo || "not set") + " at " + esc(c.repo_commit || "unknown commit") + '</div><div class="mono small" style="word-break:break-all">' + esc(c.report_path) + '</div><div class="small mute">v' + c.version + " · " + esc(c.report_hash || "") + "</div></div>";
+      return h + '<div class="rt-sec"><h2>Say this in the chat</h2><div class="inner sm13">Red team ' + esc(sc) + '</div><div class="inner sm13">Comparison test</div></div>';
     }
   };
 
@@ -842,8 +883,8 @@
     }
   };
 
-  var PG = { req: REQ, main: BOARD, timeline: TIMELINE, features: FEATURES, code: CODE, walk: WALK, red: RED, diag: DIAG, arch: ARCH, handoff: HAND, report: REPORT };
-  var NAVBADGE = function () { return { main: D.tasks.filter(function (t) { return t.approval === "pending"; }).length, features: F.blocked.length, arch: pendInfra().length, report: D.report.kpi.risks, code: CD.features.filter(function (f) { return f.run && f.run.status === "running"; }).length, red: (CD.redteam || []).filter(function (r, i, a) { return r.failed > 0 && a.findIndex(function (x) { return x.scope === r.scope; }) === i; }).length }; };
+  var PG = { req: REQ, main: BOARD, timeline: TIMELINE, features: FEATURES, code: CODE, walk: WALK, err: ERR, diag: DIAG, arch: ARCH, handoff: HAND, report: REPORT };
+  var NAVBADGE = function () { return { main: D.tasks.filter(function (t) { return t.approval === "pending"; }).length, features: F.blocked.length, arch: pendInfra().length, report: D.report.kpi.risks, code: CD.features.filter(function (f) { return f.run && f.run.status === "running"; }).length, err: (CD.redteam || []).filter(function (r, i, a) { return r.failed > 0 && a.findIndex(function (x) { return x.scope === r.scope; }) === i; }).length + (CD.debuglogs || []).filter(function (x) { return !x.analysis_path; }).length }; };
 
   // ---------- shell ----------
   function focusOn() { return P.left === "rail" && P.right === "closed"; }
@@ -942,6 +983,10 @@
     walkReq: function (p) { var o = { op: "factory.walkthrough.request", scope: p }; add(o, "Walkthrough " + p); },
     setRedScope: function (p, el) { S.sel.redScope = el.value; S.sel.red = null; },
     selRed: function (p) { selectItem("red", p); },
+    selDl: function (p) { selectItem("dl", p); },
+    selCp: function (p) { selectItem("cp", p); },
+    dlReq: function () { var log = (S.dlLog || "").trim(); if (!log) { toast("Paste a log first"); return; } var o = { op: "factory.debuglog.request", log: S.dlLog }, r = (S.dlRepo || "").trim(); if (r) o.repo = r; add(o, "Debug with log: " + log.split("\n")[0].slice(0, 60)); S.dlLog = ""; },
+    cpReq: function () { var o = { op: "factory.comparison.request" }, r = (S.cpRepo || "").trim(); if (r) o.repo = r; add(o, "Comparison test"); },
     redReq: function (p) { var o = { op: "factory.redteam.request", scope: p }, r = (S.codeRepo || "").trim(); if (r) o.repo = r; add(o, "Red team " + p); },
     selDiag: function (p) { selectItem("diag", p); },
     copyDiag: function () { doCopy(DIAG_PROMPT); },

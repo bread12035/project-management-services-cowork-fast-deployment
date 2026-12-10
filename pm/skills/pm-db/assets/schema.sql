@@ -1,11 +1,11 @@
--- project database schema (Feature Map + Coding Factory); schema_version = 5
+-- project database schema (Feature Map + Coding Factory); schema_version = 6
 PRAGMA foreign_keys = ON;
 
 -- ===== 1. Core tables =====
 CREATE TABLE meta (
   key   TEXT PRIMARY KEY,
   value TEXT NOT NULL
-);  -- rev (integer, +1 per real change), project_name, schema_version (=5), sample
+);  -- rev (integer, +1 per real change), project_name, schema_version (=6), sample
 
 CREATE TABLE specs (
   id         TEXT PRIMARY KEY,
@@ -312,4 +312,33 @@ CREATE TABLE cf_red_team (                                     -- Red Team & Err
   report_hash   TEXT,
   cases_path    TEXT,                                          -- specs/red-team/<id>/fail_cases.json when there were failures
   created_at    TEXT NOT NULL DEFAULT (datetime('now','localtime'))
+);
+
+CREATE TABLE cf_debug_logs (                                   -- Error Analysis, Debug with Log: one pasted log and its cause analysis
+  id            TEXT PRIMARY KEY CHECK (id GLOB 'DL-[0-9]*'),
+  title         TEXT NOT NULL,
+  repo          TEXT,
+  repo_commit   TEXT,
+  log_path      TEXT NOT NULL,                                 -- specs/debug/<id>/log.txt (git-ignored: a log may hold secrets)
+  log_hash      TEXT,
+  log_chars     INTEGER NOT NULL,
+  cause         TEXT,                                          -- one-line root cause, set when the analysis is saved
+  analysis_path TEXT,                                          -- specs/debug/<id>/analysis.md
+  analysis_hash TEXT,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  analyzed_at   TEXT
+);
+
+CREATE TABLE cf_comparisons (                                  -- Error Analysis, Comparison Test: the report of one A/B comparison (the work happens in the chat)
+  id            TEXT PRIMARY KEY CHECK (id GLOB 'CP-[0-9]*'),
+  title         TEXT NOT NULL,
+  repo          TEXT,
+  repo_commit   TEXT,
+  status        TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft','final')),
+  verdict       TEXT,                                          -- one-line outcome, required for final
+  report_path   TEXT NOT NULL,                                 -- specs/comparisons/<id>/report.md
+  report_hash   TEXT,
+  version       INTEGER NOT NULL DEFAULT 1,
+  created_at    TEXT NOT NULL DEFAULT (datetime('now','localtime')),
+  updated_at    TEXT NOT NULL DEFAULT (datetime('now','localtime'))
 );

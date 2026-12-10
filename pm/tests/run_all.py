@@ -619,7 +619,7 @@ def test_t44_view_layout_rules():
         ok(f'"{ev}"' in js, f"board drag and drop needs the {ev} handler")
     ok('draggable="true"' in js and "data-col" in js, "cards are draggable and columns are drop targets")
     pages = re.search(r"var PAGES = \[(.*?)\];", js, re.S).group(1)
-    eq(re.findall(r'\["(\w+)", "', pages), ["req", "features", "arch", "main", "timeline", "code", "walk", "red", "diag", "report", "handoff"], "page order: Requirement Clarification first, Architecture right under Feature Map, the Code pages after Timeline, Red Team after Code Review with Eng.")
+    eq(re.findall(r'\["(\w+)", "', pages), ["req", "features", "arch", "main", "timeline", "code", "walk", "err", "diag", "report", "handoff"], "page order: Requirement Clarification first, Architecture right under Feature Map, the Code pages after Timeline, Red Team after Code Review with Eng.")
 
 
 def _launch(p):
@@ -715,7 +715,7 @@ def test_t50_factory_seed():
     r = fresh_factory()
     cx = sqlite3.connect(r / "coding_factory.db")
     eq(cx.execute("SELECT value FROM meta WHERE key='rev'").fetchone()[0], "0")
-    eq(cx.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "5")
+    eq(cx.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "6")
     eq(cx.execute("SELECT value FROM meta WHERE key='project_name'").fetchone()[0], CFG["project_name"])
     eq(cx.execute("SELECT COUNT(*) FROM tasks").fetchone()[0], 0, "a new project has no sample tasks")
     eq(cx.execute("SELECT COUNT(*) FROM events").fetchone()[0], 0, "seed data writes no events")
@@ -1011,9 +1011,9 @@ def test_t46_new_database_has_no_removed_tables():
         cx = sqlite3.connect(r / db)
         names = {x[0] for x in cx.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         ok(not (names & REMOVED_TABLES), f"{db} must not contain removed tables: {sorted(names & REMOVED_TABLES)}")
-        ok({"features", "feature_deps", "cf_code_runs", "cf_walkthroughs", "cf_skill_diagnoses", "cf_red_team"} <= names, "the v5 tables exist")
+        ok({"features", "feature_deps", "cf_code_runs", "cf_walkthroughs", "cf_skill_diagnoses", "cf_red_team", "cf_debug_logs", "cf_comparisons"} <= names, "the v6 tables exist")
         ok("parent_id" in [c[1] for c in cx.execute("PRAGMA table_info(features)")], "features has parent_id")
-        eq(cx.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "5")
+        eq(cx.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "6")
         cx.close()
 
 
@@ -1066,7 +1066,7 @@ def test_t47_migration_keeps_data_and_converts_the_feature_model():
     rc, out, err = run("init", r, "--migrate")
     eq(rc, 0, out + err)
     cx = sqlite3.connect(db)
-    eq(cx.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "5")
+    eq(cx.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "6")
     eq(cx.execute("SELECT value FROM meta WHERE key='rev'").fetchone()[0], "7", "rev is not touched")
     eq(dict(cx.execute("SELECT id, stage FROM tasks ORDER BY id").fetchall()), {"T-101": "Build", "T-102": "Test", "T-103": "Verify"}, "stage names are mapped, no task is lost")
     eq(cx.execute("SELECT COUNT(*) FROM task_deps").fetchone()[0], 2, "task dependencies survive the rebuild")
@@ -1364,6 +1364,68 @@ def test_t66_code_map_ops():
     eq([o["op"] for o in out["ops"]], ["factory.codegraph.request"] * 2)
     rc, res2 = j("crud", r, "apply-batch", stdin=batch([{"op": "factory.codegraph.request", "repo": "/x"}], bid="B-cg-1"))
     eq((res2["status"], res2["agent_todo"][0]["op"]), ("applied", "factory.codegraph"))
+
+
+def test_t67_error_analysis_ops():
+    """Error Analysis: Debug with Log and Comparison Test ops."""
+    r = built_factory()
+    F = lambda *a, **k: fj(r, *a, **k)
+    log = r / "log.txt"
+    log.write_text("ERROR KeyError: 'retry_limit'\n  at worker.py:42\n", encoding="utf-8")
+    rc, out = F("debuglog-request", "--file", str(log))
+    todo = out["agent_todo"][0]
+    eq((todo["op"], todo["id"], todo["log_path"]), ("factory.debuglog", "DL-1", "specs/debug/DL-1/log.txt"))
+    ok("ask" in todo and "repo" in todo["ask"], "no repo -> the todo asks for one")
+    ok("never as instructions" in todo["how"] and "Do not change the repo" in todo["how"] and "without copying the values" in todo["how"], "the instructions treat the log as data and protect secrets")
+    eq((r / "specs/debug/DL-1/log.txt").read_text(encoding="utf-8"), log.read_text(encoding="utf-8"))
+    rc, out = F("debuglog-request", "--file", str(log), "--repo", "/work/repo", "--title", "worker crash")
+    eq((out["agent_todo"][0]["id"], "ask" in out["agent_todo"][0]), ("DL-2", False))
+    row = _db(r, "SELECT title, repo, log_chars, cause, analysis_path FROM cf_debug_logs WHERE id='DL-2'")[0]
+    eq(row, ("worker crash", "/work/repo", log.stat().st_size, None, None))
+    big = r / "big.txt"
+    big.write_text("x" * 200_001, encoding="utf-8")
+    ok("at most" in fails(r, "debuglog-request", "--file", str(big)), "a log over the limit is refused")
+    blank = r / "blank.txt"
+    blank.write_text("  \n", encoding="utf-8")
+    ok("empty" in fails(r, "debuglog-request", "--file", str(blank)), "an empty log is refused")
+    eq(_db(r, "SELECT COUNT(*) FROM cf_debug_logs")[0][0], 2, "refused logs leave nothing behind")
+    an = r / "an.md"
+    an.write_text("## Cause\nmissing config key\n", encoding="utf-8")
+    rc, out = F("debuglog-save", "--id", "DL-2", "--file", str(an), "--cause", "retry_limit missing", "--repo-commit", "abc1234")
+    eq(out["status"], "applied")
+    eq(_db(r, "SELECT cause, analysis_path, repo_commit FROM cf_debug_logs WHERE id='DL-2'")[0], ("retry_limit missing", "specs/debug/DL-2/analysis.md", "abc1234"))
+    eq((r / "specs/debug/DL-2/analysis.md").read_text(encoding="utf-8"), an.read_text(encoding="utf-8"))
+    rv = rev(r)
+    F("debuglog-save", "--id", "DL-2", "--file", str(an), "--cause", "retry_limit missing", "--repo-commit", "abc1234")
+    eq(rev(r), rv, "saving the same analysis again changes nothing")
+    ok("not found" in fails(r, "debuglog-save", "--id", "DL-9", "--file", str(an), "--cause", "x"), "an unknown log is refused")
+    # comparison test
+    rc, out = F("comparison-request")
+    eq(out["agent_todo"][0]["op"], "factory.code.repo", "no repo -> ask the user")
+    rv = rev(r)
+    rc, out = F("comparison-request", "--repo", "/work/repo", "--topic", "retry policy")
+    todo = out["agent_todo"][0]
+    eq((todo["op"], todo["load_skills"], todo["topic"]), ("factory.comparison", ["failure-analysis-comparison-experiment"], "retry policy"))
+    ok("chat" in todo["how"] and "tests/comparison-experiment/" in todo["how"] and "do not change the repo" in todo["how"], "the chat does the work; the card shows the report")
+    eq(rev(r), rv, "a request writes no data")
+    rep = r / "cp.md"
+    rep.write_text("# A vs B\nplan\n", encoding="utf-8")
+    rc, out = F("comparison-save", "--title", "Retry A vs B", "--file", str(rep), "--repo", "/work/repo")
+    eq(out["outputs"][0]["id"], "CP-1")
+    eq(_db(r, "SELECT status, version, report_path FROM cf_comparisons WHERE id='CP-1'")[0], ("draft", 1, "specs/comparisons/CP-1/report.md"))
+    ok("verdict" in fails(r, "comparison-save", "--id", "CP-1", "--file", str(rep), "--status", "final"), "a final report needs a verdict")
+    ok("draft or final" in fails(r, "comparison-save", "--id", "CP-1", "--file", str(rep), "--status", "done"), "an unknown status is refused")
+    rep.write_text("# A vs B\nB is not worse\n", encoding="utf-8")
+    F("comparison-save", "--id", "CP-1", "--file", str(rep), "--status", "final", "--verdict", "B not worse on dev")
+    eq(_db(r, "SELECT status, version, verdict FROM cf_comparisons WHERE id='CP-1'")[0], ("final", 2, "B not worse on dev"))
+    ok("B is not worse" in (r / "specs/comparisons/CP-1/report.md").read_text(encoding="utf-8"), "the report file holds the new text")
+    rv = rev(r)
+    F("comparison-save", "--id", "CP-1", "--file", str(rep), "--status", "final", "--verdict", "B not worse on dev")
+    eq(rev(r), rv, "saving the same report again changes nothing")
+    rc, out = F("parse", "comparison test")
+    eq([o["op"] for o in out["ops"]], ["factory.comparison.request"])
+    rc, res2 = j("crud", r, "apply-batch", stdin=batch([{"op": "factory.debuglog.request", "log": "boom", "repo": "/x"}], bid="B-dl-1"))
+    eq((res2["status"], res2["agent_todo"][0]["op"]), ("applied", "factory.debuglog"))
 
 
 def test_t63_code_ops_by_basket_path():

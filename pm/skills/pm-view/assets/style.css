@@ -266,6 +266,9 @@ th { text-align: left; font-size: 12px; background: var(--col); padding: 8px 10p
 details > summary { cursor: pointer; margin: 6px 0; }
 .skillcard.pick { text-align: left; font: inherit; color: var(--text); cursor: pointer; width: 100%; margin-bottom: 6px; } .skillcard.pick.on { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
 
+/* Error Analysis cards */
+.ecard { border: 1px solid var(--border); border-radius: 14px; background: var(--card); padding: 14px 18px 16px; margin: 0 0 18px; display: flex; flex-direction: column; gap: 8px; }
+.ecard > .sh { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; } .ecard > .sh h2 { font-size: 18px; }
 /* code map (Code Review with Eng.) */
 .cgbox { position: relative; } .cgsvg { position: absolute; left: 0; top: 0; pointer-events: none; overflow: visible; }
 .cg-e { fill: none; stroke: var(--border-2); stroke-width: 1.2; } .cg-e.dim { opacity: .2; } .cg-e.out { stroke: var(--accent); stroke-width: 2; } .cg-e.dash { stroke-dasharray: 5 5; }

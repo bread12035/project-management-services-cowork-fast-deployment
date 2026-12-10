@@ -1,6 +1,6 @@
 ---
 name: pm-factory
-description: The Coding Factory flow in 8 steps (requirement input, grill-me, acceptance criteria, spec, Doc Review, Final Spec, Architecture + Feature Map, Job Cards + Timeline) and the pages after it (Code, Code Review with Eng., Red Team & Error Analysis, Skills Diagnosis). Use when the user says "Start Step N", "Approve", "new requirement", "develop F1-2", "walkthrough", "red team" or pastes a skill to diagnose.
+description: The Coding Factory flow in 8 steps (requirement input, grill-me, acceptance criteria, spec, Doc Review, Final Spec, Architecture + Feature Map, Job Cards + Timeline) and the pages after it (Code, Code Review with Eng., Error Analysis, Skills Diagnosis). Use when the user says "Start Step N", "Approve", "new requirement", "develop F1-2", "walkthrough", "red team" or pastes a skill to diagnose.
 ---
 
 # pm-factory: the Coding Factory flow (Requirement Clarification)
@@ -43,10 +43,11 @@ python pm/skills/pm-factory/scripts/factory.py map-set|arch-set|jobs-set --file 
 ```
 When `--req` is left out, the only active requirement is used.
 
-## After the 8 steps: Code, Code Review with Eng., Red Team & Error Analysis, Skills Diagnosis
+## After the 8 steps: Code, Code Review with Eng., Error Analysis, Skills Diagnosis
 Four more pages sit after Timeline. Red Team is optional: run it only when the user asks. Read `references/code-pages.md` when the user says "Develop F1-2", "Complete F1-2", "Repo = ...", "Walkthrough F1-2 / project", "Red team F1-2 / project" or pastes a skill to diagnose.
 ```
 python pm/skills/pm-factory/scripts/factory.py code-repo --repo X | code-start --feature F1-2 [--repo X] | code-verify --feature F1-2 --file result.json | code-complete --feature F1-2
+python pm/skills/pm-factory/scripts/factory.py debuglog-request --file LOG.txt [--repo X] | debuglog-save --id DL-1 --file analysis.md --cause "..." | comparison-request [--repo X] | comparison-save [--id CP-1] [--title T] --file report.md [--status final --verdict V]
 python pm/skills/pm-factory/scripts/factory.py codegraph-request [--repo X] | codegraph-save --file .codegraph/code-graph.json [--repo X]
 python pm/skills/pm-factory/scripts/factory.py walkthrough-request --scope F1-2|project | walkthrough-save --scope S --file F.md [--repo X --repo-commit SHA --force]
 python pm/skills/pm-factory/scripts/factory.py redteam-request --scope F1-2|project [--repo X] | redteam-save --scope S --file report.md --results result.json [--fail-cases F] | redteam-rerun --run RT-1 --total N --failed M
