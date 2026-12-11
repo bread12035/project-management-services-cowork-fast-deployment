@@ -53,7 +53,7 @@
       {
         "name": "code-sanity-security-check",
         "label": "code-sanity-security-check",
-        "desc": "Grills each completion criterion, generates tests, runs Semgrep and a security review"
+        "desc": "Grills each completion criterion (saved to security_scan.md), generates tests, runs lint (Ruff first, Semgrep only when Ruff cannot cover a pattern) and a security review"
       }
     ],
     "step_skills": {
