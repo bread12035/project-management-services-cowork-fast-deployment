@@ -1,4 +1,4 @@
-"""Coding Factory: Error Analysis, Red Team card ops (cf_red_team).
+"""Software Factory: Error Analysis, Red Team card ops (cf_red_team).
 
   factory.redteam.request   (R) ask Claude to red-team a repo: returns an agent_todo, or asks for a repo when none is set
   factory.redteam.save      (W) record one run: the report file, the self-reported test results and the failure taxonomy

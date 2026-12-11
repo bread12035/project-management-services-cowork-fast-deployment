@@ -3,7 +3,7 @@
 For an agent starting a new session. `PM_AGENT.md` holds the rules and the intent table; this file is the walkthrough that worked well: **talk to the user -> write the `.db` through ops -> rebuild the view -> republish the artifact -> commit with git**.
 
 ## 0. Start of a session (2 minutes)
-1. Read `PM_AGENT.md`. List the `.db` files (`ls *.db`) and confirm which one to use unless the user said (`pm/config.json` -> `db`; live project `coding_factory.db`, sample `project_A.db`).
+1. Read `PM_AGENT.md`. List the `.db` files (`ls *.db`) and confirm which one to use unless the user said (`pm/config.json` -> `db`; live project `software_factory.db`, sample `project_A.db`).
 2. See where the project stands: `python pm/skills/pm-factory/scripts/factory.py status` (the 8 steps) and `python pm/skills/pm-crud/scripts/crud.py list --json` (the board).
 3. `git status` and `git log --oneline | head`: you work on the branch the session gave you (never push to another branch unless told).
 
@@ -11,7 +11,7 @@ For an agent starting a new session. `PM_AGENT.md` holds the rules and the inten
 ```
 user says something in the chat
   -> factory.py / crud.py / feature.py ... (each is a batch of ONE op through ops.apply_batch)
-  -> python pm/skills/pm-view/scripts/build_view.py            # rebuild dist/view.html
+  -> python pm/skills/pm-view/scripts/build_html.py            # rebuild dist/view.html
   -> republish the artifact (section 3)
   -> git add -A && git commit && git push                        (section 5)
   -> tell the user what really changed (rev, changes, warnings, skipped, agent_todo)
@@ -50,12 +50,12 @@ Rules that bite: the order is enforced by the db; you never approve for the user
 - Feature Map edits: `pm/skills/pm-feature` (`feature.py`). Architecture: `pm-arch`. Specs: `pm-spec`. Handoff page (pack for on-prem): `pm-factory`; older handoff packets: `pm-handoff`. Report: `pm-report`.
 
 ## 4. Rebuild and republish the artifact
-1. `python pm/skills/pm-view/scripts/build_view.py` writes `dist/view.html` (and prints `rev`). `python pm/skills/pm-report/scripts/report.py` refreshes `dist/report.*`.
+1. `python pm/skills/pm-view/scripts/build_html.py` writes `dist/view.html` (and prints `rev`). `python pm/skills/pm-report/scripts/report.py` refreshes `dist/report.*`.
 2. The artifact slug is `factory.artifact.slug` in `pm/config.json`. Republish the **same** artifact, never a new one:
    - `mcp__claude-artifacts__get_artifact` with the slug -> read `version`;
    - `mcp__claude-artifacts__publish_files` with `slug`, `base_version` = that version, and `files: [{"as": "index.html", "path": "<absolute path of dist/view.html>"}]`. Read `guide` (topic `pages`) once per session before the first publish.
    - If publish says the base version is stale, `get_artifact` again and retry.
-   - No slug yet (first time): publish without `slug` (title "Coding Factory: <project>"), then put the new slug into `factory.artifact.slug` of `pm/config.json`.
+   - No slug yet (first time): publish without `slug` (title "Software Factory: <project>"), then put the new slug into `factory.artifact.slug` of `pm/config.json`.
 3. The page is a read-only snapshot of one `rev`; say which rev you published. Basket buttons on the page produce JSON for the user to paste back; apply it with `crud.py apply-batch`.
 
 ## 5. Version control = this repo's git
@@ -71,12 +71,12 @@ Rules that bite: the order is enforced by the db; you never approve for the user
 - The shipped-English check (`test_t45`) fails on non-ASCII text in code and docs; write Chinese chat words as `\uXXXX` escapes.
 
 ## 7. Where things are
-`coding_factory.db` (live), `project_A.db` (sample), `pm/lib/` (ops: `ops.py`, `ops_factory.py`, `ops_code.py`, `ops_feature.py`, `ops_task.py`, `ops_arch.py`, `ops_redteam.py`, `ops_errors.py`; view data: `viewdata.py`, `factorycore.py`), `pm/skills/<skill>/` (SKILL.md, scripts), `pm/skills/pm-view/assets/` (`app.js`, `style.css`, `shell.html`; basket in `pm-basket/assets/basket.js`), `specs/factory/<R-id>/` (step documents), `specs/walkthroughs/`, `specs/codegraph/`, `specs/debug/`, `specs/comparisons/`, `specs/red-team/`, `specs/skill-diagnoses/`, `dist/` (derived).
+`software_factory.db` (live), `project_A.db` (sample), `pm/lib/` (ops: `ops.py`, `ops_factory.py`, `ops_code.py`, `ops_feature.py`, `ops_task.py`, `ops_arch.py`, `ops_redteam.py`, `ops_errors.py`; view data: `viewdata.py`, `factorycore.py`), `pm/skills/<skill>/` (SKILL.md, scripts), `pm/skills/pm-view/assets/` (`app.js`, `style.css`, `shell.html`; basket in `pm-basket/assets/basket.js`), `specs/factory/<R-id>/` (step documents), `specs/walkthroughs/`, `specs/codegraph/`, `specs/debug/`, `specs/comparisons/`, `specs/red-team/`, `specs/skill-diagnoses/`, `dist/` (derived).
 
 Upgrading an older database: `python pm/skills/pm-db/scripts/init_db.py --migrate` (additive, plus one rebuild of `tasks` to map old stage names to English).
 
 ## 8. Things that went wrong before (avoid)
-- Writing the db or the view by hand instead of an op / `build_view.py`.
+- Writing the db or the view by hand instead of an op / `build_html.py`.
 - Saying a step or run is done without the command that records it; the page and the `.db` must agree.
 - Pushing the artifact before rebuilding (the page then shows an old `rev`).
 - Leaving a comment or string in the shipped code that mentions removed features (`test_t45` catches it).

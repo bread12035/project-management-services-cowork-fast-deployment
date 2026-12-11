@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""factory.py: the Coding Factory flow (requirement -> ... -> Job Cards). Every write command is a batch of one op, written to the .db through ops.apply_batch.
+"""factory.py: the Software Factory flow (requirement -> ... -> Job Cards). Every write command is a batch of one op, written to the .db through ops.apply_batch.
 
   status [--req R-1]                         progress overview (read-only)
   context --req R-1 --step 4                 the material for this step (Markdown, read-only)

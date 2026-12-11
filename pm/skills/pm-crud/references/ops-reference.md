@@ -23,7 +23,7 @@ W = writes the database; R = only returns `agent_todo`. Required fields are in *
 ## Architecture
 `arch.node.add` / `set` / `remove`, `arch.edge.add` / `remove`, `arch.diagram.set`, `arch.assess` (**feature**, **diagram**, **verdict** ok|ok_optimize|adjust|gap, rationale, nodes[]).
 
-## Coding Factory (details in `pm-factory`)
+## Software Factory (details in `pm-factory`)
 `factory.req.add` / `set`, `factory.step.start` / `reopen` / `done` / `run` / `skills` / `save`, `factory.qa.ask` / `answer` / `skip`, `factory.ac.add` / `set` / `confirm` / `remove`, `factory.review.add` / `set`, `factory.approve` (gate spec|design), `factory.map.set`, `factory.arch.set`, `factory.jobs.set`.
 
 ## Code, Code Review with Eng., Error Analysis, Skills Diagnosis (details in `pm-factory/references/code-pages.md`)

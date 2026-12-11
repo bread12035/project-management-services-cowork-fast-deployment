@@ -1,4 +1,4 @@
-"""Coding Factory ops (the cf_* tables).
+"""Software Factory ops (the cf_* tables).
 
 One requirement (R-n) goes through 8 steps:
   1 Requirement Input -> 2 Grill-me -> 3 Acceptance Criteria -> 4 Spec -> 5 Doc Review

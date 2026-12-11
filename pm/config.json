@@ -1,5 +1,5 @@
 {
-  "db": "coding_factory.db",
+  "db": "software_factory.db",
   "project_name": "實作優化",
   "holidays": [],
   "backup_keep": 10,
@@ -11,7 +11,7 @@
     "right": "open"
   },
   "factory": {
-    "header_prefix": "Coding Factory",
+    "header_prefix": "Software Factory",
     "phase": "spec",
     "max_criteria": 20,
     "skill_catalog": [
@@ -82,12 +82,12 @@
       ]
     },
     "first_requirement": {
-      "title": "優化 Coding Factory",
+      "title": "優化 Software Factory",
       "body": ""
     },
     "artifact": {
       "slug": "470613e0-1698-4ca9-802f-d213b59aa6d2",
-      "title": "Coding Factory: 實作優化"
+      "title": "Software Factory: 實作優化"
     }
   }
 }

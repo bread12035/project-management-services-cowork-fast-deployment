@@ -29,7 +29,7 @@
 - The architecture diagram is read-only: absolutely positioned div nodes and one small `<svg>` per line segment (horizontal and vertical segments separate, each with its own unique marker).
 - The Feature Map is plain nested HTML (cards with indentation), not a drawn graph.
 
-## Coding Factory progress stepper and step boxes
+## Software Factory progress stepper and step boxes
 - The stepper (`.fstep`) sits at the top of the centre column on **every page**: 8 nodes (check = done, filled orange and pulsing = in progress, amber = needs redo, hollow = not done); the connector between finished nodes turns green; on the Requirement Clarification page it sticks to the top. No pulsing under `prefers-reduced-motion`.
 - The Requirement Clarification page has 8 boxes (`.fbox`), one per step, and **no command basket**: every step is driven from the chat. A step not yet started has a dashed border and says "Not done yet". Step 1 has no skill settings; the other steps do.
 - The page scrolls to the current step on open. Boxes and stepper use only `:root` tokens.

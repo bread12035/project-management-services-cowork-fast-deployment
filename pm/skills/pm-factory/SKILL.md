@@ -1,9 +1,9 @@
 ---
 name: pm-factory
-description: The Coding Factory flow in 8 steps (requirement input, grill-me, acceptance criteria, spec, Doc Review, Final Spec, Architecture + Feature Map, Job Cards + Timeline) and the pages after it (Code, Code Review with Eng., Error Analysis, Skills Diagnosis). Use when the user says "Start Step N", "Approve", "new requirement", "develop F1-2", "walkthrough", "red team" or pastes a skill to diagnose.
+description: The Software Factory flow in 8 steps (requirement input, grill-me, acceptance criteria, spec, Doc Review, Final Spec, Architecture + Feature Map, Job Cards + Timeline) and the pages after it (Code, Code Review with Eng., Error Analysis, Skills Diagnosis). Use when the user says "Start Step N", "Approve", "new requirement", "develop F1-2", "walkthrough", "red team" or pastes a skill to diagnose.
 ---
 
-# pm-factory: the Coding Factory flow (Requirement Clarification)
+# pm-factory: the Software Factory flow (Requirement Clarification)
 
 One requirement (`R-1`, ...) goes through 8 steps in order. On the page every step has one box, **all "Not done yet" at first**; the user says in the chat which step to start. **Every step is driven from the chat**: the Requirement Clarification page is read-only and has no command basket. The stepper (Step 1 - Step 8) on top of every page follows the `.db` live.
 
@@ -23,7 +23,7 @@ The documents live in `specs/factory/<R-id>/` (the file is the truth; the db kee
 ## How a step is changed
 The user says it in the chat; you write it with `factory.py` (or `factory.py parse "Start Step 2"` turns a chat shortcut into ops). Chinese chat words work too (the patterns are in `factory.py`); English ones are "Start Step 2", "Q1 answer: ...", "Confirm AC-3", "Approve Final Spec".
 
-**After every write**: `python pm/skills/pm-view/scripts/build_view.py`, republish the **same** artifact (slug in `factory.artifact.slug` of `pm/config.json`; see `pm-view`), and report what really changed, any skipped conflict and the `agent_todo`.
+**After every write**: `python pm/skills/pm-view/scripts/build_html.py`, republish the **same** artifact (slug in `factory.artifact.slug` of `pm/config.json`; see `pm-view`), and report what really changed, any skipped conflict and the `agent_todo`.
 
 ## What you do each time
 1. The user says "Start Step N" -> `factory.py start --step N`. The `agent_todo` in the result holds the method of that step and the skills to load (`load_skills`). **Load only the skills selected for this step**, never all at once.

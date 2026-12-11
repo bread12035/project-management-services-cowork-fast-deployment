@@ -4,7 +4,7 @@
   init_db.py [--factory | --sample] [--force] [--migrate]
 
   (no args)   create an empty database; never overwrites an existing one
-  --factory   Coding Factory starting data: project name and the first requirement (factory.first_requirement in pm/config.json);
+  --factory   Software Factory starting data: project name and the first requirement (factory.first_requirement in pm/config.json);
               all 8 steps are "not done yet". The database stays at rev 0
   --sample    load the sample data (only for a freshly created database at rev=0)
   --force     delete and rebuild the database (a backup is taken first)
@@ -27,7 +27,7 @@ SCHEMA = Path(__file__).resolve().parents[1] / "assets" / "schema.sql"
 
 
 def seed_factory(cx, cfg):
-    """Coding Factory starting data. Calls the op function directly (not through apply_batch), so rev and events are untouched."""
+    """Software Factory starting data. Calls the op function directly (not through apply_batch), so rev and events are untouched."""
     import ops_factory
     first = (cfg.get("factory") or {}).get("first_requirement") or {}
     ctx = {"cfg": cfg, "after_commit": [], "outputs": [], "agent_todo": [], "warnings": []}

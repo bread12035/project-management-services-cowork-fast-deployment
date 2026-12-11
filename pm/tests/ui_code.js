@@ -9,9 +9,9 @@ const path = require("path");
 const root = process.argv[2], PY = process.argv[3], EMPTY = process.argv[4] === "empty";
 const env = Object.assign({}, process.env, { PM_ROOT: root, PM_TODAY: "2026-12-09", PYTHONIOENCODING: "utf-8" });
 const py = (script, args, input) => cp.execFileSync(PY, [path.join(root, script), ...args], { env, input, encoding: "utf8", cwd: root });
-const FAC = "pm/skills/pm-factory/scripts/factory.py", VIEW = "pm/skills/pm-view/scripts/build_view.py";
+const FAC = "pm/skills/pm-factory/scripts/factory.py", VIEW = "pm/skills/pm-view/scripts/build_html.py";
 const fac = (...a) => JSON.parse(py(FAC, a));
-const sql = (q) => cp.execFileSync(PY, ["-c", "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute(sys.argv[2]); c.commit()", path.join(root, "coding_factory.db"), q], { env });
+const sql = (q) => cp.execFileSync(PY, ["-c", "import sqlite3,sys; c=sqlite3.connect(sys.argv[1]); c.execute(sys.argv[2]); c.commit()", path.join(root, "software_factory.db"), q], { env });
 const fails = [];
 const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg); } else console.log("  ok " + msg); };
 

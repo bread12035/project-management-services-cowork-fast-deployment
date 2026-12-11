@@ -1,4 +1,4 @@
--- project database schema (Feature Map + Coding Factory); schema_version = 6
+-- project database schema (Feature Map + Software Factory); schema_version = 6
 PRAGMA foreign_keys = ON;
 
 -- ===== 1. Core tables =====
@@ -194,7 +194,7 @@ CREATE TABLE arch_assets (                                    -- drawing skills,
   note     TEXT
 );
 
--- ===== 4. Coding Factory =====
+-- ===== 4. Software Factory =====
 -- One requirement goes through 8 steps: 1 Requirement Input -> 2 Grill-me -> 3 Acceptance Criteria -> 4 Spec -> 5 Doc Review
 --   -> 6 Final Spec (Approve -> Feature Map) -> 7 Architecture + Feature Map (Approve -> expand) -> 8 Job Cards + Timeline.
 -- The text output of a step is a file (specs/factory/<R-id>/); the database keeps only path, hash and status.

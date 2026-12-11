@@ -1,4 +1,4 @@
-"""Read-only helpers for the Coding Factory flow: view data (viewdata) and what factory.py status / context share. Never writes the database."""
+"""Read-only helpers for the Software Factory flow: view data (viewdata) and what factory.py status / context share. Never writes the database."""
 import json
 from datetime import datetime
 import sqlite3
@@ -17,7 +17,7 @@ def _skill_catalog(cfg):
 def meta(cfg):
     fc = cfg.get("factory") or {}
     defaults = fc.get("step_skills") or {}
-    return {"header_prefix": fc.get("header_prefix", "Coding Factory"), "phase": fc.get("phase", "spec"),
+    return {"header_prefix": fc.get("header_prefix", "Software Factory"), "phase": fc.get("phase", "spec"),
             "max_criteria": int(fc.get("max_criteria", 20)), "skill_catalog": _skill_catalog(cfg),
             "steps": [{"n": n, "key": k, "title": t, "default_skills": defaults.get(str(n), []), "how": F.HOW[n],
                        "edit": n in F.EDITABLE} for n, (k, t) in F.STEPS.items()]}

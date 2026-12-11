@@ -232,7 +232,7 @@ def spec_expand(cx, o, ctx):
 
 @op("view.refresh", "R")
 def view_refresh(cx, o, ctx):
-    ctx["agent_todo"].append({"op": "view.refresh", "how": "python pm/skills/pm-view/scripts/build_view.py, then republish the artifact"})
+    ctx["agent_todo"].append({"op": "view.refresh", "how": "python pm/skills/pm-view/scripts/build_html.py, then republish the artifact"})
     return []
 
 

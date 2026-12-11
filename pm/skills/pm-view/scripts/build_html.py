@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-"""build_view.py: turn the current database state into a single HTML view (dist/view.html).
+"""build_html.py: turn the current database state into a single HTML view (dist/view.html).
 
 The data is embedded as <script id="pm-data" type="application/json">; the view is read-only and every change goes through the basket.
-  python build_view.py            write dist/view.html
-  python build_view.py --out F    choose the output file
-  python build_view.py --data     print the pm-data JSON only (debugging / tests)
-  python build_view.py --split    also save dist/view-data.json (the view still embeds it; for debugging / chunked reading)
+  python build_html.py            write dist/view.html
+  python build_html.py --out F    choose the output file
+  python build_html.py --data     print the pm-data JSON only (debugging / tests)
+  python build_html.py --split    also save dist/view-data.json (the view still embeds it; for debugging / chunked reading)
 
 Theme and the default left/right column state come from theme / layout in pm/config.json (only ivory is implemented).
 """
@@ -36,7 +36,7 @@ def build(data):
     data["config"] = dict(data.get("config") or {}, theme=common.theme(), layout=common.layout())
     shell = (ASSETS / "shell.html").read_text(encoding="utf-8")
     fm = (common.config().get("factory") or {})
-    title = f"{fm.get('header_prefix', 'Coding Factory')}: {data['project']}"
+    title = f"{fm.get('header_prefix', 'Software Factory')}: {data['project']}"
     for key, val in (("__TITLE__", title), ("__CSS__", (ASSETS / "style.css").read_text(encoding="utf-8")),
                      ("__BASKET__", BASKET.read_text(encoding="utf-8")), ("__APP__", (ASSETS / "app.js").read_text(encoding="utf-8"))):
         shell = shell.replace(key, val)

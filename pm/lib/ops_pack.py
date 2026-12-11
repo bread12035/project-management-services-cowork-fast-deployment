@@ -1,4 +1,4 @@
-"""Coding Factory: Handoff ops. The codebase is packed into ONE md plus expand_deploy.py by the pack-deploy-to-onprem skill.
+"""Software Factory: Handoff ops. The codebase is packed into ONE md plus expand_deploy.py by the pack-deploy-to-onprem skill.
 
   factory.pack.request  (R) ask Claude to pack a project folder with the pack-deploy-to-onprem skill (scan, security questions in the chat, pack, verify)
   factory.pack.save     (W) record the result: specs/pack/PK-n/<name>-package.md + expand_deploy.py + meta.json (git-ignored: a package holds the whole codebase)

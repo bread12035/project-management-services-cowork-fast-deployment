@@ -1,4 +1,4 @@
-/* ui_factory.js: end-to-end test of the Coding Factory view (called by run_all.py; skipped when node or playwright is missing).
+/* ui_factory.js: end-to-end test of the Software Factory view (called by run_all.py; skipped when node or playwright is missing).
  * Usage: node ui_factory.js <temporary copy of the project> <python>
  * Flow: drive the steps from the chat path (factory.py) -> rebuild the view -> check what the page shows.
  * The Requirement Clarification page is read-only and has no command basket. */
@@ -10,7 +10,7 @@ const path = require("path");
 const root = process.argv[2], PY = process.argv[3];
 const env = Object.assign({}, process.env, { PM_ROOT: root, PM_TODAY: "2026-12-09", PYTHONIOENCODING: "utf-8" });
 const py = (script, args, input) => cp.execFileSync(PY, [path.join(root, script), ...args], { env, input, encoding: "utf8", cwd: root });
-const FAC = "pm/skills/pm-factory/scripts/factory.py", VIEW = "pm/skills/pm-view/scripts/build_view.py";
+const FAC = "pm/skills/pm-factory/scripts/factory.py", VIEW = "pm/skills/pm-view/scripts/build_html.py";
 const status = () => JSON.parse(py(FAC, ["status", "--json"]))[0];
 const cfg = JSON.parse(fs.readFileSync(path.join(root, "pm/config.json"), "utf8"));
 const fails = [];
@@ -29,7 +29,7 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
 
   // 1. start: everything "Not done yet", header, stepper, no basket
   await open("#req");
-  check((await page.innerText(".top .name")) === "Coding Factory: Project " + cfg.project_name + ", spec", "header: Coding Factory: Project <name>, spec");
+  check((await page.innerText(".top .name")) === "Software Factory: Project " + cfg.project_name + ", spec", "header: Software Factory: Project <name>, spec");
   check((await page.innerText("#left .nav a[aria-current=page]")).includes("Requirement Clarification"), "the page is named Requirement Clarification");
   check((await page.locator(".fbox").count()) === 8 && (await page.locator(".fbox.fb-todo").count()) === 8, "8 step boxes, all \"Not done yet\" at first");
   check((await page.locator(".fs-n").count()) === 8 && (await stepState(1)).includes("cur"), "stepper with 8 nodes, now at Step 1");
@@ -42,7 +42,7 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
 
   // 2. Step 1 from the chat
   py(FAC, ["start", "--step", "1"]);
-  py(FAC, ["save", "--step", "1", "--text", "Optimize Coding Factory: make the path from requirement to Job Card faster and harder to get wrong."]);
+  py(FAC, ["save", "--step", "1", "--text", "Optimize Software Factory: make the path from requirement to Job Card faster and harder to get wrong."]);
   await rebuild();
   check((await stepState(1)).includes("fs-doing"), "Step 1 is in progress (stepper updated)");
   check((await page.locator("#fbox-1").innerText()).includes("harder to get wrong"), "the requirement text shows in the box");

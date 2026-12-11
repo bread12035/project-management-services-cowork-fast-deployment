@@ -1,14 +1,14 @@
-# Project walkthrough: Coding Factory x Cowork
+# Project walkthrough: Software Factory x Cowork
 
 Audience: an engineer new to this repo. Scope: the whole project (all features F1-F5 of requirement R-1). Repo: `bread12035/project-management-services-cowork-fast-deployment`.
 Python 3 standard library only, SQLite, one hand-written JavaScript view. No build step, no dependencies.
 
 ## 1. The idea in one minute
-A person talks to Claude in a chat. Claude changes a SQLite database (`coding_factory.db`) only through a small set of **ops**, then rebuilds a single read-only HTML page (`dist/view.html`) that shows the result. The page can propose changes (a "basket" of JSON), but it never writes. Everything that can change the data goes through one function, `apply_batch`.
+A person talks to Claude in a chat. Claude changes a SQLite database (`software_factory.db`) only through a small set of **ops**, then rebuilds a single read-only HTML page (`dist/view.html`) that shows the result. The page can propose changes (a "basket" of JSON), but it never writes. Everything that can change the data goes through one function, `apply_batch`.
 
 ```
 chat text  -> factory.py / crud.py / feature.py ... -+
-page click -> basket (localStorage) -> JSON -> chat -+--> ops.apply_batch --> coding_factory.db --> build_view.py --> dist/view.html
+page click -> basket (localStorage) -> JSON -> chat -+--> ops.apply_batch --> software_factory.db --> build_html.py --> dist/view.html
 ```
 
 ## 2. Suggested reading order
@@ -41,7 +41,7 @@ page click -> basket (localStorage) -> JSON -> chat -+--> ops.apply_batch --> co
 | core | `meta`, `specs`, `tasks`, `task_deps`, `events`, `applied_batches` | `meta` holds `rev`, `schema_version`, `project_name`, `code.default_repo`. `events` is the audit log |
 | Feature Map | `features` (tree via `parent_id`), `feature_deps` (build order), `feature_tasks` | status: todo, draft, doing, review, done |
 | architecture | `arch_diagrams`, `arch_nodes`, `arch_edges`, `arch_assessments`, `arch_assets`, `infra_*`, `design_advice` | drawn by the agent, shown on the Architecture page |
-| Coding Factory | `cf_requirements`, `cf_steps`, `cf_qa`, `cf_criteria`, `cf_reviews`, `cf_links` | one requirement, eight steps; `cf_links` attaches the Feature Map, diagrams, tasks and spec to a requirement |
+| Software Factory | `cf_requirements`, `cf_steps`, `cf_qa`, `cf_criteria`, `cf_reviews`, `cf_links` | one requirement, eight steps; `cf_links` attaches the Feature Map, diagrams, tasks and spec to a requirement |
 | after the 8 steps | `cf_code_runs` (+ unique index `ux_code_running`), `cf_walkthroughs`, `cf_skill_diagnoses` | Code, Code Review with Eng., Skills Diagnosis |
 
 Text lives in files, the database keeps path, hash, version, status (step documents in `specs/factory/<R>/`, walkthroughs in `specs/walkthroughs/`, diagnoses in `specs/skill-diagnoses/SD-n/`). Upgrading an old database: `pm/skills/pm-db/scripts/init_db.py --migrate` (additive, plus one rebuild of `tasks` to map old Chinese stage names to English).
@@ -60,7 +60,7 @@ Text lives in files, the database keeps path, hash, version, status (step docume
 - `skilldiag_add` writes `source.md` verbatim and `diagnosis.md` under `specs/skill-diagnoses/SD-n/`. The pasted skill is treated as data and the original skill file is never touched.
 
 ## 7. The page
-- `pm/skills/pm-view/scripts/build_view.py` calls `viewdata.build_data` and inlines the JSON plus `app.js`, `style.css` and `basket.js` into one HTML file (`shell.html` is the template).
+- `pm/skills/pm-view/scripts/build_html.py` calls `viewdata.build_data` and inlines the JSON plus `app.js`, `style.css` and `basket.js` into one HTML file (`shell.html` is the template).
 - `app.js` is one IIFE: helpers, prefs (`localStorage`, view-only), then one object per page (`REQ`, `FEATURES`, `BOARD`, `TIMELINE`, `CODE`, `WALK`, `DIAG`, `ARCH`, `REPORT`, `HAND`) with `head/left/center/right`, registered in `PG`; `PAGES` is the navigation order; `ACT` holds the click handlers (`data-act`); `draw()` re-renders. Buttons call `add(op, label)`, which only fills the basket.
 - `basket.js`: merges and cancels ops in the basket; `KEYS` says which fields identify "the same target" for each op (add new ops there).
 - Colours come only from the `:root` tokens in `style.css`; the Requirement Clarification page has no basket by design.
@@ -75,12 +75,12 @@ Text lives in files, the database keeps path, hash, version, status (step docume
 | F5 stepper, basket, quality gates, docs | `stepperHtml()` in `app.js`, `basket.js` `KEYS`, `factory.py` (`code-*`, `walkthrough-*`, `skilldiag-add`, `parse`); t41, t44, t45 |
 
 ## 9. Tests (`pm/tests/run_all.py`)
-`python pm/tests/run_all.py` runs everything (about a minute); `-k t60` runs one group. Each test copies the repo to a temp folder (`fresh()` for the sample project, `fresh_factory()` for an empty Coding Factory, `built_factory()` for one that completed all 8 steps). t41 checks that only ops write the database; t45 checks English-only text and the page name; t31c covers basket merging; t51-t54 the 8-step flow; t60-t63 the Code/walkthrough/diagnosis ops; t44, t44b, t56, t64 the page (node + playwright UI scripts `ui_factory.js`, `ui_code.js`).
+`python pm/tests/run_all.py` runs everything (about a minute); `-k t60` runs one group. Each test copies the repo to a temp folder (`fresh()` for the sample project, `fresh_factory()` for an empty Software Factory, `built_factory()` for one that completed all 8 steps). t41 checks that only ops write the database; t45 checks English-only text and the page name; t31c covers basket merging; t51-t54 the 8-step flow; t60-t63 the Code/walkthrough/diagnosis ops; t44, t44b, t56, t64 the page (node + playwright UI scripts `ui_factory.js`, `ui_code.js`).
 
 ## 10. Known trade-offs
 - `code_verify` is self-reported: the op stores and judges numbers the agent supplies; nothing re-runs the tests.
 - Walkthrough notes are edits to the markdown file, not database rows; the hash guard only detects "edited", not who or what.
-- The view is a snapshot of one `rev`; it is stale the moment something changes until `build_view.py` runs again.
+- The view is a snapshot of one `rev`; it is stale the moment something changes until `build_html.py` runs again.
 - The database is not WAL and must not sit in a synced folder (OneDrive, Dropbox).
 - `--migrate` rebuilds `tasks` once; every other upgrade step is additive.
 - Semgrep and a security review have not been run on this code base in the environment where it was built.

@@ -16,7 +16,7 @@
 
 Full SQL: `../assets/schema.sql`. An older database is upgraded in place with `init_db.py --migrate` (additive; see that script for the one table it rebuilds). Tables of removed features (`feature_edges`, `requests`, `request_*`, `dag_commits`, `sdd_*`, `dream_*`, `notes`, `wiki_*` ...) are never created in a new database and are left untouched in an old one.
 
-## Coding Factory tables
+## Software Factory tables
 | Table | Content |
 |---|---|
 | `cf_requirements` | Requirement `R-n`, title, status (active / done / archived) |

@@ -1,4 +1,4 @@
-"""Coding Factory: Code page, Code Review with Eng. and Skills Diagnosis ops.
+"""Software Factory: Code page, Code Review with Eng. and Skills Diagnosis ops.
 
 Code            factory.code.repo.set / code.start / code.verify / code.complete   (cf_code_runs)
 Walkthrough      factory.walkthrough.request / walkthrough.save                      (cf_walkthroughs)
@@ -137,7 +137,7 @@ def code_start(cx, o, ctx):
         raise OpError(f"{fid} has sub-features ({', '.join(kids)}); only leaf features can be developed")
     rid = _req_of(cx, fid)
     if rid is None:
-        raise OpError(f"{fid} is not part of a requirement's Feature Map (no Coding Factory requirement owns it)")
+        raise OpError(f"{fid} is not part of a requirement's Feature Map (no Software Factory requirement owns it)")
     pending = [n for (n, st) in cx.execute("SELECT step, status FROM cf_steps WHERE req_id=? ORDER BY step", (rid,)) if st != "done"]
     if pending:
         raise OpError(f"{rid} Step {pending[0]} is not done yet; all of Steps 1-8 must be done before developing its features")
