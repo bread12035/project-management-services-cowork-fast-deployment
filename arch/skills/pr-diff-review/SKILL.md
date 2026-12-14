@@ -1,6 +1,6 @@
 ---
 name: "pr-diff-review"
-description: "For every pull request a coding agent opens (one leaf feature), show one job card in the chat: a side-by-side code diff and a short plain description; for the backend a steps diff (flow chart), for the frontend a page before/after. It first asks when to open a PR and which branch goes to which. The user decides in 30 seconds. Use on pr-diff-review, 'show the PR', or when a feature is finished in ryan-coding-skills stage 3."
+description: "For every pull request a coding agent opens (one leaf feature), show one job card in the chat: a side-by-side code diff and a short plain description; for the backend a steps diff (flow chart), for the frontend a page before/after. The branch flow is fixed: feature -> dev -> main. dev -> main is started by the engineer. The user decides in 30 seconds. Use on pr-diff-review, 'show the PR', or when a feature is finished in ryan-coding-skills stage 3."
 ---
 
 # pr-diff-review: one PR, one job card
@@ -17,36 +17,35 @@ It is the coding version of `glance-first`. Layer 1 is the title, one short desc
 - The user says pr-diff-review or "show the PR".
 - In the Coding Factory Code flow: after `code-verify` passes and before `code-complete`.
 
-## Before the PR: ask the condition and the branch direction (Step 0)
+## Before the PR: check the branch direction and the scope (Step 0)
 
-Ask once per project, before the first card. Save the answers in `docs/plan.md` under `## Decision log` (no plan.md: say them in the reply). Do not ask again in the same project, unless the log has no answer, the user wants to change it, or the detected branches do not match the log.
+The branch flow is fixed and is not a question: `feature/<feature-id>-<slug> -> dev -> main` (or master). Nobody commits straight to dev, main or master.
+
+The scope was asked before the work started (`ryan-coding-skills`, "before you start"). The answer is in the decision log of `docs/plan.md`. Ask question Q1 only when the log has no scope (for example this skill was called alone).
 
 Look up the facts yourself. Never ask what you can find:
 - Current branch: `git branch --show-current`.
-- Which branches exist and which one is the integration branch (dev, develop, main, master): `git branch -a` and the remote default branch.
-- How many commits, lines and files the current branch has beyond the integration branch.
+- Which branches exist: `git branch -a`.
+- How many commits, lines and files the current branch has beyond the target branch.
 - Whether `docs/feature_list.json` exists (this decides if there are feature ids and AC ids).
+
+Branch check (no question, follow the rule):
+- On `feature/*`: the PR target is always `dev`, for example `feature/F1-2-retry -> dev`.
+- On `dev`: this is a release PR (`dev -> main`). It starts only when the engineer clearly says so; see below.
+- On main, master or any other name: do not open a PR. Tell the user, and ask them to cut `feature/<feature-id>-<slug>` from `dev`.
+- There is no `dev` branch: do not open a PR. Ask the user, and after yes create `dev` from main and push it.
 
 If the current branch is the target branch, or has no new commits, do not open a PR. Tell the user why.
 
-Ask both questions at once with AskUserQuestion. Put the recommended option first and mark it (Recommended). Word it so that "yes" means accept. Put the facts you found in the question.
-
-Q1: What condition opens one PR?
+Q1 (only when the log has no scope): What condition opens one PR? Use AskUserQuestion. Put the recommended option first and mark it (Recommended). Word it so that "yes" means accept. Put the facts you found in the question.
 - One leaf feature is done and the check command is clean (Recommended): one `Develop F1-2`, one-to-one with the AC.
 - One job card (task) is done: the smallest PRs and the easiest diffs, but many approvals.
-- One stage ends (all of stage 3): one big PR with a very long diff. Not recommended.
-
-Q2: Which branch goes to which?
-- feature -> integration branch (Recommended when you are on a feature branch): for example `feature/F1-2-retry -> dev`.
-- integration branch -> release branch: for example `dev -> main`. This is a release PR; see below.
-- Other: the user names it.
-
-Write the detected "current branch -> target branch" in the question. If the project has only one long-lived branch (for example only main), that branch is the integration branch: recommend `feature -> main` and say "there is no dev branch".
+- Custom scope: the user says it (for example "API only, no page").
 
 ## Default PR unit: one leaf feature
 
 - One PR = one leaf feature (the one `Develop F1-2` builds).
-- Branch: `feature/<feature-id>-<slug>`, cut from the integration branch (for example dev). If the project has its own convention, follow it.
+- Branch: `feature/<feature-id>-<slug>`, cut from `dev`.
 - One-to-one with the acceptance criteria (AC): the card title carries the feature id and its AC ids.
 - Too big: count changed lines (not lockfiles, generated files, `.db`). Over about 400 lines or 8 files, ask the user first with a recommendation: "split by job card into consecutive PRs, each one passing the check command alone". Split only after the user agrees.
 - If the user names another unit (for example one PR per job card), follow it. The card format does not change.
@@ -60,7 +59,7 @@ When the integration branch (for example dev) goes into the release branch (main
 - Steps diff: merge the changed paths of all features into one picture of at most 7 boxes.
 - Evidence: the check command result on the integration branch, plus the lint and security results in `docs/verification.md`.
 - Red warning: `docs/feature_list.json` has an item whose `passes` is not `true`, or `docs/verification.md` has an open high-severity problem.
-- Release only when the user clearly says "release" or "merge into <release branch>".
+- The engineer starts a release. The agent may only ask "release dev -> main now?" (for example after the last feature). Without a clear "release" or "merge into <release branch>" from the engineer, do not open the PR and do not merge. In scheduled or unattended runs, never open it.
 
 ## A PR with no feature id (tooling, docs, config)
 
@@ -124,7 +123,7 @@ Rules:
 - One PR, one card. Never merge several PRs into one card.
 
 ### Step 7: wait for the user
-- Approve: merge by the project convention, into the target branch from Step 0. Without a convention, merge into the integration branch. If the project has only one long-lived branch (only main or master), that branch is the integration branch. A release PR needs the user to say "release" or "merge into <release branch>". In the Coding Factory, run `code-complete` only after the approval.
+- Approve: merge into the target branch from Step 0: a feature PR goes into `dev`, a release PR goes into `main` (or master). A release PR needs the engineer to say "release" or "merge into <release branch>". In the Coding Factory, run `code-complete` only after the approval.
 - Request changes: go back to stage 3 of `ryan-coding-skills`, fix, and update the card on the same PR. The updated card says "version 2" at the top and one line on what changed since the last version.
 - Expand full diff: give Layer 3, the full diff of every file with one sentence per file.
 - Without a clear answer from the user, do not merge. The user says the approval.
