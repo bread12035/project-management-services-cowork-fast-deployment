@@ -264,6 +264,9 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   await rebuild("#features");
   const c0 = await page.locator("#center").innerHTML();
   check(c0.indexOf("Prototype &amp; Workflow") >= 0 && c0.indexOf("Prototype &amp; Workflow") < c0.indexOf('class="fmap"'), "Prototype & Workflow is above the Feature Map");
+  const cards = await page.locator("#center > section.sec > .sh > h2").allInnerTexts();
+  check(cards.slice(0, 3).join("|") === "Prototype & Workflow|Feature Map|Feature history", "Prototype & Workflow, Feature Map and Feature history are three separate cards: " + cards.join("|"));
+  check((await page.locator("#center > section.sec[aria-label='Feature Map'] .fmap").count()) === 1, "the Feature Map tree sits inside its own card");
   check((await page.locator("#center select[data-act=setProtoSel] option").count()) === 2, "both items can be picked");
   await page.selectOption("#center select[data-act=setProtoSel]", "F1-1:frontend");
   check((await page.locator('#center iframe.proto-frame[sandbox="allow-scripts"]').count()) === 1, "a front-end item shows the prototype in a sandboxed frame");

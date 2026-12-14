@@ -367,7 +367,7 @@
     head: function () { return { title: "Feature Map", sub: "Start from what the product does. Features nest under their parent, a dependency means \"build this first\", and progress rolls up from the tasks linked to each feature.", act: '<span class="small mute">' + F.nodes.length + " features · " + F.blocked.length + ' blocked</span><button class="btn pri" ' + A("addfeat") + ">+ New feature</button>" }; },
     left: function () { return segCtl("View", "setFmView", P.fmView, [["map", "Map"], ["layers", "Build order"]]) + selectCtl("Status", "setFmStatus", P.fmStatus, [["all", "All"]].concat(FEAT_STATUS.map(function (s) { return [s, FST_LABEL[s]]; }))) + switchCtl("Hide finished features", "togFmDone", P.fmHideDone); },
     center: function () {
-      if (!F.nodes.length) return protoSection() + '<section class="sec"><div class="empty">No features yet. They appear when Step 7 of the Requirement Clarification flow is done.</div></section>';
+      if (!F.nodes.length) return protoSection() + '<section class="sec" aria-label="Feature Map"><div class="sh"><h2>Feature Map</h2></div><div class="empty">No features yet. They appear when Step 7 of the Requirement Clarification flow is done.</div></section>';
       var h;
       if (P.fmView === "layers") {
         h = '<div class="board">' + F.layers.map(function (ids, i) {
@@ -377,7 +377,7 @@
       } else {
         h = '<div class="fmap">' + F.roots.map(fnode).join("") + "</div>" + '<p class="hint">Nesting = parent and sub-feature. "needs F1-1" = build F1-1 first. A feature is blocked while a feature it needs is not done.</p>';
       }
-      h = protoSection() + h;
+      h = protoSection() + '<section class="sec" aria-label="Feature Map"><div class="sh"><h2>Feature Map</h2><span class="small mute">' + F.nodes.length + " features · " + (P.fmView === "layers" ? "build order" : "nested by parent") + "</span></div>" + h + "</section>";
       var ev = (D.feature_events || []).slice(-8).reverse();
       h += '<section class="sec" aria-label="Feature history"><div class="sh"><h2>Feature history</h2></div>' + (ev.length ? '<div class="scrollx"><table>' + ev.map(function (e) { return '<tr><td class="small">' + esc(e.at) + '</td><td class="mono">' + esc(e.entity) + '</td><td class="small">' + esc(e.note || e.kind) + '</td><td class="small">' + esc(e.who) + "</td></tr>"; }).join("") + "</table></div>" : '<div class="hint">No feature changes recorded yet.</div>') + "</section>";
       return h;
