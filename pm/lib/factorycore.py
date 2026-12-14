@@ -98,12 +98,35 @@ def pack_runs():
     return runs
 
 
+def proto_items():
+    """Prototypes (front end) and workflows (back end) saved under specs/prototypes/<scope>/<kind>/. The files are embedded so the view stays one file."""
+    base = common.abspath("specs/prototypes")
+    items = []
+    for mp in sorted(base.glob("*/*/meta.json")) if base.exists() else []:
+        try:
+            meta = json.loads(mp.read_text(encoding="utf-8"))
+            body = (mp.parent / meta["file"]).read_text(encoding="utf-8", newline="")
+        except (OSError, ValueError, KeyError):
+            continue
+        if meta.get("kind") == "backend":
+            try:
+                meta["workflow"] = json.loads(body)
+            except ValueError:
+                continue
+        else:
+            meta["html"] = body
+        items.append(meta)
+    items.sort(key=lambda m: (m.get("scope") != "project", common.natural(str(m.get("scope"))), m.get("kind")))
+    return items
+
+
 def code_data(cx, feats_view=None, tasks=None):
     """Code, Code Review with Eng. and Skills Diagnosis pages (read-only). Empty when the database has no such tables."""
     import ops_code
-    out = {"default_repo": None, "min_coverage": ops_code.MIN_COVERAGE, "features": [], "runs": [], "walkthroughs": [], "diagnoses": [], "redteam": [], "debuglogs": [], "comparisons": [], "codegraph": None, "pack": {"runs": [], "embed_limit": PACK_EMBED_LIMIT}}
+    out = {"default_repo": None, "min_coverage": ops_code.MIN_COVERAGE, "features": [], "runs": [], "walkthroughs": [], "diagnoses": [], "redteam": [], "debuglogs": [], "comparisons": [], "codegraph": None, "proto": [], "pack": {"runs": [], "embed_limit": PACK_EMBED_LIMIT}}
     out["codegraph"] = codegraph()
     out["pack"]["runs"] = pack_runs()
+    out["proto"] = proto_items()
     try:
         out["default_repo"] = ops_code.default_repo(cx)
         nodes = (feats_view or {}).get("nodes", [])

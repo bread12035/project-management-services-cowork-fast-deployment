@@ -21,6 +21,7 @@ from ops import OpError, check_expect, chg, need, op
 MIN_COVERAGE = 70                          # percent; applies only when coverage is reported
 DEFAULT_REPO_KEY = "code.default_repo"
 CODE_SKILL = "ryan-coding-skills"
+REVIEW_SKILL = "pr-diff-review"      # the PR job card shown after verification passes and before code-complete
 SCOPE_RE = re.compile(r"F\d+(?:-\d+)*")
 
 
@@ -117,13 +118,14 @@ def _inputs(cx, rid, fid):
 
 def _code_todo(ctx, run, feat, repo, inputs):
     ctx["agent_todo"].append({
-        "op": "factory.code", "run": run, "feature": feat["id"], "title": feat["title"], "repo": repo, "load_skills": [CODE_SKILL],
+        "op": "factory.code", "run": run, "feature": feat["id"], "title": feat["title"], "repo": repo, "load_skills": [CODE_SKILL, REVIEW_SKILL],
         "inputs": inputs,
         "how": f"Check the repo exists. Load {CODE_SKILL} and do stages 3-5 (develop, test, verify) inside the repo for this feature only; "
                "stages 1-2 are already done: build from the Final Spec, the listed acceptance criteria and the architecture. "
                "Write docs/verification.md in the repo, then report with factory.code.verify "
                "(tests passed/failed, coverage, semgrep error/warning or null if not run, security blockers, verification_path). "
-               f"Pass needs: tests failed = 0, semgrep errors = 0, security blockers = 0, coverage >= {MIN_COVERAGE} if reported."})
+               f"Pass needs: tests failed = 0, semgrep errors = 0, security blockers = 0, coverage >= {MIN_COVERAGE} if reported. "
+               f"When the verification passes you get a factory.code.review todo: show the PR job card with {REVIEW_SKILL} and wait for the user's approval before code-complete."})
 
 
 @op("factory.code.start")
@@ -211,6 +213,12 @@ def code_verify(cx, o, ctx):
         cx.execute("UPDATE cf_code_runs SET status='passed', results=?, verification_path=?, finished_at=datetime('now','localtime') WHERE id=?",
                    (json.dumps(res, ensure_ascii=False), path, run["id"]))
         ctx["outputs"].append({"op": "factory.code.verify", "run": run["id"], "passed": True})
+        ctx["agent_todo"].append({
+            "op": "factory.code.review", "run": run["id"], "feature": run["feature_id"], "repo": run["repo"], "load_skills": [REVIEW_SKILL],
+            "how": f"Load {REVIEW_SKILL} and show ONE job card for this feature (one PR = one leaf feature): ask the PR conditions and the branch direction first, then the "
+                   "side-by-side diff, a plain explanation, the step flow (backend) or page before/after (frontend), and the check evidence from this run. "
+                   "Never merge and never run factory.code.complete on your own: only after the user approves the card, run code-complete. "
+                   "If the user asks for changes, fix them, report again with factory.code.verify and update the same card."})
         return [chg(ent, "factory.code.verify", f"verification passed for {run['feature_id']} ({tests['passed']} tests)", "status", "running", "passed")]
     cx.execute("UPDATE cf_code_runs SET results=?, verification_path=? WHERE id=?", (json.dumps(res, ensure_ascii=False), path, run["id"]))
     ctx["outputs"].append({"op": "factory.code.verify", "run": run["id"], "passed": False})

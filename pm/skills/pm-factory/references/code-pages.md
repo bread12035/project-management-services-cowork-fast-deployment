@@ -11,7 +11,8 @@ These three pages come after the 8 steps. They need a requirement whose Steps 1-
 {"tests": {"passed": 12, "failed": 0}, "coverage": 83, "semgrep": {"error": 0, "warning": 2}, "security": 0, "verification_path": "docs/verification.md"}
 ```
    `coverage` may be `null` (not reported) and `semgrep` may be `null` (not run; say why in `docs/verification.md`, never report 0). The result is **self-reported**: the op stores the numbers and applies the rules. It passes only when tests failed = 0, semgrep errors = 0, security blockers = 0 and coverage (if reported) >= 70. Otherwise the run stays `running` and you get an `agent_todo` listing what to fix; fix and report again.
-5. `factory.py code-complete --feature F1-2` (chat: "Complete F1-2"): only for a passed run. In one op it sets all job cards of the feature and then the feature to `done`.
+5. A passing `code-verify` returns an `agent_todo` `factory.code.review` (`load_skills: ["pr-diff-review"]`). Load `pr-diff-review` and show **one job card per feature** (one PR = one leaf feature): it asks the PR conditions and the branch direction first, then shows the side-by-side diff, a plain explanation, the step flow (backend) or page before/after (frontend) and the evidence of this run. Never merge on your own. If the user asks for changes, fix, `code-verify` again and update the same card.
+6. `factory.py code-complete --feature F1-2` (chat: "Complete F1-2"): only after the user approved the card, and only for a passed run. In one op it sets all job cards of the feature and then the feature to `done`.
 
 ## Code Review with Eng. (codebase walkthrough)
 - `factory.py walkthrough-request --scope F1-2|project [--repo X]` (chat: "Walkthrough F1-2") returns an `agent_todo`; it writes nothing.

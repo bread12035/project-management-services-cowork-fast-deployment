@@ -1,0 +1,15 @@
+{
+ "scope": "F2-2",
+ "kind": "frontend",
+ "title": "Code page: pick a feature, develop, see the run",
+ "summary": "Three clickable screens: feature list, feature detail (locked while a needed feature is open), and the run result.",
+ "file": "prototype.html",
+ "sha256": "cfb3ad53e4efefad07eb4dac976088081bc366553369e6f26dc3276b39d8c8a8",
+ "version": 1,
+ "saved_at": "2026-12-14",
+ "pages": [
+  "list",
+  "detail",
+  "run"
+ ]
+}

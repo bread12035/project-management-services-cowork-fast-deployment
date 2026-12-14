@@ -36,6 +36,8 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
     check((await text("#center")).includes("No features yet"), "empty db: the Code page explains there are no features");
     await open("#diag");
     check((await text("#center")).includes("No diagnosis yet"), "empty db: no diagnosis yet");
+    await open("#features");
+    check((await text("#center")).includes("Prototype & Workflow") && (await text("#center")).includes("Prototype F1-2"), "empty db: Prototype & Workflow explains how to make the first one");
     check(errs.length === 0, "empty db: no JS errors" + (errs.length ? ": " + errs.join(" | ") : ""));
     await b.close();
     if (fails.length) process.exit(1);
@@ -248,6 +250,33 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   check((await text("#center")).includes("SD-1"), "an older diagnosis can be opened");
   check((await page.locator('#center button:has-text("Adopt"), #center button:has-text("Dismiss"), #center button:has-text("Apply")').count()) === 0, "a diagnosis is read-only: no adopt or dismiss");
   check((await page.locator("#center details pre").count()) === 1, "the pasted source is available");
+
+  // ---- Feature Map: Prototype & Workflow sits above the Feature Map ----
+  const HTML = '<!DOCTYPE html><html><body><section data-page="a" class="on"><h3>Order list</h3><button data-go="b">Open order</button></section><section data-page="b" hidden><h3>Order detail</h3><button data-go="a">Back</button></section>' +
+    '<script>document.addEventListener("click",function(e){var t=e.target.closest("[data-go]");if(t){document.querySelectorAll("[data-page]").forEach(function(p){p.hidden=p.dataset.page!==t.dataset.go})}})</script></body></html>';
+  const WF = { lanes: [{ id: "u", name: "Customer" }, { id: "s", name: "System" }],
+    steps: [{ id: "a", lane: "u", type: "start", label: "Place order" }, { id: "b", lane: "s", type: "decision", label: "Paid?" }, { id: "c", lane: "s", type: "end", label: "Ship" }, { id: "d", lane: "s", type: "step", label: "Retry payment" }, { id: "e", lane: "u", type: "end", label: "Cancel" }],
+    edges: [{ from: "a", to: "b" }, { from: "b", to: "c", label: "yes" }, { from: "b", to: "d", label: "no" }, { from: "d", to: "b", label: "again" }, { from: "d", to: "e", label: "give up" }] };
+  fs.writeFileSync(path.join(root, "p.html"), HTML); fs.writeFileSync(path.join(root, "w.json"), JSON.stringify(WF));
+  fac("proto-save", "--scope", "F1-1", "--kind", "frontend", "--title", "Order screens", "--file", path.join(root, "p.html"));
+  fac("proto-save", "--scope", "F2", "--kind", "backend", "--title", "Order flow", "--summary", "Pay or cancel", "--file", path.join(root, "w.json"));
+  await rebuild("#features");
+  const c0 = await page.locator("#center").innerHTML();
+  check(c0.indexOf("Prototype &amp; Workflow") >= 0 && c0.indexOf("Prototype &amp; Workflow") < c0.indexOf('class="fmap"'), "Prototype & Workflow is above the Feature Map");
+  check((await page.locator("#center select[data-act=setProtoSel] option").count()) === 2, "both items can be picked");
+  await page.selectOption("#center select[data-act=setProtoSel]", "F1-1:frontend");
+  check((await page.locator('#center iframe.proto-frame[sandbox="allow-scripts"]').count()) === 1, "a front-end item shows the prototype in a sandboxed frame");
+  const fr = page.frameLocator("#center iframe.proto-frame");
+  check((await fr.locator("h3:visible").innerText()) === "Order list", "the prototype starts on its first page");
+  await fr.locator("button:has-text('Open order')").click();
+  check((await fr.locator("h3:visible").innerText()) === "Order detail", "the prototype is clickable: a link opens the next page");
+  await page.selectOption("#center select[data-act=setProtoSel]", "F2:backend");
+  check((await page.locator("#center svg.wf-svg").count()) === 1 && (await page.locator("#center svg.wf-svg .wf-node").count()) === 5, "a back-end item draws the flowchart with every step");
+  check((await page.locator("#center svg.wf-svg .wf-decision polygon").count()) === 1 && (await page.locator("#center svg.wf-svg .wf-back").count()) === 1, "a decision is a diamond and the retry arrow goes back");
+  check((await page.locator("#center svg.wf-svg").textContent()).includes("give up"), "arrows carry their condition");
+  await page.locator('#center .fcard:has-text("F1-1")').first().click();
+  check((await text("#right")).includes("Prototype & Workflow") && (await text("#right")).includes("Order screens"), "the selected feature lists its prototype on the right");
+  check((await page.locator("#center iframe.proto-frame").count()) === 1, "selecting a feature shows its own item");
 
   // ---- Architecture: boxes show the outline only, details after a click ----
   sql("UPDATE arch_nodes SET descr='Long details of box one: files, functions and the data it touches' WHERE id='1'");

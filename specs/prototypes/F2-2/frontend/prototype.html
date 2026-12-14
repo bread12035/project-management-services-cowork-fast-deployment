@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><title>Code page prototype</title>
+<style>
+body{font:14px/1.5 system-ui,sans-serif;margin:0;background:#faf9f5;color:#141413}
+header{padding:10px 16px;background:#f0eee6;border-bottom:1px solid #e4e0d4;font-weight:600}
+main{padding:16px;max-width:760px}
+[data-page]{display:none}[data-page].on{display:block}
+.card{background:#fff;border:1px solid #e4e0d4;border-radius:10px;padding:12px 14px;margin:8px 0}
+button,a.b{font:inherit;border:1px solid #cfc9b8;background:#fff;border-radius:8px;padding:6px 12px;cursor:pointer;text-decoration:none;color:inherit}
+button.pri{background:#b5502f;color:#fff;border-color:#b5502f}
+.chip{display:inline-block;font-size:12px;border-radius:99px;padding:1px 8px;background:#e6edf5;color:#28508a;margin-left:6px}
+.warn{background:#fbebc8;color:#6b4a00;padding:8px 10px;border-radius:8px;margin:8px 0}
+.bar{height:8px;background:#e4e0d4;border-radius:9px;overflow:hidden}.bar i{display:block;height:100%;background:#2f7d57}
+</style></head><body>
+<header>Code <span style="font-weight:400">· prototype with fake data</span></header>
+<main>
+<section data-page="list" class="on">
+  <h3>Features</h3>
+  <div class="card"><b>F2-1</b> Code data and ops <span class="chip">done</span><div style="margin-top:6px"><button data-go="detail" data-set="F2-1">Open</button></div></div>
+  <div class="card"><b>F2-2</b> Code page screen <span class="chip">doing</span><div style="margin-top:6px"><button data-go="detail" data-set="F2-2">Open</button></div></div>
+  <div class="card"><b>F5-1</b> Progress map <span class="chip">todo</span> <span class="chip" style="background:#fbebc8;color:#6b4a00">needs F2-2</span><div style="margin-top:6px"><button data-go="detail" data-set="F5-1">Open</button></div></div>
+</section>
+<section data-page="detail">
+  <h3 id="fid">F2-2</h3>
+  <div class="warn" id="lock" hidden>Locked: needs F2-2 first.</div>
+  <div class="card">Repo: <code>/work/app</code></div>
+  <button class="pri" id="dev" data-go="run">Develop</button> <button data-go="list">Back</button>
+</section>
+<section data-page="run">
+  <h3>Run for <span id="rid"></span></h3>
+  <div class="card"><div class="bar"><i style="width:60%"></i></div><p>Tests 12 passed · coverage 83% · semgrep 0 errors</p>
+  <div class="warn">Waiting for you: approve the PR job card in the chat.</div></div>
+  <button data-go="list">Back to features</button>
+</section>
+</main>
+<script>
+var cur="";
+function show(id){document.querySelectorAll("[data-page]").forEach(function(p){p.classList.toggle("on",p.getAttribute("data-page")===id)})}
+document.addEventListener("click",function(e){var t=e.target.closest("[data-go]");if(!t)return;
+ var s=t.getAttribute("data-set");if(s){cur=s;document.getElementById("fid").textContent=s;var lock=s==="F5-1";document.getElementById("lock").hidden=!lock;document.getElementById("dev").disabled=lock}
+ if(t.getAttribute("data-go")==="run")document.getElementById("rid").textContent=cur;
+ show(t.getAttribute("data-go"))});
+</script></body></html>

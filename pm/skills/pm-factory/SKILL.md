@@ -43,10 +43,16 @@ python pm/skills/pm-factory/scripts/factory.py map-set|arch-set|jobs-set --file 
 ```
 When `--req` is left out, the only active requirement is used.
 
+## Prototype & Workflow (above the Feature Map)
+Read `references/prototype-workflow.md` when the user says "Prototype F1-2", "Workflow F1-2" or "Prototype project": front end -> a clickable multi-page prototype, back end -> a business-process flowchart.
+```
+python pm/skills/pm-factory/scripts/factory.py proto-request --scope F1-2|project [--kind frontend|backend] | proto-save --scope S --kind frontend --title T [--summary S] --file prototype.html | proto-save --scope S --kind backend --title T --file workflow.json
+```
+
 ## After the 8 steps: Code, Code Review with Eng., Error Analysis, Skills Diagnosis
 Four more pages sit after Timeline. Red Team is optional: run it only when the user asks. Read `references/code-pages.md` when the user says "Develop F1-2", "Complete F1-2", "Repo = ...", "Walkthrough F1-2 / project", "Red team F1-2 / project" or pastes a skill to diagnose.
 ```
-python pm/skills/pm-factory/scripts/factory.py code-repo --repo X | code-start --feature F1-2 [--repo X] | code-verify --feature F1-2 --file result.json | code-complete --feature F1-2
+python pm/skills/pm-factory/scripts/factory.py code-repo --repo X | code-start --feature F1-2 [--repo X] | code-verify --feature F1-2 --file result.json | code-complete --feature F1-2   (after code-verify passes: show the PR job card with pr-diff-review, wait for approval, then code-complete)
 python pm/skills/pm-factory/scripts/factory.py pack-request [--project DIR] | pack-save --name N --package N-package.md --expand expand_deploy.py --meta summary.json
 python pm/skills/pm-factory/scripts/factory.py debuglog-request --file LOG.txt [--repo X] | debuglog-save --id DL-1 --file analysis.md --cause "..." | comparison-request [--repo X] | comparison-save [--id CP-1] [--title T] --file report.md [--status final --verdict V]
 python pm/skills/pm-factory/scripts/factory.py codegraph-request [--repo X] | codegraph-save --file .codegraph/code-graph.json [--repo X]

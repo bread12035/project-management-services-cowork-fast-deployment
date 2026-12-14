@@ -47,7 +47,7 @@ def fresh_factory():
     shutil.copytree(REPO, d / "r", ignore=shutil.ignore_patterns(".git", "backups", "dist", "__pycache__", "factory"))
     root = d / "r"
     shutil.rmtree(root / "specs" / "factory", ignore_errors=True)
-    for d in ("walkthroughs", "skill-diagnoses", "red-team", "codegraph", "debug", "comparisons", "pack"):                              # generated output of the live project, not part of a fresh one
+    for d in ("walkthroughs", "skill-diagnoses", "red-team", "codegraph", "debug", "comparisons", "pack", "prototypes"):                              # generated output of the live project, not part of a fresh one
         shutil.rmtree(root / "specs" / d, ignore_errors=True)
     (root / "software_factory.db").unlink(missing_ok=True)
     rc, out, err = run("init", root, "--factory")
@@ -1152,7 +1152,7 @@ def test_t60_code_ops():
     rc, out = F("code-start", "--feature", "F1-1")
     run1 = out["outputs"][0]["run"]
     todo = out["agent_todo"][0]
-    eq((todo["op"], todo["load_skills"], todo["repo"], todo["feature"]), ("factory.code", ["ryan-coding-skills"], "/work/repo", "F1-1"))
+    eq((todo["op"], todo["load_skills"], todo["repo"], todo["feature"]), ("factory.code", ["ryan-coding-skills", "pr-diff-review"], "/work/repo", "F1-1"))
     ok(todo["inputs"]["final_spec"].endswith("06-final-spec.md") and todo["inputs"]["ac"] == ["AC-2"] and todo["inputs"]["job_cards"], "the agent gets the spec, the AC and the job cards")
     eq(_db(r, "SELECT status FROM features WHERE id='F1-1'")[0][0], "doing", "the feature is doing while a run is running")
     # resume = same run
@@ -1182,7 +1182,7 @@ def test_t60_code_ops():
     ok("inside the repo" in fails(r, "code-verify", "--run", str(run1), "--file", str(r / "v.json")), "the verification path must be relative")
     (r / "v.json").write_text(json.dumps(dict(GOOD, coverage=70, semgrep={"error": 0, "warning": 3})), encoding="utf-8")
     rc, out = F("code-verify", "--run", str(run1), "--file", str(r / "v.json"))
-    eq(out["agent_todo"], [], "coverage exactly at the minimum with no semgrep errors passes")
+    eq([(t["op"], t["load_skills"]) for t in out["agent_todo"]], [("factory.code.review", ["pr-diff-review"])], "a passing run asks for the PR job card, nothing else")
     row = _db(r, "SELECT status, finished_at, verification_path FROM cf_code_runs WHERE id=?", run1)[0]
     eq((row[0], bool(row[1]), row[2]), ("passed", True, "docs/verification.md"))
     ok("already" in fails(r, "code-verify", "--run", str(run1), "--file", str(r / "v.json")), "a passed run cannot be verified again")
@@ -1484,6 +1484,75 @@ def test_t68_handoff_pack_ops():
     rc, out = F("parse", "pack for on-prem\nhandoff")
     eq([o["op"] for o in out["ops"]], ["factory.pack.request"] * 2)
     ok("specs/pack/" in (REPO / ".gitignore").read_text(encoding="utf-8"), "packages are git-ignored (they hold the whole codebase)")
+
+
+GOOD_HTML = ('<!DOCTYPE html><html><body><section data-page="a"><button data-go="b">Next</button></section><section data-page="b" hidden>Done</section>'
+             '<script>document.addEventListener("click",function(e){var t=e.target.closest("[data-go]");if(t){document.querySelectorAll("[data-page]").forEach(function(p){p.hidden=p.dataset.page!==t.dataset.go})}})</script></body></html>')
+GOOD_WF = {"lanes": [{"id": "u", "name": "User"}, {"id": "s", "name": "System"}],
+           "steps": [{"id": "a", "lane": "u", "type": "start", "label": "Order"}, {"id": "b", "lane": "s", "type": "decision", "label": "Paid?"},
+                     {"id": "c", "lane": "s", "type": "end", "label": "Ship"}, {"id": "d", "lane": "u", "type": "end", "label": "Cancel"}],
+           "edges": [{"from": "a", "to": "b"}, {"from": "b", "to": "c", "label": "yes"}, {"from": "b", "to": "d", "label": "no"}]}
+
+
+def test_t69_prototype_workflow_ops():
+    """Feature Map: Prototype & Workflow. Front end = a self-contained multi-page HTML, back end = a workflow/1 flowchart; saved under specs/prototypes/."""
+    r = built_factory()
+    F = lambda *a, **k: fj(r, *a, **k)
+    rv = rev(r)
+    rc, out = F("proto-request", "--scope", "F1-1")
+    todo = out["agent_todo"][0]
+    eq((todo["op"], todo["scope"], todo["kind"], todo["load_skills"] if "load_skills" in todo else []), ("factory.proto", "F1-1", None, []))
+    ok("frontend" in todo["how"] and "backend" in todo["how"] and "data-page" in todo["how"] and "workflow/1" in todo["how"], "the request explains both kinds")
+    eq(F("proto-request", "--scope", "project", "--kind", "backend")[1]["agent_todo"][0]["path"], "specs/prototypes/project/backend/")
+    eq(rev(r), rv, "a request writes no data")
+    ok("not found" in fails(r, "proto-request", "--scope", "F9-9"), "an unknown feature is refused")
+    (r / "p.html").write_text(GOOD_HTML, encoding="utf-8")
+    (r / "w.json").write_text(json.dumps(GOOD_WF), encoding="utf-8")
+    rc, out = F("proto-save", "--scope", "F1-1", "--kind", "frontend", "--title", "Order screens", "--file", str(r / "p.html"))
+    eq(out["outputs"][0]["version"], 1)
+    eq((r / "specs/prototypes/F1-1/frontend/prototype.html").read_text(encoding="utf-8"), GOOD_HTML)
+    eq(json.loads((r / "specs/prototypes/F1-1/frontend/meta.json").read_text(encoding="utf-8"))["pages"], ["a", "b"])
+    rc, out = F("proto-save", "--scope", "project", "--kind", "backend", "--title", "Order flow", "--summary", "paid or cancelled", "--file", str(r / "w.json"))
+    wf = json.loads((r / "specs/prototypes/project/backend/workflow.json").read_text(encoding="utf-8"))
+    eq((wf["format"], len(wf["steps"])), ("workflow/1", 4))
+    rv = rev(r)
+    rc, out = F("proto-save", "--scope", "F1-1", "--kind", "frontend", "--title", "Order screens", "--file", str(r / "p.html"))
+    eq((out["outputs"], rev(r)), ([], rv), "saving the same content again changes nothing")
+    (r / "p.html").write_text(GOOD_HTML.replace("Done", "Finished"), encoding="utf-8")
+    rc, out = F("proto-save", "--scope", "F1-1", "--kind", "frontend", "--title", "Order screens", "--file", str(r / "p.html"))
+    eq(out["outputs"][0]["version"], 2, "changed content is a new version of the same item")
+    # refusals: every one leaves the saved files alone
+    def bad(html, word):
+        (r / "b.html").write_text(html, encoding="utf-8")
+        ok(word in fails(r, "proto-save", "--scope", "F1-1", "--kind", "frontend", "--title", "x", "--file", str(r / "b.html")), f"refused: {word}")
+    bad(GOOD_HTML.replace("<script>", '<script src="https://x.test/a.js"></script><script>'), "self-contained")
+    bad(GOOD_HTML.replace("<body>", '<body><iframe src="x"></iframe>'), "self-contained")
+    bad(GOOD_HTML.replace("<script>", "<script>fetch('/x');"), "self-contained")
+    bad(GOOD_HTML.replace('data-go="b"', 'data-go="zz"'), "does not exist")
+    bad(GOOD_HTML.replace('data-page="b" hidden', 'data-page="a"'), "same data-page")
+    bad(GOOD_HTML.replace('<section data-page="b" hidden>Done</section>', ""), "at least 2 pages")
+    bad(GOOD_HTML.replace("<script>", "<i>").replace("</script>", "</i>"), "interactive")
+    bad("<p>not a page</p>", "full document")
+    def badwf(mut, word):
+        w = json.loads(json.dumps(GOOD_WF)); mut(w)
+        (r / "bw.json").write_text(json.dumps(w), encoding="utf-8")
+        ok(word in fails(r, "proto-save", "--scope", "project", "--kind", "backend", "--title", "x", "--file", str(r / "bw.json")), f"refused: {word}")
+    badwf(lambda w: w["edges"].__setitem__(2, {"from": "b", "to": "d"}), "label")
+    badwf(lambda w: w["edges"].__setitem__(2, {"from": "b", "to": "zz", "label": "no"}), "existing steps")
+    badwf(lambda w: w["steps"].__setitem__(3, dict(w["steps"][3], lane="nope")), "not in workflow.lanes")
+    badwf(lambda w: w["steps"].__setitem__(0, dict(w["steps"][0], type="step")), "start")
+    badwf(lambda w: w["steps"].append({"id": "e", "lane": "u", "type": "end", "label": "Island"}), "cannot be reached")
+    badwf(lambda w: w["steps"].append({"id": "a", "lane": "u", "type": "end", "label": "Dup"}), "twice")
+    badwf(lambda w: w["edges"].append({"from": "c", "to": "d"}), "must not have outgoing")
+    ok("kind" in fails(r, "proto-save", "--scope", "F1-1", "--kind", "mobile", "--title", "x", "--file", str(r / "p.html")), "kind must be frontend or backend")
+    eq(sorted(p.name for p in (r / "specs/prototypes").iterdir()), ["F1-1", "project"], "refused saves leave nothing behind")
+    data = json.loads(subprocess.run([PY, "-c", "import sys; sys.path.insert(0, 'pm/lib'); import common, viewdata, json; cx = common.connect(); print(json.dumps(viewdata.build_data(cx)['factory']['code']['proto']))"],
+                                     capture_output=True, text=True, cwd=r, env=dict(os.environ, PM_ROOT=str(r), PYTHONIOENCODING="utf-8")).stdout)
+    eq([(x["scope"], x["kind"]) for x in data], [("project", "backend"), ("F1-1", "frontend")], "the project item comes first")
+    ok("Finished" in data[1]["html"] and data[0]["workflow"]["lanes"][0]["id"] == "u", "the view data carries the files")
+    rc, out = F("parse", "Prototype F1-1\nworkflow project")
+    eq([(o["op"], o["scope"]) for o in out["ops"]], [("factory.proto.request", "F1-1"), ("factory.proto.request", "project")])
+    ok("specs/prototypes" not in (REPO / ".gitignore").read_text(encoding="utf-8"), "prototypes are part of the spec and are committed")
 
 
 def test_t63_code_ops_by_basket_path():
