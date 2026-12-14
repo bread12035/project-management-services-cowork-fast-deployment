@@ -1,4 +1,4 @@
-"""Coding Factory: Code page, Code Review with Eng. and Skills Diagnosis ops.
+"""Software Factory: Code page, Code Review with Eng. and Skills Diagnosis ops.
 
 Code            factory.code.repo.set / code.start / code.verify / code.complete   (cf_code_runs)
 Walkthrough      factory.walkthrough.request / walkthrough.save                      (cf_walkthroughs)
@@ -22,6 +22,7 @@ MIN_COVERAGE = 70                          # percent; applies only when coverage
 DEFAULT_REPO_KEY = "code.default_repo"
 CODE_SKILL = "ryan-coding-skills"
 PR_SKILL = "pr-diff-review"
+DEFAULT_GIT = {"integration_branch": "dev", "release_branch": "main"}   # feature -> dev (after the PR card is approved), dev -> release only when the user asks
 SCOPE_RE = re.compile(r"F\d+(?:-\d+)*")
 
 
@@ -116,15 +117,31 @@ def _inputs(cx, rid, fid):
             "architecture": [r[0] for r in cx.execute("SELECT ref FROM cf_links WHERE req_id=? AND kind='diagram'", (rid,))]}
 
 
+def git_flow():
+    """The branch flow of the project: feature/<id>-<slug> -> integration (dev) -> release (main). Names come from config factory.git."""
+    g = (common.config().get("factory") or {}).get("git") or {}
+    return {"integration": str(g.get("integration_branch") or DEFAULT_GIT["integration_branch"]), "release": str(g.get("release_branch") or DEFAULT_GIT["release_branch"])}
+
+
+def feature_branch(fid, title):
+    slug = re.sub(r"[^a-z0-9]+", "-", str(title).lower()).strip("-")[:30].strip("-")
+    return f"feature/{fid}" + (f"-{slug}" if slug else "")
+
+
 def _code_todo(ctx, run, feat, repo, inputs):
+    gf = git_flow()
+    branch = feature_branch(feat["id"], feat["title"])
     ctx["agent_todo"].append({
-        "op": "factory.code", "run": run, "feature": feat["id"], "title": feat["title"], "repo": repo, "load_skills": [CODE_SKILL],
+        "op": "factory.code", "run": run, "feature": feat["id"], "title": feat["title"], "repo": repo, "load_skills": [CODE_SKILL, PR_SKILL],
+        "git": {"branch": branch, "base": gf["integration"], "integration": gf["integration"], "release": gf["release"]},
         "inputs": inputs,
         "how": f"Check the repo exists. Load {CODE_SKILL} and do stages 3-5 (develop, test, verify) inside the repo for this feature only; "
                "stages 1-2 are already done: build from the Final Spec, the listed acceptance criteria and the architecture. "
                "Write docs/verification.md in the repo, then report with factory.code.verify "
                "(tests passed/failed, coverage, semgrep error/warning or null if not run, security blockers, verification_path). "
-               f"Pass needs: tests failed = 0, semgrep errors = 0, security blockers = 0, coverage >= {MIN_COVERAGE} if reported."})
+               f"Pass needs: tests failed = 0, semgrep errors = 0, security blockers = 0, coverage >= {MIN_COVERAGE} if reported. "
+               f"Git: work on the feature branch {branch}, cut from {gf['integration']}; if {gf['integration']} does not exist yet, ask the user before creating it from {gf['release']} or pushing it. "
+               f"Never commit straight to {gf['integration']} or {gf['release']}. When the verification passes you get a factory.code.pr todo: show the PR job card with {PR_SKILL} and wait for the user's approval before code-complete."})
 
 
 @op("factory.code.start")
@@ -138,7 +155,7 @@ def code_start(cx, o, ctx):
         raise OpError(f"{fid} has sub-features ({', '.join(kids)}); only leaf features can be developed")
     rid = _req_of(cx, fid)
     if rid is None:
-        raise OpError(f"{fid} is not part of a requirement's Feature Map (no Coding Factory requirement owns it)")
+        raise OpError(f"{fid} is not part of a requirement's Feature Map (no Software Factory requirement owns it)")
     pending = [n for (n, st) in cx.execute("SELECT step, status FROM cf_steps WHERE req_id=? ORDER BY step", (rid,)) if st != "done"]
     if pending:
         raise OpError(f"{rid} Step {pending[0]} is not done yet; all of Steps 1-8 must be done before developing its features")
@@ -214,9 +231,11 @@ def code_verify(cx, o, ctx):
         ctx["outputs"].append({"op": "factory.code.verify", "run": run["id"], "passed": True})
         ctx["agent_todo"].append({
             "op": "factory.code.pr", "run": run["id"], "feature": run["feature_id"], "repo": run["repo"], "load_skills": [PR_SKILL],
+            "git": {"from": feature_branch(run["feature_id"], _feature(cx, run["feature_id"])["title"]), "to": git_flow()["integration"], "release": git_flow()["release"]},
             "how": f"Load {PR_SKILL} and show one PR job card for this feature in the chat (one leaf feature = one PR): side-by-side diff, "
                    "a short description, steps diff for backend or page before/after for frontend. Wait for the user to approve; "
-                   "run factory.code.complete only after the approval."})
+                   "run factory.code.complete only after the approval. "
+                   f"The PR goes {feature_branch(run['feature_id'], _feature(cx, run['feature_id'])['title'])} -> {git_flow()['integration']}: after the user approves, merge it into {git_flow()['integration']} and do nothing with {git_flow()['release']}."})
         return [chg(ent, "factory.code.verify", f"verification passed for {run['feature_id']} ({tests['passed']} tests)", "status", "running", "passed")]
     cx.execute("UPDATE cf_code_runs SET results=?, verification_path=? WHERE id=?", (json.dumps(res, ensure_ascii=False), path, run["id"]))
     ctx["outputs"].append({"op": "factory.code.verify", "run": run["id"], "passed": False})
@@ -237,7 +256,30 @@ def code_complete(cx, o, ctx):
             out += ops_task.task_set(cx, {"op": "task.set", "id": tid, "status": "done"}, ctx)
     if _feature(cx, run["feature_id"])["status"] != "done":
         out += ops_feature.feature_set(cx, {"op": "feature.set", "id": run["feature_id"], "status": "done"}, ctx)
+    rid = _req_of(cx, run["feature_id"])
+    leaves = [r[0] for r in cx.execute("SELECT f.id FROM cf_links l JOIN features f ON f.id=l.ref WHERE l.req_id=? AND l.kind='feature' "
+                                       "AND NOT EXISTS (SELECT 1 FROM features c WHERE c.parent_id=f.id)", (rid,))]
+    if leaves and all(_feature(cx, f)["status"] == "done" for f in leaves):
+        gf = git_flow()
+        ctx["agent_todo"].append({"op": "factory.release.ask", "requirement": rid, "git": {"from": gf["integration"], "to": gf["release"]},
+                                  "how": f"Every feature of {rid} is done and merged into {gf['integration']}. Ask the user (one question, recommend waiting if they have not said otherwise) whether to open the "
+                                         f"release PR {gf['integration']} -> {gf['release']} now. Do not open or merge it unless the user says yes. If yes: run factory.release.request."})
     return out
+
+
+@op("factory.release.request", "R")
+def release_request(cx, o, ctx):
+    gf = git_flow()
+    repo = _repo(o, cx)
+    if not repo:
+        _need_repo_todo(ctx, "release", release=True)
+        return []
+    done = [{"id": f["id"], "title": f["title"]} for f in common.fetch(cx, "SELECT id, title FROM features WHERE status='done' AND id NOT IN (SELECT DISTINCT parent_id FROM features WHERE parent_id IS NOT NULL) ORDER BY id")]
+    ctx["agent_todo"].append({"op": "factory.release", "repo": repo, "load_skills": [PR_SKILL], "git": {"from": gf["integration"], "to": gf["release"]}, "features": done,
+                              "how": f"Load {PR_SKILL} and show ONE release PR card {gf['integration']} -> {gf['release']}: the list of features in this release (feature id, AC ids, one sentence, +lines -lines; "
+                                     "no hunks, an expand button per feature), the merged steps diff, and the check evidence. Check first that the two branches exist and that "
+                                     f"{gf['integration']} has commits {gf['release']} does not; if not, tell the user why and stop. Merge only after the user approves the card. This is a release: never force-push, never skip the checks."})
+    return []
 
 
 # ---------- Code Review with Eng. ----------

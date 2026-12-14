@@ -194,7 +194,7 @@ th { text-align: left; font-size: 12px; background: var(--col); padding: 8px 10p
 .drawer footer { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px; border-top: 1px solid var(--border); }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--text); color: var(--bg); padding: 10px 16px; border-radius: 10px; font-size: 13px; z-index: 60; max-width: 90vw; }
 
-/* ---------- Coding Factory: progress stepper and step boxes (tokens only) ---------- */
+/* ---------- Software Factory: progress stepper and step boxes (tokens only) ---------- */
 .fstep { background: var(--card); border: 1px solid var(--border); border-radius: 14px; padding: 12px 16px 10px; display: flex; flex-direction: column; gap: 8px; flex: 0 0 auto; }
 .fstep.sticky { position: sticky; top: 0; z-index: 5; box-shadow: 0 8px 14px -12px var(--text); }
 .fs-h { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font-size: 13px; } .fs-t { font-weight: 600; }
@@ -280,6 +280,21 @@ details > summary { cursor: pointer; margin: 6px 0; }
 .cgnode[aria-pressed="true"] { border-color: var(--accent); box-shadow: 0 0 0 3px var(--ring); }
 .cgkey { display: inline-block; width: 22px; height: 0; border-top: 2px solid var(--border-2); margin: 0 4px 0 12px; } .cgkey.out { border-color: var(--accent); }
 .linkbtn { background: none; border: 0; padding: 0; color: var(--accent-text); cursor: pointer; text-align: left; text-decoration: underline; }
+/* ---------- Prototype & Workflow ---------- */
+.proto-frame { width: 100%; height: 540px; border: 1px solid var(--border-2); border-radius: 10px; background: var(--card); }
+.wf-wrap { border: 1px solid var(--border); border-radius: 10px; background: var(--bg); }
+.wf-svg { display: block; font: 12px var(--sans); }
+.wf-lane0 { fill: var(--bg); } .wf-lane1 { fill: var(--panel); }
+.wf-lname { fill: var(--text-3); font-weight: 600; font-size: 11px; }
+.wf-edge { fill: none; stroke: var(--text-3); stroke-width: 1.4; } .wf-back { stroke-dasharray: 5 4; }
+.wf-arrow { fill: var(--text-3); }
+.wf-elabel { fill: var(--text-2); font-size: 11px; paint-order: stroke; stroke: var(--bg); stroke-width: 4px; }
+.wf-node rect, .wf-node polygon { fill: var(--card); stroke: var(--border-2); stroke-width: 1.4; } .wf-node line { stroke: var(--border-2); stroke-width: 1.4; }
+.wf-node text { fill: var(--text); }
+.wf-start rect, .wf-end rect { fill: var(--accent-soft); stroke: var(--accent); }
+.wf-decision polygon { fill: var(--warn-bg); stroke: var(--warn-fg); } .wf-decision text { font-size: 11px; }
+.wf-store rect { fill: var(--info-bg); stroke: var(--info-fg); }
+.wf-external rect { fill: var(--col); stroke-dasharray: 4 3; }
 /* ===== PALETTE-CLASSES START (fixed palette: chips, statuses, diagram kinds. Components must not hold color codes; use the tokens above) ===== */
 .chip-green { background: #DDF1EE; color: #0B5B54; } .chip-blue { background: #E6EDF5; color: #28508A; } .chip-amber { background: #FFF0D9; color: #7A4300; }
 .chip-gray { background: #ECE9DF; color: #3D3D3A; } .chip-purple { background: #F1E7FF; color: #5B21B6; } .chip-pink { background: #FCE4EC; color: #9D174D; } .chip-terra { background: #F6E4DB; color: #8A3A1E; }

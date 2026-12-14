@@ -19,7 +19,7 @@ python pm/skills/pm-feature/scripts/feature.py remove F1-3 --confirm
 ```
 
 ## Rules
-- Features normally arrive from Step 7 of the Coding Factory (`factory.map.set`). Add by hand only for something outside a requirement.
+- Features normally arrive from Step 7 of the Software Factory (`factory.map.set`). Add by hand only for something outside a requirement.
 - Status: `todo`, `draft` (planned, not built), `doing`, `review`, `done`.
 - Removing needs `--confirm` and is refused while sub-features or dependents exist.
 - Moving a feature under its own descendant is rejected.

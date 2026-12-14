@@ -1,5 +1,5 @@
 {
-  "db": "coding_factory.db",
+  "db": "software_factory.db",
   "project_name": "實作優化",
   "holidays": [],
   "backup_keep": 10,
@@ -11,7 +11,12 @@
     "right": "open"
   },
   "factory": {
-    "header_prefix": "Coding Factory",
+    "header_prefix": "Software Factory",
+    "git": {
+      "integration_branch": "dev",
+      "release_branch": "main",
+      "project_branch_prefix": "project-"
+    },
     "phase": "spec",
     "max_criteria": 20,
     "skill_catalog": [
@@ -53,7 +58,7 @@
       {
         "name": "code-sanity-security-check",
         "label": "code-sanity-security-check",
-        "desc": "Grills each completion criterion, generates tests, runs Semgrep and a security review"
+        "desc": "Grills each completion criterion (saved to security_scan.md), generates tests, runs lint (Ruff first, Semgrep only when Ruff cannot cover a pattern) and a security review"
       }
     ],
     "step_skills": {
@@ -82,12 +87,12 @@
       ]
     },
     "first_requirement": {
-      "title": "優化 Coding Factory",
+      "title": "優化 Software Factory",
       "body": ""
     },
     "artifact": {
       "slug": "470613e0-1698-4ca9-802f-d213b59aa6d2",
-      "title": "Coding Factory: 實作優化"
+      "title": "Software Factory: 實作優化"
     }
   }
 }

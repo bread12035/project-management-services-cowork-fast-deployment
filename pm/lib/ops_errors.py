@@ -1,4 +1,4 @@
-"""Coding Factory: Error Analysis ops for Debug with Log (cf_debug_logs) and Comparison Test (cf_comparisons).
+"""Software Factory: Error Analysis ops for Debug with Log (cf_debug_logs) and Comparison Test (cf_comparisons).
 (The Red Team card has its own ops in ops_redteam.py.)
 
   factory.debuglog.request   (W+R) store a pasted log (specs/debug/<id>/log.txt) and ask Claude to find the cause in the repo

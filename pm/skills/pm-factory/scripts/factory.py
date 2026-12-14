@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""factory.py: the Coding Factory flow (requirement -> ... -> Job Cards). Every write command is a batch of one op, written to the .db through ops.apply_batch.
+"""factory.py: the Software Factory flow (requirement -> ... -> Job Cards). Every write command is a batch of one op, written to the .db through ops.apply_batch.
 
   status [--req R-1]                         progress overview (read-only)
   context --req R-1 --step 4                 the material for this step (Markdown, read-only)
@@ -22,6 +22,9 @@
   walkthrough-save --scope S --file F.md [--repo X] [--repo-commit SHA] [--force]
   codegraph-request [--repo X]                     ask for the code map of the repo (understand-codebase skill; agent_todo)
   codegraph-save --file code-graph.json [--repo X]     record the code map (specs/codegraph/code-graph.json)
+  release-request [--repo X]                     ask for the release PR card integration branch (dev) -> release branch (main); only when the user asks or says yes to the question (agent_todo)
+  proto-request --scope F1-2|project [--kind frontend|backend]   ask for the prototype (front end) or the business-process flowchart (back end) shown above the Feature Map (agent_todo)
+  proto-save --scope S --kind frontend --title T --file prototype.html [--summary S]   |   --kind backend --file workflow.json   record it (specs/prototypes/<scope>/<kind>/)
   pack-request [--project DIR]                           ask Claude to pack the codebase with the pack-deploy-to-onprem skill (agent_todo)
   pack-save --name N --package N-package.md --expand expand_deploy.py [--meta summary.json]   record the two output files (shown on the Handoff page)
   debuglog-request --file LOG.txt [--repo X] [--title T]   store a pasted log and ask Claude for the cause (agent_todo)
@@ -110,6 +113,10 @@ def parse_text(text):
             ops.append({"op": "factory.code.repo.set", "repo": m.group(1).strip()})
         elif m := re.fullmatch(r"(?:\u5c0e\u8b80|walkthrough)\s+(f\d+(?:-\d+)*|project)", low):
             ops.append({"op": "factory.walkthrough.request", "scope": m.group(1) if m.group(1) == "project" else m.group(1).upper()})
+        elif re.fullmatch(r"(?:release|release pr|release dev to (?:main|master)|\u767c\u5e03|\u4e0a\u7dda)", low):
+            ops.append({"op": "factory.release.request"})
+        elif m := re.fullmatch(r"(?:prototype|\u539f\u578b|workflow|\u6d41\u7a0b\u5716)\s+(f\d+(?:-\d+)*|project)", low):
+            ops.append({"op": "factory.proto.request", "scope": m.group(1) if m.group(1) == "project" else m.group(1).upper()})
         elif re.fullmatch(r"(?:pack(?: the)?(?: codebase| project)?(?: for| to)?(?: on-?prem(?:ises)?)?|handoff|\u6253\u5305(?:\u5230\u5167\u7db2)?)", low):
             ops.append({"op": "factory.pack.request"})
         elif re.fullmatch(r"(?:comparison[ -]test|a/?b[ -]comparison|\u6bd4\u8f03\u6e2c\u8a66)", low):
@@ -185,6 +192,9 @@ def main(argv=None):
     P("code-complete", "--feature", ("--run", {"type": int}))
     P("walkthrough-request", ("--scope", {"required": True}), "--repo")
     P("walkthrough-save", ("--scope", {"required": True}), ("--file", {"required": True}), "--repo", "--repo-commit", ("--force", {"action": "store_true"}))
+    P("release-request", "--repo")
+    P("proto-request", ("--scope", {"required": True}), "--kind")
+    P("proto-save", ("--scope", {"required": True}), ("--kind", {"required": True}), ("--title", {"required": True}), ("--file", {"required": True}), "--summary")
     P("pack-request", "--project")
     P("pack-save", ("--name", {"required": True}), ("--package", {"required": True}), ("--expand", {"required": True}), "--meta")
     P("debuglog-request", ("--file", {"required": True}), "--repo", "--title")
@@ -326,6 +336,16 @@ def main(argv=None):
                 o[k] = v
         if a.force:
             o["force"] = True
+    elif c == "release-request":
+        o = {"op": "factory.release.request", **({"repo": a.repo} if a.repo else {})}
+    elif c == "proto-request":
+        o = {"op": "factory.proto.request", "scope": a.scope, **({"kind": a.kind} if a.kind else {})}
+    elif c == "proto-save":
+        o = {"op": "factory.proto.save", "scope": a.scope, "kind": a.kind, "title": a.title, **({"summary": a.summary} if a.summary else {})}
+        if a.kind == "backend":
+            o["workflow"] = _read_json(a.file)
+        else:
+            o["html"] = _read_text(a.file)
     elif c == "pack-request":
         o = {"op": "factory.pack.request", **({"project": a.project} if a.project else {})}
     elif c == "pack-save":

@@ -8,7 +8,7 @@
   parse "T-105 delay 3 days"         text shortcut -> ops JSON (parse only, writes nothing)
   task add|set|shift|remove ...      single-op wrappers
   dep add|remove TASK AFTER
-  snapshot --json                    for build_view / report (read-only)
+  snapshot --json                    for build_html / report (read-only)
   export-items --to code --feature F1-3 | --task T-105 --kinds spec,features,tasks --out FILE
   backup
 Exit codes: 0 ok, 1 validation failure, 2 system error.

@@ -9,8 +9,8 @@
   "importRoots": [
    "."
   ],
-  "description": "A Python and SQLite project-management service run from chat (Claude Cowork / Claude Code). Tasks, a Feature Map, architecture and the Coding Factory flow live in one .db; every change goes through one op registry, and a single read-only HTML view shows the result.",
-  "howToStart": "1) Read PM_AGENT.md and instruction.md for the workflow. 2) Read pm/lib/common.py to see how a CLI finds the db. 3) Follow one write end to end: crud.py main -> common.cli_op -> ops.apply_batch -> one ops_*.py handler. 4) Then read viewdata.py and build_view.py to see how the view is made. 5) Skip ops_factory.py and run_all.py until you need a specific op or test.",
+  "description": "A Python and SQLite project-management service run from chat (Claude Cowork / Claude Code). Tasks, a Feature Map, architecture and the Software Factory flow live in one .db; every change goes through one op registry, and a single read-only HTML view shows the result.",
+  "howToStart": "1) Read PM_AGENT.md and instruction.md for the workflow. 2) Read pm/lib/common.py to see how a CLI finds the db. 3) Follow one write end to end: crud.py main -> common.cli_op -> ops.apply_batch -> one ops_*.py handler. 4) Then read viewdata.py and build_html.py to see how the view is made. 5) Skip ops_factory.py and run_all.py until you need a specific op or test.",
   "architecture": "CLI scripts in pm/skills/*/scripts are thin: they build ops and call common.run_ops. ops.py applies batches atomically and idempotently, and the ops_*.py modules register the handlers. Read-only modules (viewdata, factorycore, reportcore, handoff_export) turn db rows into view data, reports and handoff items. handoff.py and hash.py are deliberately standalone."
  },
  "nodes": [
@@ -313,11 +313,11 @@
    "role": "core",
    "layer": "read",
    "complexity": "moderate",
-   "summary": "Read-only helpers for the Coding Factory: builds the factory part of the view data (steps, Q&A, criteria, runs, walkthroughs, red-team runs, diagnoses) and the Markdown that `factory.py status/context` prints.",
+   "summary": "Read-only helpers for the Software Factory: builds the factory part of the view data (steps, Q&A, criteria, runs, walkthroughs, red-team runs, diagnoses) and the Markdown that `factory.py status/context` prints.",
    "tags": [
     "read-only",
     "view-data",
-    "coding-factory"
+    "software-factory"
    ],
    "howToRead": {
     "startAt": "Start at build() (line 118): it assembles the whole `factory` block; code_data() (line 53) is the part for the Code, Code Review with Eng. and Red Team pages.",
@@ -1087,7 +1087,7 @@
    "complexity": "complex",
    "summary": "Ops for the Code page, Code Review with Eng. and Skills Diagnosis: sets the repo, starts/verifies/completes a feature run, and records walkthrough requests and saved manuals.",
    "tags": [
-    "coding-factory",
+    "software-factory",
     "code-run",
     "walkthrough"
    ],
@@ -1337,9 +1337,9 @@
    "role": "core",
    "layer": "ops",
    "complexity": "complex",
-   "summary": "Coding Factory core ops: requirements (R-n), the 8-step flow, Q&A, acceptance criteria, doc review findings, approvals, Feature Map / Architecture / Job Card generation. Largest file in the repo.",
+   "summary": "Software Factory core ops: requirements (R-n), the 8-step flow, Q&A, acceptance criteria, doc review findings, approvals, Feature Map / Architecture / Job Card generation. Largest file in the repo.",
    "tags": [
-    "coding-factory",
+    "software-factory",
     "steps",
     "approval",
     "documents"
@@ -2102,7 +2102,7 @@
    "complexity": "moderate",
    "summary": "Red Team & Error Analysis ops: request a run (asks for a repo when none), save a report with the self-reported test results, and record re-runs.",
    "tags": [
-    "coding-factory",
+    "software-factory",
     "red-team",
     "self-reported"
    ],
@@ -2971,7 +2971,7 @@
    "role": "entry",
    "layer": "entry",
    "complexity": "moderate",
-   "summary": "CLI that creates or upgrades the SQLite database from schema.sql: empty, --sample, --factory (Coding Factory seed) or --migrate (additive upgrade to schema v5).",
+   "summary": "CLI that creates or upgrades the SQLite database from schema.sql: empty, --sample, --factory (Software Factory seed) or --migrate (additive upgrade to schema v5).",
    "tags": [
     "cli",
     "schema",
@@ -3000,7 +3000,7 @@
        "cx",
        "cfg"
       ],
-      "doc": "Coding Factory starting data. Calls the op function directly (not through apply_batch), so rev and events are untouched."
+      "doc": "Software Factory starting data. Calls the op function directly (not through apply_batch), so rev and events are untouched."
      },
      {
       "name": "rebuild_legacy_tasks",
@@ -3065,10 +3065,10 @@
    "role": "entry",
    "layer": "entry",
    "complexity": "complex",
-   "summary": "CLI for the Coding Factory chat flow: status, context, req/step/Q&A/criteria/review/approval commands, Code, walkthrough, red-team and skill-diagnosis commands, plus text shortcuts.",
+   "summary": "CLI for the Software Factory chat flow: status, context, req/step/Q&A/criteria/review/approval commands, Code, walkthrough, red-team and skill-diagnosis commands, plus text shortcuts.",
    "tags": [
     "cli",
-    "coding-factory",
+    "software-factory",
     "shortcuts"
    ],
    "howToRead": {
@@ -3713,12 +3713,12 @@
    "parseError": null
   },
   {
-   "id": "file:pm/skills/pm-view/scripts/build_view.py",
+   "id": "file:pm/skills/pm-view/scripts/build_html.py",
    "type": "file",
-   "path": "pm/skills/pm-view/scripts/build_view.py",
-   "name": "build_view.py",
+   "path": "pm/skills/pm-view/scripts/build_html.py",
+   "name": "build_html.py",
    "package": "pm/skills/pm-view/scripts",
-   "module": "pm.skills.pm-view.scripts.build_view",
+   "module": "pm.skills.pm-view.scripts.build_html",
    "lines": 71,
    "hash": "40b00a670842",
    "role": "entry",
@@ -3836,7 +3836,7 @@
       "line": 43,
       "async": false,
       "args": [],
-      "doc": "Coding Factory: the real setup (coding_factory.db), only the first requirement, all 8 steps not done yet."
+      "doc": "Software Factory: the real setup (software_factory.db), only the first requirement, all 8 steps not done yet."
      },
      {
       "name": "run",
@@ -3884,7 +3884,7 @@
       "args": [
        "root"
       ],
-      "doc": "The full data of the view (build_view.py --data, read-only)."
+      "doc": "The full data of the view (build_html.py --data, read-only)."
      },
      {
       "name": "rev",
@@ -4208,7 +4208,7 @@
       "line": 560,
       "async": false,
       "args": [],
-      "doc": "project_A.db is sample data and stays at rev 0 in version control; coding_factory.db is the live project database, only "
+      "doc": "project_A.db is sample data and stays at rev 0 in version control; software_factory.db is the live project database, only "
      },
      {
       "name": "test_t45_english_only_and_no_removed_features",
@@ -4367,7 +4367,7 @@
       "args": [
        "finish"
       ],
-      "doc": "A Coding Factory db that went through Steps 1-8 (Step 8 left open when finish=False). Feature ids: F1 > F1-1, and F2 whi"
+      "doc": "A Software Factory db that went through Steps 1-8 (Step 8 left open when finish=False). Feature ids: F1 > F1-1, and F2 whi"
      },
      {
       "name": "_db",
@@ -5199,7 +5199,7 @@
    "resolution": "suffix"
   },
   {
-   "source": "file:pm/skills/pm-view/scripts/build_view.py",
+   "source": "file:pm/skills/pm-view/scripts/build_html.py",
    "target": "file:pm/lib/common.py",
    "type": "imports",
    "names": [],
@@ -5211,7 +5211,7 @@
    "resolution": "suffix"
   },
   {
-   "source": "file:pm/skills/pm-view/scripts/build_view.py",
+   "source": "file:pm/skills/pm-view/scripts/build_html.py",
    "target": "file:pm/lib/viewdata.py",
    "type": "imports",
    "names": [],
@@ -5239,7 +5239,7 @@
     "file:pm/skills/pm-handoff/scripts/hash.py",
     "file:pm/skills/pm-report/scripts/report.py",
     "file:pm/skills/pm-spec/scripts/spec.py",
-    "file:pm/skills/pm-view/scripts/build_view.py"
+    "file:pm/skills/pm-view/scripts/build_html.py"
    ]
   },
   {
@@ -5320,7 +5320,7 @@
   },
   {
    "order": 4,
-   "title": "Coding Factory flow",
+   "title": "Software Factory flow",
    "description": "The 8-step flow, then the Code, walkthrough and red-team ops built on it.",
    "nodeIds": [
     "file:pm/skills/pm-factory/scripts/factory.py",
@@ -5337,7 +5337,7 @@
     "file:pm/lib/viewdata.py",
     "file:pm/lib/factorycore.py",
     "file:pm/lib/reportcore.py",
-    "file:pm/skills/pm-view/scripts/build_view.py"
+    "file:pm/skills/pm-view/scripts/build_html.py"
    ]
   },
   {
@@ -5364,7 +5364,7 @@
     "file:pm/skills/pm-handoff/scripts/handoff.py",
     "file:pm/skills/pm-report/scripts/report.py",
     "file:pm/skills/pm-spec/scripts/spec.py",
-    "file:pm/skills/pm-view/scripts/build_view.py"
+    "file:pm/skills/pm-view/scripts/build_html.py"
    ]
   },
   {
@@ -5433,7 +5433,7 @@
     "file:pm/skills/pm-handoff/scripts/handoff.py",
     "file:pm/skills/pm-report/scripts/report.py",
     "file:pm/skills/pm-spec/scripts/spec.py",
-    "file:pm/skills/pm-view/scripts/build_view.py",
+    "file:pm/skills/pm-view/scripts/build_html.py",
     "file:pm/tests/run_all.py"
    ]
   },
@@ -5459,7 +5459,7 @@
     "file:pm/skills/pm-handoff/scripts/handoff.py",
     "file:pm/skills/pm-report/scripts/report.py",
     "file:pm/skills/pm-spec/scripts/spec.py",
-    "file:pm/skills/pm-view/scripts/build_view.py",
+    "file:pm/skills/pm-view/scripts/build_html.py",
     "file:pm/tests/run_all.py"
    ]
   },
@@ -5541,7 +5541,7 @@
     "file:pm/skills/pm-handoff/scripts/hash.py",
     "file:pm/skills/pm-report/scripts/report.py",
     "file:pm/skills/pm-spec/scripts/spec.py",
-    "file:pm/skills/pm-view/scripts/build_view.py",
+    "file:pm/skills/pm-view/scripts/build_html.py",
     "file:pm/tests/run_all.py"
    ]
   },
@@ -5612,7 +5612,7 @@
    ]
   },
   {
-   "id": "file:pm/skills/pm-view/scripts/build_view.py",
+   "id": "file:pm/skills/pm-view/scripts/build_html.py",
    "why": [
     "main-guard",
     "cli:argparse",

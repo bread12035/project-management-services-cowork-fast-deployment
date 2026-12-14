@@ -19,7 +19,7 @@ PY = sys.executable
 SK = "pm/skills"
 CLI = {"crud": f"{SK}/pm-crud/scripts/crud.py", "feature": f"{SK}/pm-feature/scripts/feature.py", "request": f"{SK}/pm-request/scripts/request.py",
        "spec": f"{SK}/pm-spec/scripts/spec.py", "arch": f"{SK}/pm-arch/scripts/arch.py",
-       "report": f"{SK}/pm-report/scripts/report.py", "view": f"{SK}/pm-view/scripts/build_view.py", "init": f"{SK}/pm-db/scripts/init_db.py",
+       "report": f"{SK}/pm-report/scripts/report.py", "view": f"{SK}/pm-view/scripts/build_html.py", "init": f"{SK}/pm-db/scripts/init_db.py",
        "ho": f"{SK}/pm-handoff/scripts/handoff.py", "hash": f"{SK}/pm-handoff/scripts/hash.py",
        "fac": f"{SK}/pm-factory/scripts/factory.py"}
 TMP = []
@@ -34,22 +34,22 @@ def fresh():
     cfg = json.loads((root / "pm/config.json").read_text(encoding="utf-8"))      # the sample data (project "Order Notification Service") lives in project_A.db
     cfg.update(db="project_A.db", project_name="Order Notification Service")
     (root / "pm/config.json").write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
-    for f in ("project_A.db", "coding_factory.db"):
+    for f in ("project_A.db", "software_factory.db"):
         (root / f).unlink(missing_ok=True)
     run("init", root, "--sample")
     return root
 
 
 def fresh_factory():
-    """Coding Factory: the real setup (coding_factory.db), only the first requirement, all 8 steps not done yet."""
+    """Software Factory: the real setup (software_factory.db), only the first requirement, all 8 steps not done yet."""
     d = Path(tempfile.mkdtemp(prefix="pmtest-"))
     TMP.append(d)
     shutil.copytree(REPO, d / "r", ignore=shutil.ignore_patterns(".git", "backups", "dist", "__pycache__", "factory"))
     root = d / "r"
     shutil.rmtree(root / "specs" / "factory", ignore_errors=True)
-    for d in ("walkthroughs", "skill-diagnoses", "red-team", "codegraph", "debug", "comparisons", "pack"):                              # generated output of the live project, not part of a fresh one
+    for d in ("walkthroughs", "skill-diagnoses", "red-team", "codegraph", "debug", "comparisons", "pack", "prototypes"):                              # generated output of the live project, not part of a fresh one
         shutil.rmtree(root / "specs" / d, ignore_errors=True)
-    (root / "coding_factory.db").unlink(missing_ok=True)
+    (root / "software_factory.db").unlink(missing_ok=True)
     rc, out, err = run("init", root, "--factory")
     assert rc == 0, out + err
     return root
@@ -78,7 +78,7 @@ def tasks(root):
 
 
 def data(root):
-    """The full data of the view (build_view.py --data, read-only)."""
+    """The full data of the view (build_html.py --data, read-only)."""
     return j("view", root, "--data")[1]
 
 
@@ -558,14 +558,14 @@ def test_t42_skills_have_frontmatter():
     ok(not ({"pm-request", "pm-sdd", "pm-dag", "pm-dream"} & set(names)), "removed skills must not come back")
 
 def test_t43_committed_db_is_clean():
-    """project_A.db is sample data and stays at rev 0 in version control; coding_factory.db is the live project database, only check that R-1 is still there."""
+    """project_A.db is sample data and stays at rev 0 in version control; software_factory.db is the live project database, only check that R-1 is still there."""
     import sqlite3
     cx = sqlite3.connect(f"file:{REPO / 'project_A.db'}?mode=ro", uri=True)
     try:
         eq(int(cx.execute("SELECT value FROM meta WHERE key='rev'").fetchone()[0]), 0, "project_A.db in version control should be rev 0 (clean)")
     finally:
         cx.close()
-    cx = sqlite3.connect(f"file:{REPO / 'coding_factory.db'}?mode=ro", uri=True)
+    cx = sqlite3.connect(f"file:{REPO / 'software_factory.db'}?mode=ro", uri=True)
     try:
         ok(("R-1", CFG["factory"]["first_requirement"]["title"]) in [tuple(r) for r in cx.execute("SELECT id, title FROM cf_requirements")], "seed requirement R-1 exists")
         eq(cx.execute("SELECT COUNT(*) FROM cf_steps WHERE req_id='R-1'").fetchone()[0], 8, "R-1 has 8 steps")
@@ -691,7 +691,7 @@ def test_t44b_view_interaction():
     eq(errs, [], "the page must have no JS errors")
 
 
-# ================= T50-T58: the Coding Factory flow =================
+# ================= T50-T58: the Software Factory flow =================
 def fj(root, *args, stdin=None, today="2026-12-09"):
     return j("fac", root, *args, stdin=stdin, today=today)
 
@@ -713,7 +713,7 @@ def fails(root, *args, stdin=None, today="2026-12-09"):
 def test_t50_factory_seed():
     import sqlite3
     r = fresh_factory()
-    cx = sqlite3.connect(r / "coding_factory.db")
+    cx = sqlite3.connect(r / "software_factory.db")
     eq(cx.execute("SELECT value FROM meta WHERE key='rev'").fetchone()[0], "0")
     eq(cx.execute("SELECT value FROM meta WHERE key='schema_version'").fetchone()[0], "6")
     eq(cx.execute("SELECT value FROM meta WHERE key='project_name'").fetchone()[0], CFG["project_name"])
@@ -738,7 +738,7 @@ def _flow_to_step(r, upto):
     """Walk the requirement through the chat path (CLI) up to just before Step upto starts. Returns None."""
     F = lambda *a, **k: fj(r, *a, **k)[1]
     if upto > 1:
-        F("start", "--step", "1"); F("save", "--step", "1", "--text", "Optimize Coding Factory: test requirement"); F("done", "--step", "1")
+        F("start", "--step", "1"); F("save", "--step", "1", "--text", "Optimize Software Factory: test requirement"); F("done", "--step", "1")
     if upto > 2:
         F("start", "--step", "2"); F("ask", "--question", "Which part hurts most?", "--recommend", "Spec review")
         F("answer", "--seq", "1", "--answer", "Spec review"); F("done", "--step", "2")
@@ -757,8 +757,8 @@ def _flow_to_step(r, upto):
 
 MAP = {"features": [{"key": "a", "title": "Job Card list", "summary": "List the job cards", "ac": ["AC-1"]},
                     {"key": "b", "title": "Performance", "parent": "a", "ac": ["AC-2"]}]}
-ARCH = {"diagram": {"title": "Coding Factory architecture", "skill": "diagram-design"},
-        "nodes": [{"id": 1, "name": "Cowork", "kind": "self", "col": 0}, {"id": 2, "name": "coding_factory.db", "kind": "infra", "col": 1}],
+ARCH = {"diagram": {"title": "Software Factory architecture", "skill": "diagram-design"},
+        "nodes": [{"id": 1, "name": "Cowork", "kind": "self", "col": 0}, {"id": 2, "name": "software_factory.db", "kind": "infra", "col": 1}],
         "edges": [{"src": 1, "dst": 2, "label": "ops"}], "assess": [{"feature": "a", "verdict": "ok", "rationale": "good enough", "nodes": ["1"]}]}
 JOBS = {"cards": [
     {"key": "j1", "title": "Create the schema", "stage": "Build", "skill": "ryan-coding-skills", "workdays": 2, "features": ["a"], "ac": ["AC-1"]},
@@ -776,7 +776,7 @@ def test_t51_factory_full_flow():
     rc, out = F("start", "--step", "1")
     eq(out["agent_todo"][0]["load_skills"], [], "Step 1 loads no skills")
     ok("requirement text" in fails(r, "done", "--step", "1"), "cannot finish without requirement text")
-    F("save", "--step", "1", "--text", "Optimize Coding Factory: test requirement")
+    F("save", "--step", "1", "--text", "Optimize Software Factory: test requirement")
     ok((r / "specs/factory/R-1/01-requirement.md").read_text(encoding="utf-8").startswith("Optimize"), "the text is written to the file")
     F("done", "--step", "1")
     # --- Step 2 grill ---
@@ -802,7 +802,7 @@ def test_t51_factory_full_flow():
     F("start", "--step", "4")
     ctx = subprocess.run([PY, str(r / CLI["fac"]), "context", "--step", "4"], capture_output=True, text=True, cwd=r,
                          env=dict(os.environ, PM_ROOT=str(r), PM_TODAY="2026-12-09", PYTHONIOENCODING="utf-8")).stdout
-    for needle in ("Optimize Coding Factory: test requirement", "Spec review", "AC-1", "AC-3"):
+    for needle in ("Optimize Software Factory: test requirement", "Spec review", "AC-1", "AC-3"):
         ok(needle in ctx, f"the Step 4 material must include {needle}")
     F("save", "--step", "4", "--text", "# Spec v1\nAC-1 AC-3"); F("done", "--step", "4")
     F("start", "--step", "5")
@@ -824,7 +824,7 @@ def test_t51_factory_full_flow():
     ok("approve" in fails(r, "done", "--step", "6"), "Step 6 can only be finished by Approve")
     rc, out = F("approve", "--gate", "spec")
     eq((st(r, 6), st(r, 7)), ("done", "doing"), "after Approve Step 6 is done and Step 7 starts by itself")
-    cx = sqlite3.connect(r / "coding_factory.db")
+    cx = sqlite3.connect(r / "software_factory.db")
     eq(cx.execute("SELECT status FROM specs WHERE id='factory-R-1'").fetchone()[0], "active", "the spec is registered as approved")
     # --- Step 7 ---
     ok("Feature Map" in fails(r, "approve", "--gate", "design"), "cannot approve without a Feature Map")
@@ -878,7 +878,7 @@ def test_t52_factory_stale_replace_cap():
     ok("replace" in fails(r, "jobs-set", "--file", str(r / "jobs.json")), "existing Job Cards need --replace")
     F("jobs-set", "--file", str(r / "jobs.json"), "--replace")
     import sqlite3
-    cx = sqlite3.connect(r / "coding_factory.db")
+    cx = sqlite3.connect(r / "software_factory.db")
     eq(cx.execute("SELECT COUNT(*) FROM tasks").fetchone()[0], 3, "replace leaves no old cards behind")
     F("done", "--step", "8")
     # an upstream change makes later steps stale
@@ -962,14 +962,14 @@ def test_t54_factory_parse_shortcuts():
 def test_t55_factory_view_data_and_header():
     r = fresh_factory()
     d = data(r)
-    eq(d["project"], CFG["project_name"]); eq(d["db_name"], "coding_factory.db")
+    eq(d["project"], CFG["project_name"]); eq(d["db_name"], "software_factory.db")
     f = d["factory"]
-    eq((f["meta"]["header_prefix"], f["meta"]["phase"]), ("Coding Factory", "spec"))
+    eq((f["meta"]["header_prefix"], f["meta"]["phase"]), ("Software Factory", "spec"))
     eq([s["title"] for s in f["meta"]["steps"]], ["Requirement Input", "Grill-me", "Acceptance Criteria", "Spec", "Doc Review", "Final Spec", "Architecture + Feature Map", "Job Cards + Timeline"])
     ok({c["name"] for c in f["meta"]["skill_catalog"]} >= {"grill-me", "set-acceptance-criteria", "elephant-goldfish-doc-reviewer", "plan-system-design"}, "skill catalog")
     eq([s["status"] for s in f["requirements"][0]["steps"]], ["todo"] * 8)
     js = (REPO / SK / "pm-view/assets/app.js").read_text(encoding="utf-8")
-    ok('": Project "' in js and 'FM.phase' in js, "header format: Coding Factory: Project XXX, spec")
+    ok('": Project "' in js and 'FM.phase' in js, "header format: Software Factory: Project XXX, spec")
     ok("Requirement Clarification" in js and "Request & Design" not in js, "the page is named Requirement Clarification")
     ok("stepperHtml() +" in js, "the stepper sits at the top of the centre column on every page")
     # an old database without cf_* tables must still open
@@ -1007,7 +1007,7 @@ REMOVED_TABLES = {"feature_edges", "dag_commits", "dag_commit_nodes", "sdd_sessi
 def test_t46_new_database_has_no_removed_tables():
     import sqlite3
     for r in (fresh(), fresh_factory()):
-        db = "project_A.db" if (r / "project_A.db").exists() else "coding_factory.db"
+        db = "project_A.db" if (r / "project_A.db").exists() else "software_factory.db"
         cx = sqlite3.connect(r / db)
         names = {x[0] for x in cx.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         ok(not (names & REMOVED_TABLES), f"{db} must not contain removed tables: {sorted(names & REMOVED_TABLES)}")
@@ -1047,7 +1047,7 @@ CREATE TABLE cf_qa (req_id TEXT NOT NULL REFERENCES cf_requirements(id) ON DELET
 def test_t47_migration_keeps_data_and_converts_the_feature_model():
     import sqlite3
     r = fresh_factory()
-    db = r / "coding_factory.db"
+    db = r / "software_factory.db"
     db.unlink()
     cx = sqlite3.connect(db)
     cx.executescript(LEGACY_SQL)
@@ -1100,7 +1100,7 @@ CODE_JOBS = {"cards": [
 
 
 def built_factory(finish=True):
-    """A Coding Factory db that went through Steps 1-8 (Step 8 left open when finish=False). Feature ids: F1 > F1-1, and F2 which needs F1-1."""
+    """A Software Factory db that went through Steps 1-8 (Step 8 left open when finish=False). Feature ids: F1 > F1-1, and F2 which needs F1-1."""
     r = fresh_factory()
     _flow_to_step(r, 7)
     F = lambda *a, **k: fj(r, *a, **k)
@@ -1116,7 +1116,7 @@ def built_factory(finish=True):
 
 def _db(r, sql, *args):
     import sqlite3
-    cx = sqlite3.connect(r / "coding_factory.db")
+    cx = sqlite3.connect(r / "software_factory.db")
     try:
         return cx.execute(sql, args).fetchall()
     finally:
@@ -1152,13 +1152,15 @@ def test_t60_code_ops():
     rc, out = F("code-start", "--feature", "F1-1")
     run1 = out["outputs"][0]["run"]
     todo = out["agent_todo"][0]
-    eq((todo["op"], todo["load_skills"], todo["repo"], todo["feature"]), ("factory.code", ["ryan-coding-skills"], "/work/repo", "F1-1"))
+    eq((todo["op"], todo["load_skills"], todo["repo"], todo["feature"]), ("factory.code", ["ryan-coding-skills", "pr-diff-review"], "/work/repo", "F1-1"))
+    eq((todo["git"]["branch"].startswith("feature/F1-1"), todo["git"]["base"], todo["git"]["release"]), (True, "dev", "main"), "development happens on a feature branch cut from dev")
+    ok("Never commit straight to dev or main" in todo["how"], "the start todo forbids committing on dev or main")
     ok(todo["inputs"]["final_spec"].endswith("06-final-spec.md") and todo["inputs"]["ac"] == ["AC-2"] and todo["inputs"]["job_cards"], "the agent gets the spec, the AC and the job cards")
     eq(_db(r, "SELECT status FROM features WHERE id='F1-1'")[0][0], "doing", "the feature is doing while a run is running")
     # resume = same run
     rc, out = F("code-start", "--feature", "F1-1")
     eq((out["outputs"][0]["run"], out["outputs"][0]["resumed"], _db(r, "SELECT COUNT(*) FROM cf_code_runs")[0][0]), (run1, True, 1), "start again resumes the same run")
-    cx = sqlite3.connect(r / "coding_factory.db")
+    cx = sqlite3.connect(r / "software_factory.db")
     try:
         cx.execute("INSERT INTO cf_code_runs(req_id, feature_id, repo) VALUES ('R-1','F1-1','x')")
         raise AssertionError("a second running run for one feature must be refused by the index")
@@ -1184,6 +1186,9 @@ def test_t60_code_ops():
     rc, out = F("code-verify", "--run", str(run1), "--file", str(r / "v.json"))
     eq([(a["op"], a["load_skills"], a["feature"]) for a in out["agent_todo"]], [("factory.code.pr", ["pr-diff-review"], "F1-1")],
        "coverage exactly at the minimum with no semgrep errors passes; the next step is the PR job card")
+    pr = out["agent_todo"][0]
+    eq((pr["git"]["from"].startswith("feature/F1-1"), pr["git"]["to"], pr["git"]["release"]), (True, "dev", "main"), "the PR card goes feature -> dev, never to main")
+    ok("do nothing with main" in pr["how"], "the PR todo says the release branch is not touched")
     row = _db(r, "SELECT status, finished_at, verification_path FROM cf_code_runs WHERE id=?", run1)[0]
     eq((row[0], bool(row[1]), row[2]), ("passed", True, "docs/verification.md"))
     ok("already" in fails(r, "code-verify", "--run", str(run1), "--file", str(r / "v.json")), "a passed run cannot be verified again")
@@ -1268,7 +1273,7 @@ def test_t62_skill_diagnosis_ops():
     eq(skill.read_bytes(), before[0], "the original skill file is never modified")
     eq([e[0] for e in _db(r, "SELECT kind FROM events")], ["factory.skilldiag.add"] * 2, "each diagnosis writes one event")
     import sqlite3
-    cx = sqlite3.connect(r / "coding_factory.db")
+    cx = sqlite3.connect(r / "software_factory.db")
     cols = [c[1] for c in cx.execute("PRAGMA table_info(cf_skill_diagnoses)")]
     cx.close()
     ok("req_id" not in cols, "a diagnosis is not tied to a requirement")
@@ -1485,6 +1490,104 @@ def test_t68_handoff_pack_ops():
     rc, out = F("parse", "pack for on-prem\nhandoff")
     eq([o["op"] for o in out["ops"]], ["factory.pack.request"] * 2)
     ok("specs/pack/" in (REPO / ".gitignore").read_text(encoding="utf-8"), "packages are git-ignored (they hold the whole codebase)")
+
+
+GOOD_HTML = ('<!DOCTYPE html><html><body><section data-page="a"><button data-go="b">Next</button></section><section data-page="b" hidden>Done</section>'
+             '<script>document.addEventListener("click",function(e){var t=e.target.closest("[data-go]");if(t){document.querySelectorAll("[data-page]").forEach(function(p){p.hidden=p.dataset.page!==t.dataset.go})}})</script></body></html>')
+GOOD_WF = {"lanes": [{"id": "u", "name": "User"}, {"id": "s", "name": "System"}],
+           "steps": [{"id": "a", "lane": "u", "type": "start", "label": "Order"}, {"id": "b", "lane": "s", "type": "decision", "label": "Paid?"},
+                     {"id": "c", "lane": "s", "type": "end", "label": "Ship"}, {"id": "d", "lane": "u", "type": "end", "label": "Cancel"}],
+           "edges": [{"from": "a", "to": "b"}, {"from": "b", "to": "c", "label": "yes"}, {"from": "b", "to": "d", "label": "no"}]}
+
+
+def test_t69_prototype_workflow_ops():
+    """Feature Map: Prototype & Workflow. Front end = a self-contained multi-page HTML, back end = a workflow/1 flowchart; saved under specs/prototypes/."""
+    r = built_factory()
+    F = lambda *a, **k: fj(r, *a, **k)
+    rv = rev(r)
+    rc, out = F("proto-request", "--scope", "F1-1")
+    todo = out["agent_todo"][0]
+    eq((todo["op"], todo["scope"], todo["kind"], todo["load_skills"] if "load_skills" in todo else []), ("factory.proto", "F1-1", None, []))
+    ok("frontend" in todo["how"] and "backend" in todo["how"] and "data-page" in todo["how"] and "workflow/1" in todo["how"], "the request explains both kinds")
+    eq(F("proto-request", "--scope", "project", "--kind", "backend")[1]["agent_todo"][0]["path"], "specs/prototypes/project/backend/")
+    eq(rev(r), rv, "a request writes no data")
+    ok("not found" in fails(r, "proto-request", "--scope", "F9-9"), "an unknown feature is refused")
+    (r / "p.html").write_text(GOOD_HTML, encoding="utf-8")
+    (r / "w.json").write_text(json.dumps(GOOD_WF), encoding="utf-8")
+    rc, out = F("proto-save", "--scope", "F1-1", "--kind", "frontend", "--title", "Order screens", "--file", str(r / "p.html"))
+    eq(out["outputs"][0]["version"], 1)
+    eq((r / "specs/prototypes/F1-1/frontend/prototype.html").read_text(encoding="utf-8"), GOOD_HTML)
+    eq(json.loads((r / "specs/prototypes/F1-1/frontend/meta.json").read_text(encoding="utf-8"))["pages"], ["a", "b"])
+    rc, out = F("proto-save", "--scope", "project", "--kind", "backend", "--title", "Order flow", "--summary", "paid or cancelled", "--file", str(r / "w.json"))
+    wf = json.loads((r / "specs/prototypes/project/backend/workflow.json").read_text(encoding="utf-8"))
+    eq((wf["format"], len(wf["steps"])), ("workflow/1", 4))
+    rv = rev(r)
+    rc, out = F("proto-save", "--scope", "F1-1", "--kind", "frontend", "--title", "Order screens", "--file", str(r / "p.html"))
+    eq((out["outputs"], rev(r)), ([], rv), "saving the same content again changes nothing")
+    (r / "p.html").write_text(GOOD_HTML.replace("Done", "Finished"), encoding="utf-8")
+    rc, out = F("proto-save", "--scope", "F1-1", "--kind", "frontend", "--title", "Order screens", "--file", str(r / "p.html"))
+    eq(out["outputs"][0]["version"], 2, "changed content is a new version of the same item")
+    # refusals: every one leaves the saved files alone
+    def bad(html, word):
+        (r / "b.html").write_text(html, encoding="utf-8")
+        ok(word in fails(r, "proto-save", "--scope", "F1-1", "--kind", "frontend", "--title", "x", "--file", str(r / "b.html")), f"refused: {word}")
+    bad(GOOD_HTML.replace("<script>", '<script src="https://x.test/a.js"></script><script>'), "self-contained")
+    bad(GOOD_HTML.replace("<body>", '<body><iframe src="x"></iframe>'), "self-contained")
+    bad(GOOD_HTML.replace("<script>", "<script>fetch('/x');"), "self-contained")
+    bad(GOOD_HTML.replace('data-go="b"', 'data-go="zz"'), "does not exist")
+    bad(GOOD_HTML.replace('data-page="b" hidden', 'data-page="a"'), "same data-page")
+    bad(GOOD_HTML.replace('<section data-page="b" hidden>Done</section>', ""), "at least 2 pages")
+    bad(GOOD_HTML.replace("<script>", "<i>").replace("</script>", "</i>"), "interactive")
+    bad("<p>not a page</p>", "full document")
+    def badwf(mut, word):
+        w = json.loads(json.dumps(GOOD_WF)); mut(w)
+        (r / "bw.json").write_text(json.dumps(w), encoding="utf-8")
+        ok(word in fails(r, "proto-save", "--scope", "project", "--kind", "backend", "--title", "x", "--file", str(r / "bw.json")), f"refused: {word}")
+    badwf(lambda w: w["edges"].__setitem__(2, {"from": "b", "to": "d"}), "label")
+    badwf(lambda w: w["edges"].__setitem__(2, {"from": "b", "to": "zz", "label": "no"}), "existing steps")
+    badwf(lambda w: w["steps"].__setitem__(3, dict(w["steps"][3], lane="nope")), "not in workflow.lanes")
+    badwf(lambda w: w["steps"].__setitem__(0, dict(w["steps"][0], type="step")), "start")
+    badwf(lambda w: w["steps"].append({"id": "e", "lane": "u", "type": "end", "label": "Island"}), "cannot be reached")
+    badwf(lambda w: w["steps"].append({"id": "a", "lane": "u", "type": "end", "label": "Dup"}), "twice")
+    badwf(lambda w: w["edges"].append({"from": "c", "to": "d"}), "must not have outgoing")
+    ok("kind" in fails(r, "proto-save", "--scope", "F1-1", "--kind", "mobile", "--title", "x", "--file", str(r / "p.html")), "kind must be frontend or backend")
+    eq(sorted(p.name for p in (r / "specs/prototypes").iterdir()), ["F1-1", "project"], "refused saves leave nothing behind")
+    data = json.loads(subprocess.run([PY, "-c", "import sys; sys.path.insert(0, 'pm/lib'); import common, viewdata, json; cx = common.connect(); print(json.dumps(viewdata.build_data(cx)['factory']['code']['proto']))"],
+                                     capture_output=True, text=True, cwd=r, env=dict(os.environ, PM_ROOT=str(r), PYTHONIOENCODING="utf-8")).stdout)
+    eq([(x["scope"], x["kind"]) for x in data], [("project", "backend"), ("F1-1", "frontend")], "the project item comes first")
+    ok("Finished" in data[1]["html"] and data[0]["workflow"]["lanes"][0]["id"] == "u", "the view data carries the files")
+    rc, out = F("parse", "Prototype F1-1\nworkflow project")
+    eq([(o["op"], o["scope"]) for o in out["ops"]], [("factory.proto.request", "F1-1"), ("factory.proto.request", "project")])
+    ok("specs/prototypes" not in (REPO / ".gitignore").read_text(encoding="utf-8"), "prototypes are part of the spec and are committed")
+
+
+def test_t70_git_flow_and_release():
+    """feature -> dev after the PR card is approved; dev -> main only on request (release) or a yes to the question after the last feature."""
+    r = built_factory()
+    F = lambda *a, **k: fj(r, *a, **k)
+    F("code-repo", "--repo", "/work/repo")
+    (r / "v.json").write_text(json.dumps({"tests": {"passed": 3, "failed": 0}, "coverage": 80, "semgrep": {"error": 0, "warning": 0}, "security": 0, "verification_path": "docs/verification.md"}), encoding="utf-8")
+    leaves = [x[0] for x in _db(r, "SELECT f.id FROM features f WHERE NOT EXISTS (SELECT 1 FROM features c WHERE c.parent_id=f.id) ORDER BY f.id")]
+    for i, fid in enumerate(leaves):
+        F("code-start", "--feature", fid); F("code-verify", "--feature", fid, "--file", str(r / "v.json"))
+        rc, out = F("code-complete", "--feature", fid)
+        asks = [t for t in out["agent_todo"] if t["op"] == "factory.release.ask"]
+        eq(len(asks), 1 if i == len(leaves) - 1 else 0, "the release question comes once, after the last leaf feature")
+    ask = asks[0]
+    eq((ask["git"]["from"], ask["git"]["to"]), ("dev", "main"))
+    ok("Do not open or merge it unless the user says yes" in ask["how"], "the question never opens the release on its own")
+    rv = rev(r)
+    rc, out = F("release-request")
+    todo = out["agent_todo"][0]
+    eq((todo["op"], todo["load_skills"], todo["git"]), ("factory.release", ["pr-diff-review"], {"from": "dev", "to": "main"}))
+    eq(sorted(f["id"] for f in todo["features"]), sorted(leaves), "the release lists the finished leaf features")
+    eq(rev(r), rv, "a request writes no data")
+    rc, out = F("parse", "Release\nrelease dev to main")
+    eq([o["op"] for o in out["ops"]], ["factory.release.request"] * 2)
+    cfg = json.loads((r / "pm/config.json").read_text(encoding="utf-8"))
+    cfg["factory"]["git"] = {"integration_branch": "develop", "release_branch": "master"}
+    (r / "pm/config.json").write_text(json.dumps(cfg), encoding="utf-8")
+    eq(F("release-request")[1]["agent_todo"][0]["git"], {"from": "develop", "to": "master"}, "the branch names come from the config")
 
 
 def test_t63_code_ops_by_basket_path():

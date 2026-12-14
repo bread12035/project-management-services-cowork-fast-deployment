@@ -1,0 +1,12 @@
+{
+ "scope": "F2-1",
+ "kind": "backend",
+ "title": "Develop one feature: run, verify, PR card, complete",
+ "summary": "What happens from \"Develop F2-1\" to a done feature; the dashed arrows are the fix-and-retry paths.",
+ "file": "workflow.json",
+ "sha256": "dfb52b38a0efbaa4757e772b88ef44ac2b40a4cefb5ab80f2a0d2b8ef7dc5120",
+ "version": 2,
+ "saved_at": "2026-12-14",
+ "steps": 12,
+ "lanes": 3
+}

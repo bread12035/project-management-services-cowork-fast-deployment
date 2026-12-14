@@ -1,9 +1,9 @@
 ---
 name: pm-factory
-description: The Coding Factory flow in 8 steps (requirement input, grill-me, acceptance criteria, spec, Doc Review, Final Spec, Architecture + Feature Map, Job Cards + Timeline) and the pages after it (Code, Code Review with Eng., Error Analysis, Skills Diagnosis). Use when the user says "Start Step N", "Approve", "new requirement", "develop F1-2", "walkthrough", "red team" or pastes a skill to diagnose.
+description: The Software Factory flow in 8 steps (requirement input, grill-me, acceptance criteria, spec, Doc Review, Final Spec, Architecture + Feature Map, Job Cards + Timeline) and the pages after it (Code, Code Review with Eng., Error Analysis, Skills Diagnosis). Use when the user says "Start Step N", "Approve", "new requirement", "develop F1-2", "walkthrough", "red team" or pastes a skill to diagnose.
 ---
 
-# pm-factory: the Coding Factory flow (Requirement Clarification)
+# pm-factory: the Software Factory flow (Requirement Clarification)
 
 One requirement (`R-1`, ...) goes through 8 steps in order. On the page every step has one box, **all "Not done yet" at first**; the user says in the chat which step to start. **Every step is driven from the chat**: the Requirement Clarification page is read-only and has no command basket. The stepper (Step 1 - Step 8) on top of every page follows the `.db` live.
 
@@ -23,7 +23,7 @@ The documents live in `specs/factory/<R-id>/` (the file is the truth; the db kee
 ## How a step is changed
 The user says it in the chat; you write it with `factory.py` (or `factory.py parse "Start Step 2"` turns a chat shortcut into ops). Chinese chat words work too (the patterns are in `factory.py`); English ones are "Start Step 2", "Q1 answer: ...", "Confirm AC-3", "Approve Final Spec".
 
-**After every write**: `python pm/skills/pm-view/scripts/build_view.py`, republish the **same** artifact (slug in `factory.artifact.slug` of `pm/config.json`; see `pm-view`), and report what really changed, any skipped conflict and the `agent_todo`.
+**After every write**: `python pm/skills/pm-view/scripts/build_html.py`, republish the **same** artifact (slug in `factory.artifact.slug` of `pm/config.json`; see `pm-view`), and report what really changed, any skipped conflict and the `agent_todo`.
 
 ## What you do each time
 1. The user says "Start Step N" -> `factory.py start --step N`. The `agent_todo` in the result holds the method of that step and the skills to load (`load_skills`). **Load only the skills selected for this step**, never all at once.
@@ -43,10 +43,17 @@ python pm/skills/pm-factory/scripts/factory.py map-set|arch-set|jobs-set --file 
 ```
 When `--req` is left out, the only active requirement is used.
 
+## Prototype & Workflow (above the Feature Map)
+Read `references/prototype-workflow.md` when the user says "Prototype F1-2", "Workflow F1-2" or "Prototype project": front end -> a clickable multi-page prototype, back end -> a business-process flowchart.
+```
+python pm/skills/pm-factory/scripts/factory.py proto-request --scope F1-2|project [--kind frontend|backend] | proto-save --scope S --kind frontend --title T [--summary S] --file prototype.html | proto-save --scope S --kind backend --title T --file workflow.json
+```
+
 ## After the 8 steps: Code, Code Review with Eng., Error Analysis, Skills Diagnosis
 Four more pages sit after Timeline. Red Team is optional: run it only when the user asks. Read `references/code-pages.md` when the user says "Develop F1-2", "Complete F1-2", "Repo = ...", "Walkthrough F1-2 / project", "Red team F1-2 / project" or pastes a skill to diagnose.
 ```
-python pm/skills/pm-factory/scripts/factory.py code-repo --repo X | code-start --feature F1-2 [--repo X] | code-verify --feature F1-2 --file result.json | code-complete --feature F1-2
+python pm/skills/pm-factory/scripts/factory.py code-repo --repo X | code-start --feature F1-2 [--repo X] | code-verify --feature F1-2 --file result.json | code-complete --feature F1-2   (after code-verify passes: show the PR job card with pr-diff-review, wait for approval, then code-complete)
+python pm/skills/pm-factory/scripts/factory.py release-request [--repo X]     (dev -> main release PR card; only on the user's request or a yes)
 python pm/skills/pm-factory/scripts/factory.py pack-request [--project DIR] | pack-save --name N --package N-package.md --expand expand_deploy.py --meta summary.json
 python pm/skills/pm-factory/scripts/factory.py debuglog-request --file LOG.txt [--repo X] | debuglog-save --id DL-1 --file analysis.md --cause "..." | comparison-request [--repo X] | comparison-save [--id CP-1] [--title T] --file report.md [--status final --verdict V]
 python pm/skills/pm-factory/scripts/factory.py codegraph-request [--repo X] | codegraph-save --file .codegraph/code-graph.json [--repo X]

@@ -8,7 +8,7 @@ description: Rebuild the project-management view (Requirement Clarification, Fea
 The view is a **read-only snapshot** with eleven pages: Requirement Clarification (first), Feature Map, Architecture, Board, Timeline, Code, Code Review with Eng., Error Analysis, Skills Diagnosis, Report, Handoff. A stepper (Step 1 - Step 8) sits on top of every page. The shell is the warm-paper Ivory three-column layout: left (navigation + view settings of the page), centre, right (details). To change anything the user acts on the page; the change goes into the **basket**, the user copies the JSON back to Cowork, and pm-crud applies it.
 
 ## Flow
-1. `python pm/skills/pm-view/scripts/build_view.py` -> `dist/view.html` (one file, data embedded in `<script id="pm-data">`; a size warning appears above ~1.5 MB, `--split` also saves `dist/view-data.json` for inspection).
+1. `python pm/skills/pm-view/scripts/build_html.py` -> `dist/view.html` (one file, data embedded in `<script id="pm-data">`; a size warning appears above ~1.5 MB, `--split` also saves `dist/view-data.json` for inspection).
 2. If the artifact feature exists, publish `dist/view.html` as the artifact (update the same one, do not open a new one). Otherwise hand the file to the user to open in a browser.
 3. Report the `rev` and the build time; remind the user that the page is a snapshot of rev N.
 

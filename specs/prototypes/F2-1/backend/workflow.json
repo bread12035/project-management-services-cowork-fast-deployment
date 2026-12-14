@@ -1,0 +1,152 @@
+{
+ "format": "workflow/1",
+ "lanes": [
+  {
+   "id": "user",
+   "name": "User"
+  },
+  {
+   "id": "claude",
+   "name": "Claude (chat)"
+  },
+  {
+   "id": "ops",
+   "name": "Factory ops"
+  }
+ ],
+ "steps": [
+  {
+   "id": "s1",
+   "lane": "user",
+   "type": "start",
+   "label": "Develop F2-1"
+  },
+  {
+   "id": "s2",
+   "lane": "ops",
+   "type": "step",
+   "label": "Check the feature"
+  },
+  {
+   "id": "s3",
+   "lane": "ops",
+   "type": "decision",
+   "label": "Can start?"
+  },
+  {
+   "id": "s4",
+   "lane": "user",
+   "type": "end",
+   "label": "Refused, reason shown"
+  },
+  {
+   "id": "s5",
+   "lane": "ops",
+   "type": "store",
+   "label": "Create run (running)"
+  },
+  {
+   "id": "s6",
+   "lane": "claude",
+   "type": "step",
+   "label": "Build in the repo"
+  },
+  {
+   "id": "s7",
+   "lane": "claude",
+   "type": "step",
+   "label": "Run tests and checks"
+  },
+  {
+   "id": "s8",
+   "lane": "ops",
+   "type": "decision",
+   "label": "Rules pass?"
+  },
+  {
+   "id": "s9",
+   "lane": "claude",
+   "type": "step",
+   "label": "Show PR job card"
+  },
+  {
+   "id": "s10",
+   "lane": "user",
+   "type": "decision",
+   "label": "Approve?"
+  },
+  {
+   "id": "s11",
+   "lane": "ops",
+   "type": "step",
+   "label": "Cards and feature done"
+  },
+  {
+   "id": "s12",
+   "lane": "user",
+   "type": "end",
+   "label": "Feature done"
+  }
+ ],
+ "edges": [
+  {
+   "from": "s1",
+   "to": "s2"
+  },
+  {
+   "from": "s2",
+   "to": "s3"
+  },
+  {
+   "from": "s3",
+   "to": "s4",
+   "label": "no"
+  },
+  {
+   "from": "s3",
+   "to": "s5",
+   "label": "yes"
+  },
+  {
+   "from": "s5",
+   "to": "s6"
+  },
+  {
+   "from": "s6",
+   "to": "s7"
+  },
+  {
+   "from": "s7",
+   "to": "s8",
+   "label": "verify"
+  },
+  {
+   "from": "s8",
+   "to": "s6",
+   "label": "fails: fix"
+  },
+  {
+   "from": "s8",
+   "to": "s9",
+   "label": "passes"
+  },
+  {
+   "from": "s9",
+   "to": "s10"
+  },
+  {
+   "from": "s10",
+   "to": "s6",
+   "label": "changes"
+  },
+  {
+   "from": "s10",
+   "to": "s11",
+   "label": "yes"
+  },
+  {
+   "from": "s11",
+   "to": "s12"
+  }
+ ]
+}
