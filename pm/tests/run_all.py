@@ -1153,6 +1153,8 @@ def test_t60_code_ops():
     run1 = out["outputs"][0]["run"]
     todo = out["agent_todo"][0]
     eq((todo["op"], todo["load_skills"], todo["repo"], todo["feature"]), ("factory.code", ["ryan-coding-skills", "pr-diff-review"], "/work/repo", "F1-1"))
+    eq((todo["git"]["branch"].startswith("feature/F1-1"), todo["git"]["base"], todo["git"]["release"]), (True, "dev", "main"), "development happens on a feature branch cut from dev")
+    ok("Never commit straight to dev or main" in todo["how"], "the start todo forbids committing on dev or main")
     ok(todo["inputs"]["final_spec"].endswith("06-final-spec.md") and todo["inputs"]["ac"] == ["AC-2"] and todo["inputs"]["job_cards"], "the agent gets the spec, the AC and the job cards")
     eq(_db(r, "SELECT status FROM features WHERE id='F1-1'")[0][0], "doing", "the feature is doing while a run is running")
     # resume = same run
@@ -1182,7 +1184,11 @@ def test_t60_code_ops():
     ok("inside the repo" in fails(r, "code-verify", "--run", str(run1), "--file", str(r / "v.json")), "the verification path must be relative")
     (r / "v.json").write_text(json.dumps(dict(GOOD, coverage=70, semgrep={"error": 0, "warning": 3})), encoding="utf-8")
     rc, out = F("code-verify", "--run", str(run1), "--file", str(r / "v.json"))
-    eq([(t["op"], t["load_skills"]) for t in out["agent_todo"]], [("factory.code.review", ["pr-diff-review"])], "a passing run asks for the PR job card, nothing else")
+    eq([(a["op"], a["load_skills"], a["feature"]) for a in out["agent_todo"]], [("factory.code.pr", ["pr-diff-review"], "F1-1")],
+       "coverage exactly at the minimum with no semgrep errors passes; the next step is the PR job card")
+    pr = out["agent_todo"][0]
+    eq((pr["git"]["from"].startswith("feature/F1-1"), pr["git"]["to"], pr["git"]["release"]), (True, "dev", "main"), "the PR card goes feature -> dev, never to main")
+    ok("do nothing with main" in pr["how"], "the PR todo says the release branch is not touched")
     row = _db(r, "SELECT status, finished_at, verification_path FROM cf_code_runs WHERE id=?", run1)[0]
     eq((row[0], bool(row[1]), row[2]), ("passed", True, "docs/verification.md"))
     ok("already" in fails(r, "code-verify", "--run", str(run1), "--file", str(r / "v.json")), "a passed run cannot be verified again")
@@ -1553,6 +1559,35 @@ def test_t69_prototype_workflow_ops():
     rc, out = F("parse", "Prototype F1-1\nworkflow project")
     eq([(o["op"], o["scope"]) for o in out["ops"]], [("factory.proto.request", "F1-1"), ("factory.proto.request", "project")])
     ok("specs/prototypes" not in (REPO / ".gitignore").read_text(encoding="utf-8"), "prototypes are part of the spec and are committed")
+
+
+def test_t70_git_flow_and_release():
+    """feature -> dev after the PR card is approved; dev -> main only on request (release) or a yes to the question after the last feature."""
+    r = built_factory()
+    F = lambda *a, **k: fj(r, *a, **k)
+    F("code-repo", "--repo", "/work/repo")
+    (r / "v.json").write_text(json.dumps({"tests": {"passed": 3, "failed": 0}, "coverage": 80, "semgrep": {"error": 0, "warning": 0}, "security": 0, "verification_path": "docs/verification.md"}), encoding="utf-8")
+    leaves = [x[0] for x in _db(r, "SELECT f.id FROM features f WHERE NOT EXISTS (SELECT 1 FROM features c WHERE c.parent_id=f.id) ORDER BY f.id")]
+    for i, fid in enumerate(leaves):
+        F("code-start", "--feature", fid); F("code-verify", "--feature", fid, "--file", str(r / "v.json"))
+        rc, out = F("code-complete", "--feature", fid)
+        asks = [t for t in out["agent_todo"] if t["op"] == "factory.release.ask"]
+        eq(len(asks), 1 if i == len(leaves) - 1 else 0, "the release question comes once, after the last leaf feature")
+    ask = asks[0]
+    eq((ask["git"]["from"], ask["git"]["to"]), ("dev", "main"))
+    ok("Do not open or merge it unless the user says yes" in ask["how"], "the question never opens the release on its own")
+    rv = rev(r)
+    rc, out = F("release-request")
+    todo = out["agent_todo"][0]
+    eq((todo["op"], todo["load_skills"], todo["git"]), ("factory.release", ["pr-diff-review"], {"from": "dev", "to": "main"}))
+    eq(sorted(f["id"] for f in todo["features"]), sorted(leaves), "the release lists the finished leaf features")
+    eq(rev(r), rv, "a request writes no data")
+    rc, out = F("parse", "Release\nrelease dev to main")
+    eq([o["op"] for o in out["ops"]], ["factory.release.request"] * 2)
+    cfg = json.loads((r / "pm/config.json").read_text(encoding="utf-8"))
+    cfg["factory"]["git"] = {"integration_branch": "develop", "release_branch": "master"}
+    (r / "pm/config.json").write_text(json.dumps(cfg), encoding="utf-8")
+    eq(F("release-request")[1]["agent_todo"][0]["git"], {"from": "develop", "to": "master"}, "the branch names come from the config")
 
 
 def test_t63_code_ops_by_basket_path():

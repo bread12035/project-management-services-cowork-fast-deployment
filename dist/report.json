@@ -1,11 +1,11 @@
 {
   "as_of": "2026-12-14",
   "kpi": {
-    "completion": 61,
+    "completion": 58,
     "method": "average",
-    "completion_average": 61,
+    "completion_average": 58,
     "completion_weighted": 100,
-    "total": 41,
+    "total": 43,
     "done": 25,
     "review": 0,
     "expected_finish": null,
@@ -29,9 +29,9 @@
     },
     {
       "stage": "Build",
-      "pct": 52,
-      "n": 25,
-      "pct_average": 52,
+      "pct": 48,
+      "n": 27,
+      "pct_average": 48,
       "pct_weighted": 100
     },
     {

@@ -123,10 +123,11 @@ def proto_items():
 def code_data(cx, feats_view=None, tasks=None):
     """Code, Code Review with Eng. and Skills Diagnosis pages (read-only). Empty when the database has no such tables."""
     import ops_code
-    out = {"default_repo": None, "min_coverage": ops_code.MIN_COVERAGE, "features": [], "runs": [], "walkthroughs": [], "diagnoses": [], "redteam": [], "debuglogs": [], "comparisons": [], "codegraph": None, "proto": [], "pack": {"runs": [], "embed_limit": PACK_EMBED_LIMIT}}
+    out = {"default_repo": None, "min_coverage": ops_code.MIN_COVERAGE, "features": [], "runs": [], "walkthroughs": [], "diagnoses": [], "redteam": [], "debuglogs": [], "comparisons": [], "codegraph": None, "proto": [], "git": {"integration": "dev", "release": "main"}, "pack": {"runs": [], "embed_limit": PACK_EMBED_LIMIT}}
     out["codegraph"] = codegraph()
     out["pack"]["runs"] = pack_runs()
     out["proto"] = proto_items()
+    out["git"] = ops_code.git_flow()
     try:
         out["default_repo"] = ops_code.default_repo(cx)
         nodes = (feats_view or {}).get("nodes", [])

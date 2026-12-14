@@ -39,7 +39,7 @@ Several `.db` files may exist in the repo. At the start of a session **list the 
 | **E2. Packet handoff** (older path, no page) | Hand off, commit, push to Code; a pasted packet or report | `pm-handoff` | `handoff.py`, `hash.py` |
 | **F. Environment** | Initialise, rebuild, upgrade the database; load sample data | `pm-db` | `init_db.py` |
 
-**Existing skills used with a step:** clarify -> `grill-me`; acceptance criteria -> `set-acceptance-criteria`; design -> `plan-system-design`, `diagram-design`; spec written -> `elephant-goldfish-doc-reviewer`; build -> `ryan-coding-skills`; verification -> `code-sanity-security-check`. Load them when that step starts, not all at once.
+**Existing skills used with a step:** clarify -> `grill-me`; acceptance criteria -> `set-acceptance-criteria`; design -> `plan-system-design`, `diagram-design`; spec written -> `elephant-goldfish-doc-reviewer`; build -> `ryan-coding-skills`; verification -> `code-sanity-security-check`; PR review of a finished feature -> `pr-diff-review`. Load them when that step starts, not all at once.
 
 **When the category is unclear:** ask one line, "Do you want to move a requirement forward, change tasks, look at the view, or hand something off?", and do not guess.
 

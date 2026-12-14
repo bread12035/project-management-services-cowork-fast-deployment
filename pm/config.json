@@ -12,6 +12,10 @@
   },
   "factory": {
     "header_prefix": "Software Factory",
+    "git": {
+      "integration_branch": "dev",
+      "release_branch": "main"
+    },
     "phase": "spec",
     "max_criteria": 20,
     "skill_catalog": [

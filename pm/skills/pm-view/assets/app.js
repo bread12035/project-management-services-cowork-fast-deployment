@@ -734,7 +734,7 @@
       return { title: "Code", sub: "Pick one feature and develop it in the repo with ryan-coding-skills, then review the PR job card (pr-diff-review) before completing. Claude does the work in the chat; this page shows the state.",
         act: '<button class="btn" ' + A("setRepo") + ">Set default repo</button>" };
     },
-    left: function () { return switchCtl("Hide finished features", "togCodeDone", P.codeHideDone) + '<div class="hint">Only leaf features can be developed. A feature opens when everything it needs is done.</div>'; },
+    left: function () { return switchCtl("Hide finished features", "togCodeDone", P.codeHideDone) + '<div class="hint">Only leaf features can be developed. A feature opens when everything it needs is done.</div><div class="hint"><b>Git flow</b>: <span class="mono">feature/&lt;id&gt;</span> → <span class="mono">' + esc((CD.git || {}).integration || "dev") + '</span> after you approve its PR card (pr-diff-review). <span class="mono">' + esc((CD.git || {}).integration || "dev") + "</span> → <span class=\"mono\">" + esc((CD.git || {}).release || "main") + '</span> only when you ask (say "Release") or say yes when Claude asks.</div>'; },
     center: function () {
       var sel = selCodeId(), rows = CD.features.filter(function (f) { return !(P.codeHideDone && f.status === "done"); });
       var h = '<section class="sec"><div class="sh"><h2>Repository</h2></div><div class="sm13">Default repo: ' + repoLine() + '</div><div class="hint">A local absolute path that is a git repo, or a GitHub owner/name this session can reach. You can override it for one run on the right.</div></section>';

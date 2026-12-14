@@ -50,6 +50,7 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   const names = links.map(t => t.replace(/\s+/g, " ").trim().replace(/ \d+$/, ""));
   const i = names.indexOf("Timeline");
   check(names.slice(i, i + 5).join("|") === "Timeline|Code|Code Review with Eng.|Error Analysis|Skills Diagnosis", "navigation order: Timeline, Code, Code Review with Eng., Error Analysis, Skills Diagnosis");
+  check((await text("#left")).includes("Git flow") && (await text("#left")).includes("dev") && (await text("#left")).includes("Release"), "the Code page shows the git flow: feature -> dev -> main, release only on request: ");
   check((await page.locator("#center .fstep .fs-n").count()) === 8, "the Code page has the 8-step stepper");
 
   // ---- Code page ----
