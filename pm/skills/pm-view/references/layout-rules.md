@@ -28,7 +28,7 @@
 ## Diagrams
 - The architecture diagram is read-only: absolutely positioned div nodes and one small `<svg>` per line segment (horizontal and vertical segments separate, each with its own unique marker).
 - The Feature Map is plain nested HTML (cards with indentation), not a drawn graph.
-- Above the Feature Map sits the **Prototype & Workflow** box: a picker (whole project or one feature), then either a sandboxed frame with the clickable prototype (front end) or an SVG swim-lane flowchart (back end; lanes = who, diamonds = decisions, dashed arrow = back to an earlier step). Colors come from the tokens only.
+- The page is three separate cards, top to bottom: **Prototype & Workflow**, **Feature Map** (the map or the build-order columns), **Feature history**. The Prototype & Workflow card holds: a picker (whole project or one feature), then either a sandboxed frame with the clickable prototype (front end) or an SVG swim-lane flowchart (back end; lanes = who, diamonds = decisions, dashed arrow = back to an earlier step). Colors come from the tokens only.
 
 ## Software Factory progress stepper and step boxes
 - The stepper (`.fstep`) sits at the top of the centre column on **every page**: 8 nodes (check = done, filled orange and pulsing = in progress, amber = needs redo, hollow = not done); the connector between finished nodes turns green; on the Requirement Clarification page it sticks to the top. No pulsing under `prefers-reduced-motion`.
