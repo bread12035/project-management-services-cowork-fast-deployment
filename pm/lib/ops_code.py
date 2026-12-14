@@ -134,8 +134,12 @@ def _code_todo(ctx, run, feat, repo, inputs):
     ctx["agent_todo"].append({
         "op": "factory.code", "run": run, "feature": feat["id"], "title": feat["title"], "repo": repo, "load_skills": [CODE_SKILL, PR_SKILL],
         "git": {"branch": branch, "base": gf["integration"], "integration": gf["integration"], "release": gf["release"]},
+        "scope_ask": {"question": f"How big should the {branch} -> {gf['integration']} PR be?",
+                      "options": ["one leaf feature, checks clean (Recommended)", "one job card", "custom scope"]},
         "inputs": inputs,
-        "how": f"Check the repo exists. Load {CODE_SKILL} and do stages 3-5 (develop, test, verify) inside the repo for this feature only; "
+        "how": f"Before any code, ask the user how big the {branch} -> {gf['integration']} PR should be (scope_ask; AskUserQuestion, recommended option first; "
+               "if the user answered before, put that answer first). Record the answer in the decision log, and when that scope is met and the checks are clean report factory.code.verify. "
+               f"Check the repo exists. Load {CODE_SKILL} and do stages 3-5 (develop, test, verify) inside the repo for this feature only; "
                "stages 1-2 are already done: build from the Final Spec, the listed acceptance criteria and the architecture. "
                "Write docs/verification.md in the repo, then report with factory.code.verify "
                "(tests passed/failed, coverage, semgrep error/warning or null if not run, security blockers, verification_path). "

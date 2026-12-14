@@ -1155,6 +1155,8 @@ def test_t60_code_ops():
     eq((todo["op"], todo["load_skills"], todo["repo"], todo["feature"]), ("factory.code", ["ryan-coding-skills", "pr-diff-review"], "/work/repo", "F1-1"))
     eq((todo["git"]["branch"].startswith("feature/F1-1"), todo["git"]["base"], todo["git"]["release"]), (True, "dev", "main"), "development happens on a feature branch cut from dev")
     ok("Never commit straight to dev or main" in todo["how"], "the start todo forbids committing on dev or main")
+    eq(todo["scope_ask"]["options"][0], "one leaf feature, checks clean (Recommended)", "the start todo asks the PR scope first, with a recommendation")
+    ok(todo["how"].startswith("Before any code, ask the user how big"), "the scope question comes before any code")
     ok(todo["inputs"]["final_spec"].endswith("06-final-spec.md") and todo["inputs"]["ac"] == ["AC-2"] and todo["inputs"]["job_cards"], "the agent gets the spec, the AC and the job cards")
     eq(_db(r, "SELECT status FROM features WHERE id='F1-1'")[0][0], "doing", "the feature is doing while a run is running")
     # resume = same run
