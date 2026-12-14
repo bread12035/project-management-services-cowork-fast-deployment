@@ -21,6 +21,7 @@ from ops import OpError, check_expect, chg, need, op
 MIN_COVERAGE = 70                          # percent; applies only when coverage is reported
 DEFAULT_REPO_KEY = "code.default_repo"
 CODE_SKILL = "ryan-coding-skills"
+PR_SKILL = "pr-diff-review"
 SCOPE_RE = re.compile(r"F\d+(?:-\d+)*")
 
 
@@ -211,6 +212,11 @@ def code_verify(cx, o, ctx):
         cx.execute("UPDATE cf_code_runs SET status='passed', results=?, verification_path=?, finished_at=datetime('now','localtime') WHERE id=?",
                    (json.dumps(res, ensure_ascii=False), path, run["id"]))
         ctx["outputs"].append({"op": "factory.code.verify", "run": run["id"], "passed": True})
+        ctx["agent_todo"].append({
+            "op": "factory.code.pr", "run": run["id"], "feature": run["feature_id"], "repo": run["repo"], "load_skills": [PR_SKILL],
+            "how": f"Load {PR_SKILL} and show one PR job card for this feature in the chat (one leaf feature = one PR): side-by-side diff, "
+                   "a short description, steps diff for backend or page before/after for frontend. Wait for the user to approve; "
+                   "run factory.code.complete only after the approval."})
         return [chg(ent, "factory.code.verify", f"verification passed for {run['feature_id']} ({tests['passed']} tests)", "status", "running", "passed")]
     cx.execute("UPDATE cf_code_runs SET results=?, verification_path=? WHERE id=?", (json.dumps(res, ensure_ascii=False), path, run["id"]))
     ctx["outputs"].append({"op": "factory.code.verify", "run": run["id"], "passed": False})

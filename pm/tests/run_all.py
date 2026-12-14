@@ -1182,7 +1182,8 @@ def test_t60_code_ops():
     ok("inside the repo" in fails(r, "code-verify", "--run", str(run1), "--file", str(r / "v.json")), "the verification path must be relative")
     (r / "v.json").write_text(json.dumps(dict(GOOD, coverage=70, semgrep={"error": 0, "warning": 3})), encoding="utf-8")
     rc, out = F("code-verify", "--run", str(run1), "--file", str(r / "v.json"))
-    eq(out["agent_todo"], [], "coverage exactly at the minimum with no semgrep errors passes")
+    eq([(a["op"], a["load_skills"], a["feature"]) for a in out["agent_todo"]], [("factory.code.pr", ["pr-diff-review"], "F1-1")],
+       "coverage exactly at the minimum with no semgrep errors passes; the next step is the PR job card")
     row = _db(r, "SELECT status, finished_at, verification_path FROM cf_code_runs WHERE id=?", run1)[0]
     eq((row[0], bool(row[1]), row[2]), ("passed", True, "docs/verification.md"))
     ok("already" in fails(r, "code-verify", "--run", str(run1), "--file", str(r / "v.json")), "a passed run cannot be verified again")
