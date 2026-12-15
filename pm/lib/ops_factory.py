@@ -7,6 +7,7 @@ Every step is driven from the chat (factory.py). The view only shows the result.
 The text output lives in files (specs/factory/<R-id>/); the database keeps only path, hash, version and status.
 """
 import json
+import re
 from datetime import timedelta
 
 import common
@@ -59,7 +60,7 @@ What is still undecided.
 HOW = {
     1: "Tidy up the requirement text the user gave and save it with factory.step.save. The user's words win; do not invent anything.",
     2: "Load the selected skill (grill-me). Ask one question at a time: factory.qa.ask (with your recommended answer) -> the user answers -> factory.qa.answer. Run factory.step.done once nothing is vague.",
-    3: "Load /set-acceptance-criteria. From the requirement and the grill answers, list functional and system criteria with factory.ac.add (at most 20), confirm them one by one with the user (factory.ac.set status=confirmed), then factory.step.done.",
+    3: "Load /set-acceptance-criteria and follow it (its format wins). From the requirement and the grill answers, list feature and system criteria with factory.ac.add (at most 20); every one needs steps (input and expected output), a checker (code, llm_rubric or human), a rubric when the checker is llm_rubric (pass / fail / unknown) and from (Goal, Context, Constraints). Confirm them one by one with the user (factory.ac.set status=confirmed), then factory.step.done. The file specs/factory/<R>/feature_list.json is written in the format of the skill.",
     4: "No skill. Combine the requirement, the grill answers and the criteria into a spec that follows the spec template: run factory.py context --req <R> --step 4 to get the material and the template, then factory.step.save --step 4. Every AC must have its own section.",
     5: "Review the current spec with the selected skill (elephant-goldfish-doc-reviewer) and add each finding with factory.review.add. When the user adopts one (factory.review.set status=adopted), change the spec (factory.step.save --step 4 --applies <finding id>) and run the next round. When nothing is left open, factory.step.done.",
     6: "No skill. Save the final version as the Final Spec (factory.step.save --step 6 --from spec, or paste the full text) and ask the user to approve it (factory.approve gate=spec). Keep the section names of the spec template (factory.py context --step 6 shows it).",
@@ -68,7 +69,9 @@ HOW = {
 }
 STAGE_ALIAS = {"requirement": "Requirements", "requirements": "Requirements", "design": "Design", "dev": "Build", "develop": "Build", "build": "Build", "implementation": "Build", "impl": "Build",
                "refactor": "Refactor", "test": "Test", "testing": "Test", "verify": "Verify", "verification": "Verify"}
-KIND_ALIAS = {"functional": "functional", "function": "functional", "system": "system"}
+KIND_ALIAS = {"functional": "functional", "function": "functional", "feature": "functional", "system": "system"}
+CHECKERS = ("code", "llm_rubric", "human")
+SOURCES = ("Goal", "Context", "Constraints")
 STATUS_LABEL = {"todo": "not done yet", "doing": "in progress", "done": "done", "stale": "needs redo"}
 
 
@@ -381,6 +384,9 @@ def _check_done(cx, rid, n, row, ctx, force):
         pend = count("SELECT COUNT(*) FROM cf_criteria WHERE req_id=? AND status='proposed'")
         if pend and not force:
             raise OpError(f"{pend} acceptance criteria are waiting for confirmation (confirm or drop them, or add force)")
+        gaps = criterion_gaps([dict(x) for x in cx.execute("SELECT * FROM cf_criteria WHERE req_id=? AND status<>'dropped' ORDER BY id", (rid,))])
+        if gaps and not force:
+            raise OpError("/set-acceptance-criteria needs steps, checker, rubric (for llm_rubric) and from on every criterion; missing: " + "; ".join(gaps[:6]) + " (or add force)")
     if n == 4 and not row["hash"]:
         raise OpError("there is no spec yet (factory.step.save --step 4)")
     if n == 5:
@@ -491,20 +497,93 @@ def qa_skip(cx, o, ctx):
 KIND_LABEL = {"functional": "functional", "system": "system"}
 
 
+CRIT_ORDER = "ORDER BY kind, CAST(substr(id, length(rtrim(id,'0123456789'))+1) AS INTEGER)"
+
+
+def feature_list_json(rows):
+    """The docs/feature_list.json of /set-acceptance-criteria: one entry per confirmed criterion; coding agents may only change `passes` later."""
+    out = []
+    for x in rows:
+        if x["status"] != "confirmed":
+            continue
+        e = {"id": x["id"], "category": "feature" if x["kind"] == "functional" else "system", "description": x["text"]}
+        if x.get("steps") is not None:
+            e["steps"] = common.jload(x["steps"], [])
+        if x.get("checker"):
+            e["checker"] = x["checker"]
+        if x.get("rubric"):
+            e["rubric"] = common.jload(x["rubric"], {})
+        if x.get("source") is not None:
+            e["from"] = common.jload(x["source"], [])
+        e["passes"] = False
+        out.append(e)
+    return out
+
+
 def _render_criteria(cx, ctx, rid):
     r = _req(cx, rid)
-    rows = [dict(x) for x in cx.execute("SELECT * FROM cf_criteria WHERE req_id=? ORDER BY CAST(substr(id,4) AS INTEGER)", (rid,))]
+    rows = [dict(x) for x in cx.execute(f"SELECT * FROM cf_criteria WHERE req_id=? {CRIT_ORDER}", (rid,))]
     lines = [f"# Acceptance Criteria: {r['title']} ({rid})", ""]
     for k in ("functional", "system"):
         lines += [f"## {KIND_LABEL[k]}", ""]
         items = [x for x in rows if x["kind"] == k and x["status"] != "dropped"]
-        lines += [f"- [{'x' if x['status'] == 'confirmed' else ' '}] **{x['id']}**  {x['text']}" + ("" if x["status"] == "confirmed" else " (to confirm)") for x in items] or ["(none)"]
+        lines += [f"- [{'x' if x['status'] == 'confirmed' else ' '}] **{x['id']}**  {x['text']}" + ("" if x["status"] == "confirmed" else " (to confirm)")
+                  + ("" if not x["checker"] else f"  `{x['checker']}`") for x in items] or ["(none)"]
         lines.append("")
     _doc(cx, ctx, rid, 3, "\n".join(lines).rstrip() + "\n")
-    fl = {"requirement": rid, "title": r["title"], "features": [
-        {"id": x["id"], "category": x["kind"], "description": x["text"], "status": x["status"], "passes": False}
-        for x in rows if x["status"] != "dropped"]}
-    _queue(ctx, f"specs/factory/{rid}/feature_list.json", json.dumps(fl, ensure_ascii=False, indent=2) + "\n")
+    _queue(ctx, f"specs/factory/{rid}/feature_list.json", json.dumps(feature_list_json(rows), ensure_ascii=False, indent=2) + "\n")
+
+
+def _crit_fields(o, partial=False):
+    """Validate the optional /set-acceptance-criteria fields of an op; returns the column values that were given."""
+    out = {}
+    if "steps" in o:
+        st = o["steps"]
+        if isinstance(st, str):
+            st = [x.strip() for x in st.split("|") if x.strip()]
+        if not isinstance(st, list) or not all(isinstance(x, str) and x.strip() for x in st):
+            raise OpError("steps must be a list of non-empty strings (the CLI takes them separated by |)")
+        out["steps"] = json.dumps(st, ensure_ascii=False)
+    if "checker" in o:
+        if o["checker"] not in CHECKERS:
+            raise OpError("checker must be one of: " + ", ".join(CHECKERS))
+        out["checker"] = o["checker"]
+    if "rubric" in o:
+        rb = o["rubric"]
+        if isinstance(rb, str):
+            try:
+                rb = json.loads(rb)
+            except ValueError:
+                raise OpError("rubric must be JSON {\"pass\": ..., \"fail\": ..., \"unknown\": ...}")
+        if not isinstance(rb, dict) or set(rb) != {"pass", "fail", "unknown"} or not all(isinstance(v, str) and v.strip() for v in rb.values()):
+            raise OpError("rubric needs exactly pass, fail and unknown, each a non-empty sentence")
+        out["rubric"] = json.dumps(rb, ensure_ascii=False)
+    if "from" in o:
+        fr = o["from"]
+        if isinstance(fr, str):
+            fr = [x.strip() for x in fr.split(",") if x.strip()]
+        if not isinstance(fr, list) or not fr or not all(x in SOURCES for x in fr):
+            raise OpError("from must list at least one of: " + ", ".join(SOURCES))
+        out["source"] = json.dumps(fr, ensure_ascii=False)
+    return out
+
+
+def criterion_gaps(rows):
+    """What a live criterion still lacks before Step 3 can finish (the fields /set-acceptance-criteria requires)."""
+    gaps = []
+    for x in rows:
+        miss = []
+        if not common.jload(x["steps"], []) if x["steps"] else True:
+            miss.append("steps")
+        if not x["checker"]:
+            miss.append("checker")
+        elif x["checker"] == "llm_rubric" and not x["rubric"]:
+            miss.append("rubric")
+        if not x["source"]:
+            miss.append("from")
+        if miss:
+            gaps.append(f"{x['id']} ({', '.join(miss)})")
+    return gaps
 
 
 def _ac(cx, rid, aid):
@@ -529,9 +608,18 @@ def ac_add(cx, o, ctx):
     mx = int(fcfg(ctx).get("max_criteria", 20))
     if live >= mx:
         raise OpError(f"at most {mx} acceptance criteria (now {live}); merge or drop some first")
-    aid = o.get("id") or "AC-%d" % (max([int(r[0][3:]) for r in cx.execute("SELECT id FROM cf_criteria WHERE req_id=?", (rid,))], default=0) + 1)
-    cx.execute("INSERT INTO cf_criteria(req_id, id, kind, text, status) VALUES (?,?,?,?,?)",
-               (rid, aid, _kind(o["kind"]), o["text"], "confirmed" if o.get("confirmed") else "proposed"))
+    kind = _kind(o["kind"])
+    extra = _crit_fields(o)
+    if extra.get("checker") == "llm_rubric" and "rubric" not in extra:
+        raise OpError("a criterion with checker llm_rubric needs a rubric (pass / fail / unknown)")
+    if extra.get("checker") != "llm_rubric":
+        extra.pop("rubric", None)
+    pre = "F" if kind == "functional" else "S"
+    nums = [int(m.group(1)) for (i,) in cx.execute("SELECT id FROM cf_criteria WHERE req_id=?", (rid,)) for m in [re.fullmatch(pre + r"(\d+)", i)] if m]
+    aid = o.get("id") or f"{pre}{max(nums, default=0) + 1:02d}"
+    cols = ["req_id", "id", "kind", "text", "status"] + list(extra)
+    cx.execute(f"INSERT INTO cf_criteria({', '.join(cols)}) VALUES ({', '.join('?' * len(cols))})",
+               (rid, aid, kind, o["text"], "confirmed" if o.get("confirmed") else "proposed", *extra.values()))
     _render_criteria(cx, ctx, rid)
     out += _invalidate(cx, rid, 3)
     _touch(cx, rid)
@@ -554,6 +642,11 @@ def ac_set(cx, o, ctx):
         if o["status"] not in ("proposed", "confirmed", "dropped"):
             raise OpError("status must be proposed / confirmed / dropped")
         sets["status"] = o["status"]
+    sets.update(_crit_fields(o))
+    if (sets.get("checker") or row["checker"]) == "llm_rubric" and not (sets.get("rubric") or row["rubric"]):
+        raise OpError("a criterion with checker llm_rubric needs a rubric (pass / fail / unknown)")
+    if sets.get("checker") in ("code", "human"):
+        sets["rubric"] = None
     ch = [chg(f"{o['req']}:{row['id']}", "factory.ac.set", None, k, row[k], v) for k, v in sets.items() if row[k] != v]
     if ch:
         cx.execute(f"UPDATE cf_criteria SET {', '.join(k + '=?' for k in sets)} WHERE req_id=? AND id=?", (*sets.values(), o["req"], row["id"]))

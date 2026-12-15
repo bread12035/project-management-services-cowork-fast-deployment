@@ -236,10 +236,14 @@ CREATE TABLE cf_qa (                                           -- Step 2: grill-
 
 CREATE TABLE cf_criteria (                                     -- Step 3: the feature list from /set-acceptance-criteria (at most 20 per requirement)
   req_id     TEXT NOT NULL REFERENCES cf_requirements(id) ON DELETE CASCADE,
-  id         TEXT NOT NULL,                                    -- AC-1, AC-2, ...
-  kind       TEXT NOT NULL CHECK (kind IN ('functional','system')),
-  text       TEXT NOT NULL,
+  id         TEXT NOT NULL,                                    -- F01, F02, ... (functional) and S01, S02, ... (system); older rows may still be AC-n
+  kind       TEXT NOT NULL CHECK (kind IN ('functional','system')),   -- category 'feature' | 'system' in feature_list.json
+  text       TEXT NOT NULL,                                    -- description
   status     TEXT NOT NULL DEFAULT 'proposed' CHECK (status IN ('proposed','confirmed','dropped')),
+  steps      TEXT,                                             -- JSON list of check steps (input and expected output)
+  checker    TEXT CHECK (checker IS NULL OR checker IN ('code','llm_rubric','human')),
+  rubric     TEXT,                                             -- JSON {"pass","fail","unknown"}; only for checker llm_rubric
+  source     TEXT,                                             -- JSON list: which of Goal / Context / Constraints the criterion comes from ("from" in feature_list.json)
   created_at TEXT NOT NULL DEFAULT (datetime('now','localtime')),
   PRIMARY KEY (req_id, id)
 );

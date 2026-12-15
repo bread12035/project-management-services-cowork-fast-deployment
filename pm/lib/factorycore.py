@@ -222,7 +222,7 @@ def build(cx, cfg, feats_view=None, tasks=None):
         qa = common.fetch(cx, "SELECT * FROM cf_qa WHERE req_id=? ORDER BY seq", (rid,))
         for q in qa:
             q["options"] = common.jload(q["options"], [])
-        crit = common.fetch(cx, "SELECT * FROM cf_criteria WHERE req_id=? ORDER BY CAST(substr(id,4) AS INTEGER)", (rid,))
+        crit = common.fetch(cx, "SELECT * FROM cf_criteria WHERE req_id=? ORDER BY kind, CAST(substr(id, length(rtrim(id,'0123456789'))+1) AS INTEGER)", (rid,))
         revs = common.fetch(cx, "SELECT * FROM cf_reviews WHERE req_id=? ORDER BY round, id", (rid,))
         links = {}
         for k, ref, m in cx.execute("SELECT kind, ref, meta FROM cf_links WHERE req_id=? ORDER BY rowid", (rid,)):
@@ -273,7 +273,7 @@ def context_md(cx, rid, step):
         return F.doc_text(rid, n, cx)
 
     qa = cx.execute("SELECT * FROM cf_qa WHERE req_id=? ORDER BY seq", (rid,)).fetchall()
-    crit = cx.execute("SELECT * FROM cf_criteria WHERE req_id=? AND status<>'dropped' ORDER BY CAST(substr(id,4) AS INTEGER)", (rid,)).fetchall()
+    crit = cx.execute("SELECT * FROM cf_criteria WHERE req_id=? AND status<>'dropped' ORDER BY kind, CAST(substr(id, length(rtrim(id,'0123456789'))+1) AS INTEGER)", (rid,)).fetchall()
     qa_txt = "\n".join(f"- Q{q['seq']} {q['question']}\n  Answer: {q['answer'] if q['status'] == 'answered' else '(' + ('skipped' if q['status'] == 'skipped' else 'not answered yet') + ')'}" for q in qa)
     ac_txt = "\n".join(f"- {c['id']} [{F.KIND_LABEL[c['kind']]} / {'confirmed' if c['status'] == 'confirmed' else 'to confirm'}] {c['text']}" for c in crit)
     out = [f"# {rid} {r['title']} — Step {step} {F.STEPS[step][1]}", "",

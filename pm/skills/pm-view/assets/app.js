@@ -720,10 +720,11 @@
   function resultsHtml(run, cd) {
     if (!run) return "";
     var r = run.results, h = '<div class="rt-sec"><h2>Run #' + run.id + "</h2><div class=\"row\">" + chip(RUNC[run.status][0], RUNC[run.status][1]) + chip(run.repo, "gray") + "</div>";
-    if (!r) return h + '<div class="hint">No verification reported yet. Claude reports tests, coverage, Semgrep and the security review with factory.code.verify.</div></div>';
+    if (!r) return h + '<div class="hint">No verification reported yet. Claude reports tests, coverage, lint, Semgrep and the security review with factory.code.verify.</div></div>';
     h += '<table><tr><th>Check</th><th>Result</th></tr>' +
       "<tr><td>Tests</td><td>" + r.tests.passed + " passed, " + r.tests.failed + " failed</td></tr>" +
       "<tr><td>Coverage</td><td>" + (r.coverage == null ? "not reported" : r.coverage + "% (needs " + cd.min_coverage + "%)") + "</td></tr>" +
+      "<tr><td>Lint</td><td>" + (r.lint ? esc(r.lint.tool) + ": " + r.lint.error + " errors, " + r.lint.warning + " warnings" : "not run") + "</td></tr>" +
       "<tr><td>Semgrep</td><td>" + (r.semgrep ? r.semgrep.error + " errors, " + r.semgrep.warning + " warnings" : "not run") + "</td></tr>" +
       "<tr><td>Security review</td><td>" + r.security + " blockers</td></tr></table>";
     if (r.failures && r.failures.length) h += '<div class="warnbar">Needs fixing: ' + r.failures.map(function (f) { return esc(f.type + " " + f.value); }).join(", ") + "</div>";

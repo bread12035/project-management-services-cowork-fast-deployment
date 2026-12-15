@@ -75,7 +75,7 @@ chat text   --> factory.py / crud.py parse --------------+
 | `specs/debug/DL-n/` | Error Analysis, Debug with Log: `log.txt` (git-ignored), `analysis.md` |
 | `specs/comparisons/CP-n/report.md` | Error Analysis, Comparison Test report |
 | `specs/skill-diagnoses/SD-n/` | Skills Diagnosis: `source.md` (verbatim) and `diagnosis.md` |
-| `arch/` | `skills/` (drawing and design skill stubs), `reference/` (infra catalog, patterns), diagrams |
+| `arch/` | `skills/` (the registered skills this flow uses, copied as they are), `reference/` (infra catalog, patterns), diagrams |
 | `handoff/{inbox,outbox,archive}/` | Handoff packets, reports, `remotes.json` (older packet path; the Handoff page no longer uses it) |
 | `specs/pack/PK-n/` | Handoff page: `<name>-package.md`, `expand_deploy.py`, `meta.json` (git-ignored: holds the whole codebase) |
 | `dist/` | `view.html`, `report.*` (derived, can be rebuilt) |

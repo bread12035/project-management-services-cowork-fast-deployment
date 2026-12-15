@@ -64,6 +64,11 @@ def rebuild_legacy_tasks(cx, sql):
 
 def migrate_v4(cx):
     """The additive part of the upgrade that plain CREATE ... IF NOT EXISTS cannot do."""
+    crit = [c[1] for c in cx.execute("PRAGMA table_info(cf_criteria)")]
+    if crit:                                                          # Step 3 fields of /set-acceptance-criteria
+        for col, ddl in (("steps", "TEXT"), ("checker", "TEXT CHECK (checker IS NULL OR checker IN ('code','llm_rubric','human'))"), ("rubric", "TEXT"), ("source", "TEXT")):
+            if col not in crit:
+                cx.execute(f"ALTER TABLE cf_criteria ADD COLUMN {col} {ddl}")
     cols = [c[1] for c in cx.execute("PRAGMA table_info(features)")]
     if "parent_id" not in cols:
         cx.execute("ALTER TABLE features ADD COLUMN parent_id TEXT REFERENCES features(id)")

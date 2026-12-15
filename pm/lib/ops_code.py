@@ -113,7 +113,7 @@ def _inputs(cx, rid, fid):
             meta = common.jload(m, {})
     paths = {n: p for n, p in cx.execute("SELECT step, path FROM cf_steps WHERE req_id=?", (rid,)) if p}
     tasks = [r[0] for r in cx.execute("SELECT task_id FROM feature_tasks WHERE feature_id=? ORDER BY task_id", (fid,))]
-    return {"final_spec": paths.get(6), "acceptance": paths.get(3), "ac": meta.get("ac", []), "job_cards": tasks,
+    return {"final_spec": paths.get(6), "acceptance": paths.get(3), "feature_list": f"specs/factory/{rid}/feature_list.json", "ac": meta.get("ac", []), "job_cards": tasks,
             "architecture": [r[0] for r in cx.execute("SELECT ref FROM cf_links WHERE req_id=? AND kind='diagram'", (rid,))]}
 
 
@@ -132,20 +132,23 @@ def _code_todo(ctx, run, feat, repo, inputs):
     gf = git_flow()
     branch = feature_branch(feat["id"], feat["title"])
     ctx["agent_todo"].append({
-        "op": "factory.code", "run": run, "feature": feat["id"], "title": feat["title"], "repo": repo, "load_skills": [CODE_SKILL, PR_SKILL],
+        "op": "factory.code", "run": run, "feature": feat["id"], "title": feat["title"], "repo": repo, "load_skills": [CODE_SKILL],
         "git": {"branch": branch, "base": gf["integration"], "integration": gf["integration"], "release": gf["release"]},
         "scope_ask": {"question": f"How big should the {branch} -> {gf['integration']} PR be?",
                       "options": ["one leaf feature, checks clean (Recommended)", "one job card", "custom scope"]},
         "inputs": inputs,
         "how": f"Before any code, ask the user how big the {branch} -> {gf['integration']} PR should be (scope_ask; AskUserQuestion, recommended option first; "
                "if the user answered before, put that answer first). Record the answer in the decision log, and when that scope is met and the checks are clean report factory.code.verify. "
-               f"Check the repo exists. Load {CODE_SKILL} and do stages 3-5 (develop, test, verify) inside the repo for this feature only; "
+               f"Check the repo exists. Prepare the repo first (once per requirement; skip what is already there): write docs/plan.md from the Final Spec ({inputs.get('final_spec')}; its sections are the plan.md sections: "
+               "Status, Goal, Scope and non-goals, Acceptance criteria, Constraints and assumptions, Decision log, Known shortcuts, To clarify, then add Design from the architecture) "
+               f"and copy the feature list ({inputs.get('feature_list')}) to docs/feature_list.json; without them {CODE_SKILL} stages 3-5 and code-sanity-security-check stop. "
+               f"Load {CODE_SKILL} and do stages 3-5 (develop, test, verify) inside the repo for this feature only; "
                "stages 1-2 are already done: build from the Final Spec, the listed acceptance criteria and the architecture. "
                "Write docs/verification.md in the repo, then report with factory.code.verify "
-               "(tests passed/failed, coverage, semgrep error/warning or null if not run, security blockers, verification_path). "
-               f"Pass needs: tests failed = 0, semgrep errors = 0, security blockers = 0, coverage >= {MIN_COVERAGE} if reported. "
+               "(tests passed/failed, coverage, lint = {tool, error, warning} (Ruff first), semgrep error/warning or null if not run, security blockers, verification_path). "
+               f"Pass needs: tests failed = 0, lint errors = 0, semgrep errors = 0, security blockers = 0, coverage >= {MIN_COVERAGE} if reported. "
                f"Git: work on the feature branch {branch}, cut from {gf['integration']}; if {gf['integration']} does not exist yet, ask the user before creating it from {gf['release']} or pushing it. "
-               f"Never commit straight to {gf['integration']} or {gf['release']}. When the verification passes you get a factory.code.pr todo: show the PR job card with {PR_SKILL} and wait for the user's approval before code-complete."})
+               f"Never commit straight to {gf['integration']} or {gf['release']}. Do not show the PR card before the verification passes: when it passes you get a factory.code.pr todo; then show the PR job card with /{PR_SKILL} and wait for the user's approval before code-complete."})
 
 
 @op("factory.code.start")
@@ -207,6 +210,11 @@ def code_verify(cx, o, ctx):
     cov = o.get("coverage")
     if cov is not None and (isinstance(cov, bool) or not isinstance(cov, (int, float)) or not 0 <= cov <= 100):
         raise OpError("coverage must be a number from 0 to 100, or null when not reported")
+    lint = o.get("lint")
+    if lint is not None:
+        if not isinstance(lint, dict) or not str(lint.get("tool") or "").strip():
+            raise OpError("lint must be {tool, error, warning} (for example the tool ruff), or null when no linter was run")
+        lint = {"tool": str(lint["tool"]).strip(), "error": _count(lint.get("error"), "lint.error"), "warning": _count(lint.get("warning", 0), "lint.warning")}
     sg = o.get("semgrep")
     if sg is not None:
         if not isinstance(sg, dict):
@@ -221,13 +229,15 @@ def code_verify(cx, o, ctx):
     fails = []
     if tests["failed"]:
         fails.append({"type": "tests", "value": tests["failed"], "need": 0})
+    if lint is not None and lint["error"]:
+        fails.append({"type": "lint", "value": lint["error"], "need": 0})
     if sg is not None and sg["error"]:
         fails.append({"type": "semgrep", "value": sg["error"], "need": 0})
     if sec:
         fails.append({"type": "security", "value": sec, "need": 0})
     if cov is not None and cov < MIN_COVERAGE:
         fails.append({"type": "coverage", "value": cov, "need": MIN_COVERAGE})
-    res = {"tests": tests, "coverage": cov, "semgrep": sg, "security": sec, "failures": fails, "notes": o.get("notes")}
+    res = {"tests": tests, "coverage": cov, "lint": lint, "semgrep": sg, "security": sec, "failures": fails, "notes": o.get("notes")}
     ent = _entity(run["id"])
     if not fails:
         cx.execute("UPDATE cf_code_runs SET status='passed', results=?, verification_path=?, finished_at=datetime('now','localtime') WHERE id=?",
@@ -236,7 +246,7 @@ def code_verify(cx, o, ctx):
         ctx["agent_todo"].append({
             "op": "factory.code.pr", "run": run["id"], "feature": run["feature_id"], "repo": run["repo"], "load_skills": [PR_SKILL],
             "git": {"from": feature_branch(run["feature_id"], _feature(cx, run["feature_id"])["title"]), "to": git_flow()["integration"], "release": git_flow()["release"]},
-            "how": f"Load {PR_SKILL} and show one PR job card for this feature in the chat (one leaf feature = one PR): side-by-side diff, "
+            "how": f"Load {PR_SKILL} (/{PR_SKILL}) and show one PR job card for this feature in the chat (one leaf feature = one PR): side-by-side diff, "
                    "a short description, steps diff for backend or page before/after for frontend. Wait for the user to approve; "
                    "run factory.code.complete only after the approval. "
                    f"The PR goes {feature_branch(run['feature_id'], _feature(cx, run['feature_id'])['title'])} -> {git_flow()['integration']}: after the user approves, merge it into {git_flow()['integration']} and do nothing with {git_flow()['release']}."})

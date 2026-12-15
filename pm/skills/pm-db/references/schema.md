@@ -22,7 +22,7 @@ Full SQL: `../assets/schema.sql`. An older database is upgraded in place with `i
 | `cf_requirements` | Requirement `R-n`, title, status (active / done / archived) |
 | `cf_steps` | 8 rows per requirement: `step` 1-8, `status` (todo / doing / done / stale), `skills` (JSON), `path` / `hash` / `version` of the step document, start and finish times |
 | `cf_qa` | Step 2 grill-me Q&A (`status` open / answered / skipped; `recommend` is Claude's suggested answer) |
-| `cf_criteria` | Step 3 acceptance criteria `AC-n` (`kind` functional / system, `status` proposed / confirmed / dropped; at most 20 per requirement) |
+| `cf_criteria` | Step 3 acceptance criteria `F01` / `S01` (older rows `AC-n`; `kind` functional / system, plus `steps`, `checker`, `rubric`, `source` = `from` of /set-acceptance-criteria, `status` proposed / confirmed / dropped; at most 20 per requirement) |
 | `cf_reviews` | Step 5 Doc Review suggestions (`round`, `severity` must / should / nit, `status` open / adopted / applied / dismissed) |
 | `cf_links` | Outputs of steps 6-8 linked back to the requirement: `kind` feature / diagram / task / spec; `meta` holds the key and the matching ACs |
 

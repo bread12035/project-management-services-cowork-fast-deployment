@@ -1,2 +1,2 @@
-# tmic-handover-flow-drawing (stub)
-Sample data: use the real skill from Cowork; this placeholder file only exists so it can be registered here.
+# tmic-handover-flow-drawing (placeholder)
+Sample data: this placeholder file is not a registered skill. flow-chart-drawing was copied from it and replaces it.

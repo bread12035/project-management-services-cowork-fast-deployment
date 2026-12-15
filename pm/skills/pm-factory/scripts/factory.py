@@ -9,8 +9,9 @@
   save --req R-1 --step 1|4|6 [--file F | --text T | stdin | --from-spec] [--applies 1,2]
   done --req R-1 --step N [--force]
   ask --req R-1 --question Q [--options a,b] [--recommend R]    answer --req R-1 --seq N --answer A    skip --req R-1 --seq N
-  ac-add --req R-1 --kind functional|system --text T [--confirmed]    ac-set --req R-1 --id AC-1 [--text T] [--kind K] [--status S]
-  ac-confirm --req R-1 [--ids AC-1,AC-2]     ac-remove --req R-1 --id AC-1
+  ac-add --req R-1 --kind feature|system --text T --steps "a|b|c" --checker code|llm_rubric|human [--rubric '{"pass":..,"fail":..,"unknown":..}'] --from Goal,Context [--confirmed]
+  ac-set --req R-1 --id F01 [--text T] [--kind K] [--status S] [--steps ..] [--checker ..] [--rubric ..] [--from ..]
+  ac-confirm --req R-1 [--ids F01,S01]     ac-remove --req R-1 --id F01
   review-add --req R-1 --body B [--severity must|should|nit] [--skill S] [--round new|N] | --clean     review-set --req R-1 --id N --status adopted|dismissed
   approve --req R-1 --gate spec|design
   map-set|arch-set|jobs-set --req R-1 --file F.json [--replace] [--start YYYY-MM-DD]
@@ -87,9 +88,9 @@ def parse_text(text):
             raw = re.fullmatch(r".*?(?:\u6280\u80fd|[sS]kills?)\s*[:\uff1a]?\s*(.*)", s).group(1)
             ops.append({"op": "factory.step.skills", "req": req, "step": int(m.group(1)),
                         "skills": [x.strip() for x in re.split(r"[,\uff0c\u3001]", raw) if x.strip()]})
-        elif m := re.fullmatch(r"(ac-\d+)\s*(\u78ba\u8a8d|\u4e1f\u68c4|\u5f85\u78ba\u8a8d)", low):
+        elif m := re.fullmatch(r"((?:ac-\d+|[fs]\d{2,}))\s*(\u78ba\u8a8d|\u4e1f\u68c4|\u5f85\u78ba\u8a8d)", low):
             ops.append({"op": "factory.ac.set", "req": req, "id": m.group(1).upper(), "status": {"\u78ba\u8a8d": "confirmed", "\u4e1f\u68c4": "dropped", "\u5f85\u78ba\u8a8d": "proposed"}[m.group(2)]})
-        elif m := re.fullmatch(r"(confirm|drop)\s+(ac-\d+)", low):
+        elif m := re.fullmatch(r"(confirm|drop)\s+((?:ac-\d+|[fs]\d{2,}))", low):
             ops.append({"op": "factory.ac.set", "req": req, "id": m.group(2).upper(), "status": {"confirm": "confirmed", "drop": "dropped"}[m.group(1)]})
         elif re.fullmatch(r"(?:\u78ba\u8a8d\u5168\u90e8\u9a57\u6536\u6a19\u6e96|\u78ba\u8a8d\u6240\u6709\u9a57\u6536\u6a19\u6e96|confirm all(?: criteria)?)", low):
             ops.append({"op": "factory.ac.confirm", "req": req, "ids": "all"})
@@ -177,8 +178,8 @@ def main(argv=None):
     P("ask", REQ, ("--question", {"required": True}), "--options", "--recommend")
     P("answer", REQ, ("--seq", {"type": int, "required": True}), ("--answer", {"required": True}))
     P("skip", REQ, ("--seq", {"type": int, "required": True}))
-    P("ac-add", REQ, ("--kind", {"required": True}), ("--text", {"required": True}), ("--confirmed", {"action": "store_true"}))
-    P("ac-set", REQ, ("--id", {"required": True}), "--text", "--kind", "--status")
+    P("ac-add", REQ, ("--kind", {"required": True}), ("--text", {"required": True}), "--steps", "--checker", "--rubric", ("--from", {"dest": "src"}), ("--confirmed", {"action": "store_true"}))
+    P("ac-set", REQ, ("--id", {"required": True}), "--text", "--kind", "--status", "--steps", "--checker", "--rubric", ("--from", {"dest": "src"}))
     P("ac-confirm", REQ, "--ids")
     P("ac-remove", REQ, ("--id", {"required": True}))
     P("review-add", REQ, "--body", "--severity", "--skill", "--round", ("--clean", {"action": "store_true"}))
@@ -286,9 +287,10 @@ def main(argv=None):
     elif c == "skip":
         o = {"op": "factory.qa.skip", "req": rid, "seq": a.seq}
     elif c == "ac-add":
-        o = {"op": "factory.ac.add", "req": rid, "kind": a.kind, "text": a.text, **({"confirmed": True} if a.confirmed else {})}
+        o = {"op": "factory.ac.add", "req": rid, "kind": a.kind, "text": a.text, **({"confirmed": True} if a.confirmed else {}),
+             **{k: v for k, v in (("steps", a.steps), ("checker", a.checker), ("rubric", a.rubric), ("from", a.src)) if v}}
     elif c == "ac-set":
-        o = {"op": "factory.ac.set", "req": rid, "id": a.id, **{k: v for k, v in (("text", a.text), ("kind", a.kind), ("status", a.status)) if v}}
+        o = {"op": "factory.ac.set", "req": rid, "id": a.id, **{k: v for k, v in (("text", a.text), ("kind", a.kind), ("status", a.status), ("steps", a.steps), ("checker", a.checker), ("rubric", a.rubric), ("from", a.src)) if v}}
     elif c == "ac-confirm":
         o = {"op": "factory.ac.confirm", "req": rid, "ids": [x.strip() for x in a.ids.split(",")] if a.ids else "all"}
     elif c == "ac-remove":

@@ -11,7 +11,7 @@ One requirement (`R-1`, ...) goes through 8 steps in order. On the page every st
 |---|---|---|---|---|
 | 1 | Requirement Input | The user's requirement text becomes a document. No skill is used | none | `cf_steps`, `01-requirement.md` |
 | 2 | Grill-me | One question at a time until nothing is vague | grill-me | `cf_qa`, `02-grill.md` |
-| 3 | Acceptance Criteria | `/set-acceptance-criteria` makes the functional + system feature list (at most 20), confirmed one by one | set-acceptance-criteria | `cf_criteria`, `03-acceptance.md`, `feature_list.json` |
+| 3 | Acceptance Criteria | `/set-acceptance-criteria` makes the feature + system list (at most 20; ids F01 / S01, with steps, checker, rubric, from), confirmed one by one; `feature_list.json` has the format of the skill | set-acceptance-criteria | `cf_criteria`, `03-acceptance.md`, `feature_list.json` |
 | 4 | Spec | Combine the requirement, the grill answers and the criteria into the **spec template** (no skill) | none | `04-spec.md` |
 | 5 | Doc Review | Findings, edits, repeat until nothing is open | elephant-goldfish-doc-reviewer | `cf_reviews`, `05-review.md` |
 | 6 | Final Spec | The final version, same spec template (no skill); **Approve -> output to the Feature Map** | none | `06-final-spec.md`, `specs` (approved) |
@@ -65,6 +65,7 @@ python pm/skills/pm-factory/scripts/factory.py skilldiag-add --name N --source F
 
 ## Rules
 - Skills are stored in `cf_steps.skills`; the catalog is `factory.skill_catalog` in `pm/config.json` and the defaults are `factory.step_skills`. Step 1 uses no skills and refuses to take any. Steps 4, 6 and 8 use none by default (Steps 4 and 6 work from the spec template, below). Skills are changed from the chat (`factory.py skills --step N --set a,b`), not on the page.
+- **What each step follows**: `factory.step_basis` in `pm/config.json` names the document each step really follows (a skill's SKILL.md, the spec template or `step-protocol.md`). A skill name in `step_skills` only loads that skill; it adds no rule that is not in its SKILL.md.
 - **Spec template** (Steps 4 and 6): the section names follow the `plan.md` of ryan-coding-skills (Status, Goal, Scope and non-goals, Acceptance criteria, Constraints and assumptions, Decision log, Known shortcuts) plus **To clarify**, so the Final Spec can become `docs/plan.md` of the code repo. `factory.py context --step 4` and `--step 6` print it. It comes from `factory.spec_template` in `pm/config.json` (a project may write it in its own language); without that key the built-in English template (`SPEC_TEMPLATE_DEFAULT` in `pm/lib/ops_factory.py`) is used. The `## Design` section and the final status of `plan.md` are added later, from Step 7.
 - When an upstream step changes (for example the requirement or an answer), later steps that were done become "needs redo" (`stale`); redo them in order with `start`, never skip.
 - While Step 5 is running the spec can be edited directly with `save --step 4 --applies <finding id>`; Step 5 is done when no finding is "open" or "adopted but not yet in the spec".

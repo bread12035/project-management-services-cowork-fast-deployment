@@ -578,7 +578,7 @@ def test_t45_english_only_and_no_removed_features():
     bad = []
     for f in REPO.rglob("*"):
         rel = f.relative_to(REPO).as_posix()
-        if not f.is_file() or rel.startswith((".git/", "backups/", "dist/", "specs/factory/")) or rel == "pm/config.json" or "__pycache__" in rel or f.suffix in (".db", ".png", ".gif"):          # user data (the project name, the requirement and its step documents) and the derived dist/ may be in any language
+        if not f.is_file() or rel.startswith((".git/", "backups/", "dist/", "specs/factory/", "arch/skills/")) or rel == "pm/config.json" or "__pycache__" in rel or f.suffix in (".db", ".png", ".gif"):          # user data (the project name, the requirement and its step documents), the derived dist/ and the registered skills in arch/skills/ (copied as they are) may be in any language
             continue
         try:
             s = f.read_text(encoding="utf-8")
@@ -595,8 +595,8 @@ def test_t45_english_only_and_no_removed_features():
     ok(not re.search(r"dreaming|Dreaming", js), "the view no longer has a Dreaming page")
     old_name = re.compile(r"Code Review(?! with Eng\.)")
     stale = [f.relative_to(REPO).as_posix() for f in REPO.rglob("*") if f.is_file() and f.suffix in (".py", ".js", ".md", ".html", ".css", ".json", ".sql")
-             and not f.relative_to(REPO).as_posix().startswith((".git/", "backups/", "dist/", "specs/factory/", "pm/tests/")) and old_name.search(f.read_text(encoding="utf-8", errors="ignore"))]
-    ok(not stale, "the page is called Code Review with Eng. everywhere (AC-9); found the old name in " + ", ".join(stale))
+             and not f.relative_to(REPO).as_posix().startswith((".git/", "backups/", "dist/", "specs/factory/", "pm/tests/", "arch/skills/")) and old_name.search(f.read_text(encoding="utf-8", errors="ignore"))]
+    ok(not stale, "the page is called Code Review with Eng. everywhere (F09); found the old name in " + ", ".join(stale))
 
 
 # ================= T44: view layout rules =================
@@ -743,26 +743,26 @@ def _flow_to_step(r, upto):
         F("start", "--step", "2"); F("ask", "--question", "Which part hurts most?", "--recommend", "Spec review")
         F("answer", "--seq", "1", "--answer", "Spec review"); F("done", "--step", "2")
     if upto > 3:
-        F("start", "--step", "3"); F("ac-add", "--kind", "functional", "--text", "Keep a review record"); F("ac-add", "--kind", "system", "--text", "State is written to the db")
+        F("start", "--step", "3"); F("ac-add", "--kind", "functional", "--text", "Keep a review record", "--steps", "run it|read the result", "--checker", "code", "--from", "Goal"); F("ac-add", "--kind", "system", "--text", "State is written to the db", "--steps", "run it|read the result", "--checker", "code", "--from", "Goal")
         F("ac-confirm"); F("done", "--step", "3")
     if upto > 4:
-        F("start", "--step", "4"); F("save", "--step", "4", "--text", "# Spec v1\nAC-1 AC-2"); F("done", "--step", "4")
+        F("start", "--step", "4"); F("save", "--step", "4", "--text", "# Spec v1\nF01 S01"); F("done", "--step", "4")
     if upto > 5:
-        F("start", "--step", "5"); F("review-add", "--body", "AC-2 has no way to measure it", "--severity", "must", "--skill", "elephant-goldfish-doc-reviewer")
-        F("review-set", "--id", "1", "--status", "adopted"); F("save", "--step", "4", "--text", "# Spec v2\nAC-1 AC-2 p95<1s", "--applies", "1")
+        F("start", "--step", "5"); F("review-add", "--body", "S01 has no way to measure it", "--severity", "must", "--skill", "elephant-goldfish-doc-reviewer")
+        F("review-set", "--id", "1", "--status", "adopted"); F("save", "--step", "4", "--text", "# Spec v2\nF01 S01 p95<1s", "--applies", "1")
         F("review-add", "--round", "new", "--clean"); F("done", "--step", "5")
     if upto > 6:
         F("start", "--step", "6"); F("save", "--step", "6", "--from-spec")
 
 
-MAP = {"features": [{"key": "a", "title": "Job Card list", "summary": "List the job cards", "ac": ["AC-1"]},
-                    {"key": "b", "title": "Performance", "parent": "a", "ac": ["AC-2"]}]}
+MAP = {"features": [{"key": "a", "title": "Job Card list", "summary": "List the job cards", "ac": ["F01"]},
+                    {"key": "b", "title": "Performance", "parent": "a", "ac": ["S01"]}]}
 ARCH = {"diagram": {"title": "Software Factory architecture", "skill": "diagram-design"},
         "nodes": [{"id": 1, "name": "Cowork", "kind": "self", "col": 0}, {"id": 2, "name": "software_factory.db", "kind": "infra", "col": 1}],
         "edges": [{"src": 1, "dst": 2, "label": "ops"}], "assess": [{"feature": "a", "verdict": "ok", "rationale": "good enough", "nodes": ["1"]}]}
 JOBS = {"cards": [
-    {"key": "j1", "title": "Create the schema", "stage": "Build", "skill": "ryan-coding-skills", "workdays": 2, "features": ["a"], "ac": ["AC-1"]},
-    {"key": "j2", "title": "Performance tuning", "stage": "Build", "workdays": 3, "after": ["j1"], "features": ["b"], "ac": ["AC-2"]},
+    {"key": "j1", "title": "Create the schema", "stage": "Build", "skill": "ryan-coding-skills", "workdays": 2, "features": ["a"], "ac": ["F01"]},
+    {"key": "j2", "title": "Performance tuning", "stage": "Build", "workdays": 3, "after": ["j1"], "features": ["b"], "ac": ["S01"]},
     {"key": "j3", "title": "Verification", "stage": "Verify", "skill": "code-sanity-security-check", "workdays": 2, "after": ["j2"]}]}
 
 
@@ -791,27 +791,27 @@ def test_t51_factory_full_flow():
     ok("is done" in fails(r, "ask", "--question", "One more question"), "a done step must be reopened before it can change")
     # --- Step 3 acceptance criteria ---
     F("start", "--step", "3")
-    F("ac-add", "--kind", "functional", "--text", "Keep a review record"); F("ac-add", "--kind", "system", "--text", "State is written to the db")
+    F("ac-add", "--kind", "functional", "--text", "Keep a review record", "--steps", "run it|read the result", "--checker", "code", "--from", "Goal"); F("ac-add", "--kind", "system", "--text", "State is written to the db", "--steps", "run it|read the result", "--checker", "code", "--from", "Goal")
     ok("waiting for confirmation" in fails(r, "done", "--step", "3"), "cannot finish with criteria still to confirm")
-    F("ac-set", "--id", "AC-2", "--status", "dropped"); F("ac-add", "--kind", "system", "--text", "State is written to the db and survives a refresh")
+    F("ac-set", "--id", "S01", "--status", "dropped"); F("ac-add", "--kind", "system", "--text", "State is written to the db and survives a refresh", "--steps", "run it|read the result", "--checker", "code", "--from", "Goal")
     F("ac-confirm"); F("done", "--step", "3")
     fl = json.loads((r / "specs/factory/R-1/feature_list.json").read_text(encoding="utf-8"))
-    eq([x["id"] for x in fl["features"]], ["AC-1", "AC-3"], "feature_list.json leaves out dropped criteria")
-    eq({x["category"] for x in fl["features"]}, {"functional", "system"})
+    eq([x["id"] for x in fl], ["F01", "S02"], "feature_list.json leaves out dropped criteria")
+    eq({x["category"] for x in fl}, {"feature", "system"})
     # --- Steps 4 and 5 ---
     F("start", "--step", "4")
     ctx = subprocess.run([PY, str(r / CLI["fac"]), "context", "--step", "4"], capture_output=True, text=True, cwd=r,
                          env=dict(os.environ, PM_ROOT=str(r), PM_TODAY="2026-12-09", PYTHONIOENCODING="utf-8")).stdout
-    for needle in ("Optimize Software Factory: test requirement", "Spec review", "AC-1", "AC-3"):
+    for needle in ("Optimize Software Factory: test requirement", "Spec review", "F01", "S02"):
         ok(needle in ctx, f"the Step 4 material must include {needle}")
-    F("save", "--step", "4", "--text", "# Spec v1\nAC-1 AC-3"); F("done", "--step", "4")
+    F("save", "--step", "4", "--text", "# Spec v1\nF01 S02"); F("done", "--step", "4")
     F("start", "--step", "5")
     ok("review" in fails(r, "done", "--step", "5"), "cannot finish before a review ran")
-    F("review-add", "--body", "AC-3 has no way to measure it", "--severity", "must", "--skill", "elephant-goldfish-doc-reviewer")
+    F("review-add", "--body", "S02 has no way to measure it", "--severity", "must", "--skill", "elephant-goldfish-doc-reviewer")
     ok("not handled" in fails(r, "done", "--step", "5"), "cannot finish with open findings")
     F("review-set", "--id", "1", "--status", "adopted")
     ok("not handled" in fails(r, "done", "--step", "5"), "adopted but not yet in the spec: cannot finish either")
-    F("save", "--step", "4", "--text", "# Spec v2\nAC-1 AC-3 p95<1s", "--applies", "1")
+    F("save", "--step", "4", "--text", "# Spec v2\nF01 S02 p95<1s", "--applies", "1")
     eq(st(r, 5), "doing", "editing the spec during Doc Review does not make Step 5 stale")
     F("review-add", "--round", "new", "--clean"); F("done", "--step", "5")
     eq(fstatus(r)["reviews_open"], 0)
@@ -828,15 +828,15 @@ def test_t51_factory_full_flow():
     eq(cx.execute("SELECT status FROM specs WHERE id='factory-R-1'").fetchone()[0], "active", "the spec is registered as approved")
     # --- Step 7 ---
     ok("Feature Map" in fails(r, "approve", "--gate", "design"), "cannot approve without a Feature Map")
-    m51 = json.loads(json.dumps(MAP)); m51["features"][1]["ac"] = []          # nobody covers AC-3
-    jobs51 = json.loads(json.dumps(JOBS)); jobs51["cards"][1]["ac"] = ["AC-3"]  # AC-2 was dropped, use AC-3
-    for name, body in (("m51", m51), ("map", {"features": [MAP["features"][0], dict(MAP["features"][1], ac=["AC-3"])]}), ("arch", ARCH), ("jobs", jobs51),
-                       ("bad", {"features": [dict(MAP["features"][0], ac=["AC-9"])]}), ("dropped", {"features": [dict(MAP["features"][0], ac=["AC-2"])]})):
+    m51 = json.loads(json.dumps(MAP)); m51["features"][1]["ac"] = []          # nobody covers S02
+    jobs51 = json.loads(json.dumps(JOBS)); jobs51["cards"][1]["ac"] = ["S02"]  # S01 was dropped, use S02
+    for name, body in (("m51", m51), ("map", {"features": [MAP["features"][0], dict(MAP["features"][1], ac=["S02"])]}), ("arch", ARCH), ("jobs", jobs51),
+                       ("bad", {"features": [dict(MAP["features"][0], ac=["F09"])]}), ("dropped", {"features": [dict(MAP["features"][0], ac=["S01"])]})):
         (r / f"{name}.json").write_text(json.dumps(body), encoding="utf-8")
     rc, out = F("map-set", "--file", str(r / "m51.json"))
-    ok(any("AC-3" in w for w in out["warnings"]), "an acceptance criterion no feature covers must warn")
-    ok("AC-9" in fails(r, "map-set", "--file", str(r / "bad.json"), "--replace"), "refuses an AC that does not exist")
-    ok("AC-2" in fails(r, "map-set", "--file", str(r / "dropped.json"), "--replace"), "refuses a dropped AC")
+    ok(any("S02" in w for w in out["warnings"]), "an acceptance criterion no feature covers must warn")
+    ok("F09" in fails(r, "map-set", "--file", str(r / "bad.json"), "--replace"), "refuses an AC that does not exist")
+    ok("S01" in fails(r, "map-set", "--file", str(r / "dropped.json"), "--replace"), "refuses a dropped AC")
     rc, out = F("map-set", "--file", str(r / "map.json"), "--replace")
     eq(out["warnings"], [], "no warning when everything is covered")
     ok("Architecture" in fails(r, "approve", "--gate", "design"), "cannot approve without an Architecture")
@@ -898,10 +898,10 @@ def test_t52_factory_stale_replace_cap():
     _flow_to_step(r2, 3); G("start", "--step", "3")
     ok("kind" in fails(r2, "ac-add", "--kind", "bogus", "--text", "x"), "kind can only be functional or system")
     for i in range(20):
-        G("ac-add", "--kind", "functional", "--text", f"criterion {i}")
+        G("ac-add", "--kind", "functional", "--text", f"criterion {i}", "--steps", "run it|read the result", "--checker", "code", "--from", "Goal")
     ok("at most 20" in fails(r2, "ac-add", "--kind", "system", "--text", "the 21st"), "at most 20 acceptance criteria")
-    G("ac-set", "--id", "AC-1", "--status", "dropped")
-    eq(G("ac-add", "--kind", "system", "--text", "after dropping one, another can be added")[0], 0)
+    G("ac-set", "--id", "F01", "--status", "dropped")
+    eq(G("ac-add", "--kind", "system", "--text", "after dropping one, another can be added", "--steps", "run it|read the result", "--checker", "code", "--from", "Goal")[0], 0)
     cx.close()
 
 
@@ -943,7 +943,7 @@ def common_hash(text, r):
 
 def test_t54_factory_parse_shortcuts():
     r = fresh_factory()
-    text = "\u958b\u59cb Step 2\nR-1 Step 3 skills: set-acceptance-criteria, ryan-coding-skills\nAC-3 \u78ba\u8a8d\nconfirm all\n\u5efa\u8b70 2 \u63a1\u7d0d\nQ1 \u7b54\uff1aSpec review\nskip Q2\nStep 5 done\nApprove Final Spec\nApprove design\nnew requirement: second one\nreopen Step 4\nthis line is gibberish"
+    text = "\u958b\u59cb Step 2\nR-1 Step 3 skills: set-acceptance-criteria, ryan-coding-skills\nS02 \u78ba\u8a8d\nconfirm all\n\u5efa\u8b70 2 \u63a1\u7d0d\nQ1 \u7b54\uff1aSpec review\nskip Q2\nStep 5 done\nApprove Final Spec\nApprove design\nnew requirement: second one\nreopen Step 4\nthis line is gibberish"
     rc, out = fj(r, "parse", text)
     eq(rc, 1, "a line that cannot be parsed is reported, never silently ignored")
     eq(out["unparsed"], ["this line is gibberish"])
@@ -1089,13 +1089,13 @@ def test_t47_migration_keeps_data_and_converts_the_feature_model():
 
 # ================= T60-T63: Code, Code Review with Eng., Skills Diagnosis =================
 CODE_MAP = {"features": [
-    {"key": "a", "title": "Job Card list", "summary": "List the job cards", "ac": ["AC-1"]},
-    {"key": "b", "title": "Performance", "parent": "a", "ac": ["AC-2"]},
-    {"key": "c", "title": "Report", "needs": ["b"], "ac": ["AC-1"]}]}
+    {"key": "a", "title": "Job Card list", "summary": "List the job cards", "ac": ["F01"]},
+    {"key": "b", "title": "Performance", "parent": "a", "ac": ["S01"]},
+    {"key": "c", "title": "Report", "needs": ["b"], "ac": ["F01"]}]}
 CODE_JOBS = {"cards": [
-    {"key": "j1", "title": "List page", "stage": "Build", "workdays": 2, "features": ["a"], "ac": ["AC-1"]},
-    {"key": "j2", "title": "Performance tuning", "stage": "Build", "workdays": 2, "features": ["b"], "ac": ["AC-2"]},
-    {"key": "j3", "title": "Report page", "stage": "Build", "workdays": 2, "features": ["c"], "ac": ["AC-1"]},
+    {"key": "j1", "title": "List page", "stage": "Build", "workdays": 2, "features": ["a"], "ac": ["F01"]},
+    {"key": "j2", "title": "Performance tuning", "stage": "Build", "workdays": 2, "features": ["b"], "ac": ["S01"]},
+    {"key": "j3", "title": "Report page", "stage": "Build", "workdays": 2, "features": ["c"], "ac": ["F01"]},
     {"key": "j4", "title": "Report tests", "stage": "Test", "workdays": 1, "features": ["c"]}]}
 
 
@@ -1126,6 +1126,11 @@ def _db(r, sql, *args):
 GOOD = {"tests": {"passed": 12, "failed": 0}, "coverage": None, "semgrep": None, "security": 0, "verification_path": "docs/verification.md"}
 
 
+def _vjson(root, body):
+    (root / "v.json").write_text(json.dumps(body), encoding="utf-8")
+    return str(root / "v.json")
+
+
 def test_t60_code_ops():
     import sqlite3
     r = built_factory(finish=False)
@@ -1152,12 +1157,14 @@ def test_t60_code_ops():
     rc, out = F("code-start", "--feature", "F1-1")
     run1 = out["outputs"][0]["run"]
     todo = out["agent_todo"][0]
-    eq((todo["op"], todo["load_skills"], todo["repo"], todo["feature"]), ("factory.code", ["ryan-coding-skills", "pr-diff-review"], "/work/repo", "F1-1"))
+    eq((todo["op"], todo["load_skills"], todo["repo"], todo["feature"]), ("factory.code", ["ryan-coding-skills"], "/work/repo", "F1-1"))
     eq((todo["git"]["branch"].startswith("feature/F1-1"), todo["git"]["base"], todo["git"]["release"]), (True, "dev", "main"), "development happens on a feature branch cut from dev")
     ok("Never commit straight to dev or main" in todo["how"], "the start todo forbids committing on dev or main")
+    ok("docs/plan.md" in todo["how"] and "docs/feature_list.json" in todo["how"] and todo["inputs"]["feature_list"] == "specs/factory/R-1/feature_list.json", "the start todo tells the agent to write docs/plan.md and copy the feature list")
+    ok("Do not show the PR card before the verification passes" in todo["how"], "the PR card comes after code-verify")
     eq(todo["scope_ask"]["options"][0], "one leaf feature, checks clean (Recommended)", "the start todo asks the PR scope first, with a recommendation")
     ok(todo["how"].startswith("Before any code, ask the user how big"), "the scope question comes before any code")
-    ok(todo["inputs"]["final_spec"].endswith("06-final-spec.md") and todo["inputs"]["ac"] == ["AC-2"] and todo["inputs"]["job_cards"], "the agent gets the spec, the AC and the job cards")
+    ok(todo["inputs"]["final_spec"].endswith("06-final-spec.md") and todo["inputs"]["ac"] == ["S01"] and todo["inputs"]["job_cards"], "the agent gets the spec, the AC and the job cards")
     eq(_db(r, "SELECT status FROM features WHERE id='F1-1'")[0][0], "doing", "the feature is doing while a run is running")
     # resume = same run
     rc, out = F("code-start", "--feature", "F1-1")
@@ -1176,7 +1183,7 @@ def test_t60_code_ops():
         (r / "v.json").write_text(json.dumps(body), encoding="utf-8")
         return F("code-verify", "--run", str(run1), "--file", str(r / "v.json"))
     for kw, kind in (({"tests": {"passed": 3, "failed": 2}}, "tests"), ({"coverage": 50}, "coverage"), ({"security": 1}, "security"),
-                     ({"semgrep": {"error": 1, "warning": 0}}, "semgrep")):
+                     ({"semgrep": {"error": 1, "warning": 0}}, "semgrep"), ({"lint": {"tool": "ruff", "error": 2, "warning": 0}}, "lint")):
         rc, out = vf(**kw)
         eq(rc, 0)
         todo = out["agent_todo"][0]
@@ -1184,7 +1191,8 @@ def test_t60_code_ops():
         eq(_db(r, "SELECT status FROM cf_code_runs WHERE id=?", run1)[0][0], "running", "a failed verification keeps the run running")
     (r / "v.json").write_text(json.dumps(dict(GOOD, verification_path="/etc/passwd")), encoding="utf-8")
     ok("inside the repo" in fails(r, "code-verify", "--run", str(run1), "--file", str(r / "v.json")), "the verification path must be relative")
-    (r / "v.json").write_text(json.dumps(dict(GOOD, coverage=70, semgrep={"error": 0, "warning": 3})), encoding="utf-8")
+    ok("lint must be" in fails(r, "code-verify", "--run", str(run1), "--file", _vjson(r, dict(GOOD, lint={"error": 0}))), "lint needs the tool name")
+    (r / "v.json").write_text(json.dumps(dict(GOOD, coverage=70, lint={"tool": "ruff", "error": 0, "warning": 5}, semgrep=None)), encoding="utf-8")
     rc, out = F("code-verify", "--run", str(run1), "--file", str(r / "v.json"))
     eq([(a["op"], a["load_skills"], a["feature"]) for a in out["agent_todo"]], [("factory.code.pr", ["pr-diff-review"], "F1-1")],
        "coverage exactly at the minimum with no semgrep errors passes; the next step is the PR job card")
@@ -1622,6 +1630,48 @@ def test_t70_spec_template_and_steps_without_skills():
     for needle in ("## Status", "## Scope and non-goals", "## Acceptance criteria", "## Decision log", "## Known shortcuts", "## To clarify"):
         ok(needle in ctx, f"the built-in template must include {needle}")
     ok("## \u72c0\u614b" not in ctx, "the built-in template does not use the configured language")
+
+
+def test_t71_criteria_follow_set_acceptance_criteria():
+    r = fresh_factory()
+    G = lambda *a, **k: fj(r, *a, **k)
+    _flow_to_step(r, 3); G("start", "--step", "3")
+    # ids are F01 / S01; a kind may also be written as "feature"
+    G("ac-add", "--kind", "feature", "--text", "The table has the pred column")
+    G("ac-add", "--kind", "system", "--text", "A repeated event gives one row")
+    G("ac-add", "--kind", "functional", "--text", "The report names its data sources")
+    eq([x[0] for x in _db(r, "SELECT id FROM cf_criteria ORDER BY id")], ["F01", "F02", "S01"], "ids are F01, F02 and S01")
+    ok("checker" in fails(r, "ac-add", "--kind", "system", "--text", "x", "--checker", "bogus"), "the checker is one of code, llm_rubric, human")
+    ok("rubric" in fails(r, "ac-add", "--kind", "system", "--text", "x", "--checker", "llm_rubric", "--steps", "read it", "--from", "Goal"), "llm_rubric needs a rubric")
+    ok("from" in fails(r, "ac-add", "--kind", "system", "--text", "x", "--from", "Wishes"), "from lists Goal, Context or Constraints")
+    G("ac-confirm")
+    ok("missing" in fails(r, "done", "--step", "3"), "Step 3 cannot finish while a criterion lacks steps, checker or from")
+    G("ac-set", "--id", "F01", "--steps", "run forecast.py|read output/forecast.csv|check pred exists", "--checker", "code", "--from", "Goal")
+    G("ac-set", "--id", "S01", "--steps", "send the same event id twice|query the result table|one row", "--checker", "code", "--from", "Context")
+    ok("rubric" in fails(r, "ac-set", "--id", "F02", "--checker", "llm_rubric", "--steps", "read report.md", "--from", "Goal,Constraints"), "llm_rubric on an existing criterion needs a rubric too")
+    G("ac-set", "--id", "F02", "--checker", "llm_rubric", "--steps", "read report.md", "--from", "Goal,Constraints",
+      "--rubric", json.dumps({"pass": "every source has a name and dates", "fail": "a source lacks a name or dates", "unknown": "the report points to an attachment"}))
+    eq(G("done", "--step", "3")[0], 0)
+    fl = json.loads((r / "specs/factory/R-1/feature_list.json").read_text(encoding="utf-8"))
+    eq([x["id"] for x in fl], ["F01", "F02", "S01"], "the file is an array of confirmed criteria in the order F, then S")
+    eq([x["category"] for x in fl], ["feature", "feature", "system"])
+    eq(fl[0], {"id": "F01", "category": "feature", "description": "The table has the pred column",
+               "steps": ["run forecast.py", "read output/forecast.csv", "check pred exists"], "checker": "code", "from": ["Goal"], "passes": False})
+    ok("rubric" in fl[1] and set(fl[1]["rubric"]) == {"pass", "fail", "unknown"} and fl[1]["from"] == ["Goal", "Constraints"], "only the llm_rubric entry has a rubric")
+    ok("rubric" not in fl[0] and "rubric" not in fl[2], "code criteria have no rubric")
+    # the skills of the flow are the registered ones, not stubs, and nothing in arch/skills/ points to another product
+    cat = json.loads((r / "pm/config.json").read_text(encoding="utf-8"))["factory"]["skill_catalog"]
+    for c in cat:
+        txt = (r / "arch/skills" / c["name"] / "SKILL.md").read_text(encoding="utf-8")
+        ok(txt.startswith("---") and "(stub)" not in txt.splitlines()[0] and len(txt.encode("utf-8")) > 2000, f"{c['name']} is the registered skill, not a stub")
+    ok("pr-diff-review" in (r / "arch/skills/ryan-coding-skills/SKILL.md").read_text(encoding="utf-8"), "ryan-coding-skills calls pr-diff-review")
+    ry = (r / "arch/skills/ryan-coding-skills/SKILL.md").read_text(encoding="utf-8")
+    ok("code verify" in ry and "\u968e\u6bb5 3 \u7d50\u675f\u6642\u4e0d\u51fa\u5361" in ry, "ryan-coding-skills shows the PR card only after code verify")
+    for f in (r / "arch/skills").rglob("SKILL.md"):
+        ok("Cowork" not in f.read_text(encoding="utf-8").splitlines()[1] if len(f.read_text(encoding="utf-8").splitlines()) > 1 else True, f"{f.parent.name} does not mention Cowork in its first lines")
+    # steps basis: every step names the document it follows
+    cfg = json.loads((r / "pm/config.json").read_text(encoding="utf-8"))["factory"]
+    eq(sorted(cfg["step_basis"]), [str(n) for n in range(1, 9)], "every step names the document it follows")
 
 
 def test_t63_code_ops_by_basket_path():

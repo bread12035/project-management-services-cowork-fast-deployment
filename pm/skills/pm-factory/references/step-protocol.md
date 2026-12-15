@@ -9,9 +9,11 @@ Save the user's requirement text as a document (`save --step 1`). **Do not rewri
 - When no question is open and nothing is vague, run `done` (unanswered questions block it unless `--force`).
 
 ## Step 3: Acceptance Criteria (load /set-acceptance-criteria)
-- From the requirement and the grill answers list **functional** and **system** criteria, each with `ac-add --kind functional|system --text ...`; at most 20 (`factory.max_criteria` in `pm/config.json`).
-- Confirm them one by one with the user: `ac-set --id AC-3 --status confirmed`; drop with `--status dropped`; agree with all of them via `ac-confirm`.
-- When everything is confirmed or dropped, run `done`. This also writes `feature_list.json` (`id`, `category`, `description`, `status`, `passes:false`).
+- The skill decides the format; this step only records it. From the requirement and the grill answers list **feature** and **system** criteria with `ac-add --kind feature|system --text ... --steps "run X|read Y|check Z" --checker code|llm_rubric|human --from Goal,Context,Constraints`; add `--rubric '{"pass":"...","fail":"...","unknown":"..."}'` when the checker is `llm_rubric`. Ids are `F01`, `F02` ... and `S01`, `S02` ...; at most 20 (`factory.max_criteria` in `pm/config.json`).
+- Follow the skill's rules: one behavior per criterion, a number or a clear condition as the threshold, results not paths; at least one "must not happen" criterion for every prohibition in the constraints.
+- Confirm them one by one with the user: `ac-set --id F01 --status confirmed`; drop with `--status dropped`; agree with all of them via `ac-confirm`.
+- `done` is refused while a live criterion has no `steps`, `checker`, `rubric` (for `llm_rubric`) or `from` (add `--force` only when the user agrees).
+- `done` is also where `specs/factory/<R-id>/feature_list.json` is final: a JSON array in the format of `/set-acceptance-criteria` (`id`, `category` feature|system, `description`, `steps`, `checker`, `rubric`, `from`, `passes: false`), confirmed criteria only. `code-start` tells the agent to copy it to `docs/feature_list.json` of the code repo.
 
 ## Step 4: Spec (combine)
 - No skill. Run `context --step 4` first: it lists the requirement text, the grill Q&A, the criteria and the **spec template**.
