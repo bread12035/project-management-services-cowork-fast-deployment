@@ -29,11 +29,11 @@ Say "Start Step N" -> `factory.py start --step N`. The result's `agent_todo` has
 | 1 Requirement Input | save the user's text unchanged (no skills) | `save --step 1 --text ...`, `done --step 1` |
 | 2 Grill-me | one question at a time, with your recommendation | `ask`, `answer`, `skip`, `done` |
 | 3 Acceptance Criteria | `/set-acceptance-criteria`, at most 20, confirm one by one | `ac-add`, `ac-set`, `ac-confirm`, `done` |
-| 4 Spec | `context --step 4`, then write the spec | `save --step 4 --file spec.md`, `done` |
+| 4 Spec | `context --step 4` (material + spec template; no skill), then write the spec from the template | `save --step 4 --file spec.md`, `done` |
 | 5 Doc Review | review, adopt, change the spec, repeat | `review-add`, `review-set`, `save --step 4 --applies N`, `done` |
-| 6 Final Spec | save it; **the user** approves | `save --step 6 --from-spec`; user says "Approve Final Spec" -> `approve --gate spec` |
+| 6 Final Spec | save it (same template, no skill); **the user** approves | `save --step 6 --from-spec`; user says "Approve Final Spec" -> `approve --gate spec` |
 | 7 Architecture + Feature Map | design both; **the user** approves | `map-set`, `arch-set`; user says "Approve design" -> `approve --gate design` |
-| 8 Job Cards + Timeline | expand into cards with prerequisites and working days | `jobs-set --file jobs.json`, `done --step 8` |
+| 8 Job Cards + Timeline | expand into cards with prerequisites and working days (no skill) | `jobs-set --file jobs.json`, `done --step 8` |
 
 Rules that bite: the order is enforced by the db; you never approve for the user; changing an upstream step makes later done steps `stale` (redo in order); the Requirement Clarification page is read-only and has no basket. `factory.py parse "<chat line>"` turns chat shortcuts (Chinese or English) into ops.
 

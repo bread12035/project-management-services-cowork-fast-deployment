@@ -284,7 +284,9 @@ def context_md(cx, rid, step):
         out.append(_section("Grill-me Q&A (Step 2)", qa_txt))
     if step == 4:
         out.append(_section("Acceptance criteria (Step 3, the feature list)", ac_txt))
-        out.append("Requirement: every acceptance criterion must be traceable in the spec; do not change what the grill already decided; list what is undecided under \"To clarify\".\n")
+        out.append(_section("Spec template (write the spec with these sections, in this order)", F.spec_template(common.config())))
+        out.append("Requirement: every acceptance criterion gets its own section under the acceptance criteria heading; copy the grill result into the decision log and do not change what it decided; "
+                   "put what is undecided under the last section (To clarify).\n")
     if step == 5:
         out.append(_section(f"Current spec (v{srow[4]['version']})", doc(4)))
         out.append(_section("Acceptance criteria", ac_txt))
@@ -292,6 +294,7 @@ def context_md(cx, rid, step):
     if step == 6:
         out.append(_section(f"Final version of the spec (v{srow[4]['version']})", doc(4)))
         out.append(_section("Doc Review record", doc(5)))
+        out.append(_section("Spec template (the Final Spec keeps these section names, in this order)", F.spec_template(common.config())))
     if step == 7:
         out.append(_section("Final Spec (Step 6)", doc(6)))
         out.append(_section("Acceptance criteria", ac_txt))

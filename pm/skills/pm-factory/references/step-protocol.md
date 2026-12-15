@@ -14,8 +14,9 @@ Save the user's requirement text as a document (`save --step 1`). **Do not rewri
 - When everything is confirmed or dropped, run `done`. This also writes `feature_list.json` (`id`, `category`, `description`, `status`, `passes:false`).
 
 ## Step 4: Spec (combine)
-- Run `context --step 4` first: it lists the requirement text, the grill Q&A and the criteria.
-- The spec states the goal and scope, what was decided (from the grill; do not change it), a section for every AC (an AC with no section was missed) and what is undecided under "To clarify".
+- No skill. Run `context --step 4` first: it lists the requirement text, the grill Q&A, the criteria and the **spec template**.
+- Write the spec with the sections of the template, in its order. Goal and scope come from the requirement; the decision log is the grill Q&A copied as it is (do not change what it decided); every AC gets its own section under the acceptance criteria heading (an AC with no section was missed); what is undecided goes into "To clarify".
+- The section names follow the `plan.md` of ryan-coding-skills, so the Final Spec can later be used as `docs/plan.md` of the code repo.
 - `save --step 4 --file spec.md`; every save bumps the version (`cf_steps.version`).
 
 ## Step 5: Doc Review (load elephant-goldfish-doc-reviewer)
@@ -24,7 +25,7 @@ Save the user's requirement text as a document (`save --step 1`). **Do not rewri
 - You improve the spec for the adopted ones: `save --step 4 --text ... --applies N,M` (those findings become "in the spec"), then run the next round until nothing is open. Then `done`.
 
 ## Step 6: Final Spec
-- `save --step 6 --from-spec` (the current spec becomes the final version) or paste the full text.
+- No skill. `save --step 6 --from-spec` (the current spec becomes the final version) or paste the full text. Keep the section names of the spec template (`context --step 6` prints it).
 - **Approve** (the user says it; `approve --gate spec`): registers the approved spec (`factory-<R-id>` in `specs`), finishes Step 6 and starts Step 7 by itself.
 
 ## Step 7: Architecture + Feature Map
@@ -50,7 +51,7 @@ Run `context --step 7` first. Both must exist before `approve --gate design`.
 
 **Approve** (`approve --gate design`): finishes Step 7 and starts Step 8 by itself.
 
-## Step 8: Job Cards + Timeline
+## Step 8: Job Cards + Timeline (no skill)
 `jobs-set --file jobs.json [--start 2026-12-10] [--replace]`:
 ```json
 {"cards": [

@@ -87,7 +87,7 @@ Requirement Input -> Grill-me -> Acceptance Criteria (`/set-acceptance-criteria`
 
 - The page `#req` (Requirement Clarification) has one box per step, all "Not done yet" at first. When the user says "Start Step N" run `factory.py start --step N`.
 - Every step is driven from the chat with `factory.py`; the page only shows the result. The stepper on top of every page follows the `.db`.
-- Step 1 has no skill settings. Approve in Steps 6 and 7 only comes from the user.
+- Step 1 has no skill settings. Steps 4, 6 and 8 use no skill by default; Steps 4 and 6 write the spec from the spec template (`factory.spec_template` in `pm/config.json`; sections follow the `plan.md` of ryan-coding-skills). Approve in Steps 6 and 7 only comes from the user.
 - Details: `pm/skills/pm-factory/SKILL.md`.
 
 ## 6. Current state

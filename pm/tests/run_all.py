@@ -1592,6 +1592,38 @@ def test_t70_git_flow_and_release():
     eq(F("release-request")[1]["agent_todo"][0]["git"], {"from": "develop", "to": "master"}, "the branch names come from the config")
 
 
+def _context(root, step):
+    return subprocess.run([PY, str(root / CLI["fac"]), "context", "--step", str(step)], capture_output=True, text=True, cwd=root,
+                          env=dict(os.environ, PM_ROOT=str(root), PM_TODAY="2026-12-09", PYTHONIOENCODING="utf-8")).stdout
+
+
+def test_t70_spec_template_and_steps_without_skills():
+    r = fresh_factory()
+    skills = {s["n"]: s["skills"] for s in fstatus(r)["steps"]}
+    for n in (1, 4, 6, 8):
+        eq(skills[n], [], f"Step {n} loads no skill by default")
+    ok(skills[2] == ["grill-me"] and skills[3] == ["set-acceptance-criteria"] and skills[5] == ["elephant-goldfish-doc-reviewer"], "Steps 2, 3 and 5 keep their skills")
+    # the shipped config: the section names follow the plan.md of ryan-coding-skills, then "To clarify"
+    cfg = json.loads((r / "pm/config.json").read_text(encoding="utf-8"))
+    tpl = cfg["factory"]["spec_template"]
+    plan_md = ["\u72c0\u614b", "\u76ee\u6a19", "\u7bc4\u570d\u8207\u4e0d\u505a\u7684\u4e8b", "\u9a57\u6536\u689d\u4ef6", "\u9650\u5236\u8207\u5047\u8a2d", "\u6c7a\u7b56\u7d00\u9304", "\u5df2\u77e5\u7684\u77ed\u89e3", "\u5f85\u91d0\u6e05"]
+    heads = [l[3:] for l in tpl.splitlines() if l.startswith("## ")]
+    eq(heads, plan_md, "the spec template has the plan.md sections in order, then To clarify")
+    for n in (4, 6):
+        ctx = _context(r, n)
+        ok("Spec template" in ctx and "Selected skills: (none)" in ctx, f"the Step {n} material shows the template and no skill")
+        for h in heads:
+            ok("## " + h in ctx, f"the Step {n} material must include the section {h}")
+    ok("Spec template" not in _context(r, 5), "Step 5 does not print the template")
+    # no spec_template in the config: the built-in English template is used
+    cfg["factory"].pop("spec_template")
+    (r / "pm/config.json").write_text(json.dumps(cfg, ensure_ascii=False), encoding="utf-8")
+    ctx = _context(r, 4)
+    for needle in ("## Status", "## Scope and non-goals", "## Acceptance criteria", "## Decision log", "## Known shortcuts", "## To clarify"):
+        ok(needle in ctx, f"the built-in template must include {needle}")
+    ok("## \u72c0\u614b" not in ctx, "the built-in template does not use the configured language")
+
+
 def test_t63_code_ops_by_basket_path():
     """The same ops work through apply-batch (the basket path), with expect for conflicts."""
     r = built_factory()

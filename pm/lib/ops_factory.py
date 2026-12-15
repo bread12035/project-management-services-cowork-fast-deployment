@@ -27,13 +27,42 @@ STEPS = {
 }
 DOC_FILES = {1: "01-requirement.md", 2: "02-grill.md", 3: "03-acceptance.md", 4: "04-spec.md", 5: "05-review.md", 6: "06-final-spec.md"}
 EDITABLE = (1, 4, 6)                         # steps whose whole text is saved directly; the documents of steps 2, 3 and 5 are generated from Q&A, criteria and findings
+# The spec template (Steps 4 and 6 use it; no skill). The section names follow the plan.md of ryan-coding-skills, so the Final Spec can become docs/plan.md.
+# A project can replace it with factory.spec_template in pm/config.json (for example to write the sections in its own language).
+SPEC_TEMPLATE_DEFAULT = """## Status
+Stage 1 done.
+
+## Goal
+One sentence.
+
+## Scope and non-goals
+What is in. What is out.
+
+## Acceptance criteria
+See `feature_list.json`
+
+### AC-1 <the criterion as written>
+How the spec covers it. One section per criterion; a criterion without a section was missed.
+
+## Constraints and assumptions
+Include deployment and infrastructure assumptions.
+
+## Decision log
+Question -> answer. Copy the grill result; do not change it.
+
+## Known shortcuts
+Places that can only be done a temporary way. Write "None" if there are none.
+
+## To clarify
+What is still undecided.
+"""
 HOW = {
     1: "Tidy up the requirement text the user gave and save it with factory.step.save. The user's words win; do not invent anything.",
     2: "Load the selected skill (grill-me). Ask one question at a time: factory.qa.ask (with your recommended answer) -> the user answers -> factory.qa.answer. Run factory.step.done once nothing is vague.",
     3: "Load /set-acceptance-criteria. From the requirement and the grill answers, list functional and system criteria with factory.ac.add (at most 20), confirm them one by one with the user (factory.ac.set status=confirmed), then factory.step.done.",
-    4: "Combine the requirement, the grill answers and the criteria into a spec: run factory.py context --req <R> --step 4 to get the material, then factory.step.save --step 4. Every AC must be traceable in the spec.",
+    4: "No skill. Combine the requirement, the grill answers and the criteria into a spec that follows the spec template: run factory.py context --req <R> --step 4 to get the material and the template, then factory.step.save --step 4. Every AC must have its own section.",
     5: "Review the current spec with the selected skill (elephant-goldfish-doc-reviewer) and add each finding with factory.review.add. When the user adopts one (factory.review.set status=adopted), change the spec (factory.step.save --step 4 --applies <finding id>) and run the next round. When nothing is left open, factory.step.done.",
-    6: "Save the final version as the Final Spec (factory.step.save --step 6 --from spec, or paste the full text) and ask the user to approve it (factory.approve gate=spec).",
+    6: "No skill. Save the final version as the Final Spec (factory.step.save --step 6 --from spec, or paste the full text) and ask the user to approve it (factory.approve gate=spec). Keep the section names of the spec template (factory.py context --step 6 shows it).",
     7: "Read the Final Spec and the criteria: build the Feature Map with factory.map.set and draw the Architecture with factory.arch.set (plan-system-design / diagram-design). Once both exist, ask the user to approve (factory.approve gate=design).",
     8: "Expand the Feature Map and the Architecture into Job Cards and a Timeline with factory.jobs.set; then factory.step.done.",
 }
@@ -45,6 +74,12 @@ STATUS_LABEL = {"todo": "not done yet", "doing": "in progress", "done": "done", 
 
 def fcfg(ctx):
     return (ctx.get("cfg") or {}).get("factory") or {}
+
+
+def spec_template(cfg):
+    """The spec template of Steps 4 and 6: factory.spec_template in pm/config.json, else the built-in English one."""
+    t = ((cfg or {}).get("factory") or {}).get("spec_template")
+    return t if isinstance(t, str) and t.strip() else SPEC_TEMPLATE_DEFAULT
 
 
 # ---------- read helpers ----------
