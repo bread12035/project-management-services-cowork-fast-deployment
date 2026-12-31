@@ -33,4 +33,5 @@
 ## Requirement progress stepper and step boxes
 - The stepper (`.fstep`) sits at the top of the centre column on **every page**: 8 nodes (check = done, filled orange and pulsing = in progress, amber = needs redo, hollow = not done); the connector between finished nodes turns green; on the Requirement Clarification page it sticks to the top. No pulsing under `prefers-reduced-motion`.
 - The Requirement Clarification page has 8 boxes (`.fbox`), one per step, and **no command basket**: every step is driven from the chat. A step not yet started has a dashed border and says "Not done yet". Step 1 has no skill settings; the other steps do.
+- **No requirement yet**: the Requirement Clarification page still shows the stepper and the 8 boxes in order, all "Not done yet", under the title "No requirement yet"; Step 1 says how to add one. This is display only: nothing is written. The other pages show no stepper until a requirement exists.
 - The page scrolls to the current step on open. Boxes and stepper use only `:root` tokens.

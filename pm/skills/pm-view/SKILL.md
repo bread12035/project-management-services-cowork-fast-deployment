@@ -18,7 +18,7 @@ The view is a **read-only snapshot** with six pages: Requirement Clarification (
 - When the user says "update the view".
 
 ## Pages
-- **Requirement Clarification**: one box per step (8 steps), read-only, no basket; every step is driven from the chat.
+- **Requirement Clarification**: one box per step (8 steps), read-only, no basket; every step is driven from the chat. Without a requirement the 8 steps are listed the same way, all "Not done yet".
 - **Board**: kanban with drag and drop. A drop only adds a `task.set` to the basket (the card shows a "pending" mark; dropping back removes it).
 - **Timeline**: table plus Gantt computed from dates and prerequisites.
 - **Feature Map**: feature-first tree (parent / sub-feature), build-order dependencies, roll-up progress, blocked features, "Build order" layers.

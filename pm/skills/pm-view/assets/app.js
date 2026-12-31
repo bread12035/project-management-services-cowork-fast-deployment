@@ -435,11 +435,17 @@
   var SHORT = { "Architecture + Feature Map": "Arch + Map", "Acceptance Criteria": "Acceptance", "Job Cards + Timeline": "Jobs + Timeline", "Requirement Input": "Requirement" };
   function curFReq() { var rs = FD.requirements; return byId(rs, P.req) || rs[0] || null; }
   function stepOf(r, n) { return r.steps[n - 1]; }
+  // no requirement yet: an empty one, for display only, so the page still lists the steps in order (nothing is stored)
+  var BLANK = { id: "", title: "No requirement yet", blank: true, current: 1, done_n: 0, round: 0, docs: {}, qa: [], criteria: [], reviews: [], features: [], diagrams: [], jobs: [],
+    steps: FM.steps.map(function (m) { return { n: m.n, title: m.title, status: "todo", skills: m.default_skills || [], version: 0 }; }) };
+  var NEWREQ = "New requirement: <title>";
+  function reqView() { return curFReq() || BLANK; }
+  function sayFirst(r, n) { return r.blank && n === 1 ? NEWREQ : CHAT[n][0]; }
 
   function stepperHtml() {
-    var r = curFReq(); if (!r || !FM.steps.length) return "";
+    var r = route() === "req" ? reqView() : curFReq(); if (!r || !FM.steps.length) return "";
     var cur = stepOf(r, r.current), ck = CFS[cur.status];
-    return '<nav class="fstep' + (route() === "req" ? " sticky" : "") + '" aria-label="Requirement progress"><div class="fs-h"><b class="mono">' + esc(r.id) + '</b><span class="fs-t">' + esc(r.title) + "</span>" +
+    return '<nav class="fstep' + (route() === "req" ? " sticky" : "") + '" aria-label="Requirement progress"><div class="fs-h">' + (r.id ? '<b class="mono">' + esc(r.id) + "</b>" : "") + '<span class="fs-t">' + esc(r.title) + "</span>" +
       chip(r.done_n + " / 8 done", r.done_n === 8 ? "green" : "blue") + '<span class="sp"></span><span class="small mute" role="status">Now: Step ' + cur.n + " · " + esc(cur.title) + " · " + ck[0] + "</span></div>" +
       '<ol class="fs-track">' + r.steps.map(function (s) {
         var on = s.n === r.current;
@@ -531,9 +537,9 @@
       (s.version ? chip("v" + s.version, "gray") : "") + '<span class="sp"></span><button class="btn sm" ' + A("selstep", m.n) + ' aria-label="About Step ' + m.n + '">About</button></div>';
     if (st === "todo") {
       var blocked = prev && prev.status !== "done" && m.n !== 7;
-      h += '<div class="inner mute">Not done yet. ' + (blocked ? "Finish Step " + (m.n - 1) + " first." : (m.n === 7 ? "It starts by itself when you approve the Final Spec in Step 6." : "Say \"Start Step " + m.n + "\" in the chat.")) + "</div>" + skillRow(r, m.n);
+      h += '<div class="inner mute">Not done yet. ' + (blocked ? "Finish Step " + (m.n - 1) + " first." : (m.n === 7 ? "It starts by itself when you approve the Final Spec in Step 6." : "Say \"" + esc(sayFirst(r, m.n)) + "\" in the chat.")) + "</div>" + skillRow(r, m.n);
     } else h += skillRow(r, m.n) + FBODY[m.n](r, s);
-    return h + '<div class="hint fhint">Driven from the chat: say \"' + esc(CHAT[m.n][0]) + '\". Writes to ' + esc(D.db_name) + ".</div></section>";
+    return h + '<div class="hint fhint">Driven from the chat: say \"' + esc(sayFirst(r, m.n)) + '\". Writes to ' + esc(D.db_name) + ".</div></section>";
   }
 
   (function () { var r0 = curFReq(); if (r0 && r0.current > 1) S.scrollTo = r0.current; })();      // open at the current step
@@ -541,19 +547,18 @@
     head: function () { return { title: "Requirement Clarification", sub: "One requirement, eight steps, one box per step. Every step is driven from the chat; this page shows the result." }; },
     left: function () { var rs = FD.requirements; return rs.length > 1 ? selectCtl("Requirement", "setReq", (curFReq() || {}).id, rs.map(function (r) { return [r.id, r.id + " " + r.title]; })) : ""; },
     center: function () {
-      var r = curFReq();
-      if (!r) return '<div class="sec"><div class="empty">No requirement yet. Say "New requirement: <title>" in the chat.</div></div>';
+      var r = reqView();
       return FM.steps.map(function (m) { return fbox(r, m); }).join("");
     },
     right: function () {
-      var r = curFReq(); if (!r) return '<div class="small mute">No requirement</div>';
+      var r = reqView();
       var n = S.fsel || r.current, m = FM.steps[n - 1], s = stepOf(r, n), ck = CFS[s.status], cat = {};
       FM.skill_catalog.forEach(function (c) { cat[c.name] = c; });
-      return '<div class="rt-h">Step ' + n + " · " + esc(m.title) + '</div><div class="row">' + chip(ck[0], ck[1]) + chip(r.id, "gray") + "</div>" +
+      return '<div class="rt-h">Step ' + n + " · " + esc(m.title) + '</div><div class="row">' + chip(ck[0], ck[1]) + (r.id ? chip(r.id, "gray") : "") + "</div>" +
         '<div class="rt-sec"><h2>What this step does</h2><div class="sm13">' + esc(m.how) + "</div></div>" +
         (n === 1 ? "" : '<div class="rt-sec"><h2>Skills used</h2>' + (s.skills.map(function (x) { var c = cat[x]; return '<div class="inner sm13"><b class="mono">' + esc(x) + "</b>" + (c ? "<br>" + esc(c.desc) : "") + "</div>"; }).join("") || '<div class="hint">No skill selected.</div>') + "</div>") +
         '<div class="rt-sec"><h2>Output</h2>' + (s.path ? '<div class="mono small" style="word-break:break-all">' + esc(s.path) + '</div><div class="small mute">v' + s.version + " · " + esc(s.hash || "") + " · " + esc((s.updated_at || "").slice(0, 16)) + "</div>" : '<div class="hint">Nothing yet</div>') + '<div class="small mute">Writes tables: ' + esc(TABLES[n]) + "</div></div>" +
-        '<div class="rt-sec"><h2>Say this in the chat</h2>' + CHAT[n].map(function (c) { return '<div class="inner sm13">' + esc(c) + "</div>"; }).join("") + "</div>";
+        '<div class="rt-sec"><h2>Say this in the chat</h2>' + (r.blank && n === 1 ? [NEWREQ] : []).concat(CHAT[n]).map(function (c) { return '<div class="inner sm13">' + esc(c) + "</div>"; }).join("") + "</div>";
     }
   };
 

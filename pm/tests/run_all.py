@@ -559,6 +559,18 @@ def test_t58_page_saves_the_basket():
     ok(p is None or p.returncode == 0, "page and database: " + (p.stdout[-1500:] + p.stderr[-500:] if p else ""))
 
 
+def test_t59_requirement_page_lists_the_steps():
+    d = Path(tempfile.mkdtemp(prefix="pmtest-"))
+    TMP.append(d)
+    env = dict(os.environ, PM_PROJECTS=str(_two_projects(d)), PM_TODAY="2026-12-07")
+    for a in (["run", "project-b", "factory", "req-add", "--title", "Sample requirement", "--body", "the requirement text"],
+              ["run", "project-b", "factory", "done", "--step", "1"], ["run", "project-b", "factory", "start", "--step", "2"], ["build", "--out", str(d / "view.html")]):
+        p = subprocess.run([PY, str(REPO / "pm/project.py"), *a], capture_output=True, text=True, env=env)
+        eq(p.returncode, 0, p.stdout + p.stderr)
+    p = _node("ui_req_steps.js", d / "view.html", extra=("jsdom",))
+    ok(p is None or p.returncode == 0, "requirement steps: " + (p.stdout[-1500:] + p.stderr[-500:] if p else ""))
+
+
 def _two_projects(d):
     shutil.copytree(REPO / "projects/project-a", d / "projects/project-a", ignore=shutil.ignore_patterns("project.db", "backups", "dist"))
     shutil.copytree(d / "projects/project-a", d / "projects/project-b")
