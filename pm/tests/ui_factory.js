@@ -29,7 +29,7 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
 
   // 1. start: everything "Not done yet", header, stepper, no basket
   await open("#req");
-  check((await page.innerText(".top .name")) === "Software Factory: Project " + cfg.project_name + ", spec", "header: Software Factory: Project <name>, spec");
+  check((await page.innerText(".top .name")) === "Project Management", "header: Project Management");
   check((await page.innerText("#left .nav a[aria-current=page]")).includes("Requirement Clarification"), "the page is named Requirement Clarification");
   check((await page.locator(".fbox").count()) === 8 && (await page.locator(".fbox.fb-todo").count()) === 8, "8 step boxes, all \"Not done yet\" at first");
   check((await page.locator(".fs-n").count()) === 8 && (await stepState(1)).includes("cur"), "stepper with 8 nodes, now at Step 1");
@@ -42,7 +42,7 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
 
   // 2. Step 1 from the chat
   py(FAC, ["start", "--step", "1"]);
-  py(FAC, ["save", "--step", "1", "--text", "Optimize Software Factory: make the path from requirement to Job Card faster and harder to get wrong."]);
+  py(FAC, ["save", "--step", "1", "--text", "Optimize the flow: make the path from requirement to Job Card faster and harder to get wrong."]);
   await rebuild();
   check((await stepState(1)).includes("fs-doing"), "Step 1 is in progress (stepper updated)");
   check((await page.locator("#fbox-1").innerText()).includes("harder to get wrong"), "the requirement text shows in the box");
@@ -63,7 +63,7 @@ const check = (c, msg) => { if (!c) { fails.push(msg); console.log("  x " + msg)
   check(status().qa === "1/1" && (await page.locator("#fbox-2").innerText()).includes("Answer: Spec review"), "the answer shows and the .db says answered");
 
   // 4. every page has the stepper; clicking a node returns to Requirement Clarification; Basket exists on the other pages
-  for (const pg of ["req", "features", "main", "timeline", "arch", "report", "handoff"]) {
+  for (const pg of ["req", "features", "main", "timeline", "arch", "report"]) {
     await open("#" + pg);
     check((await page.locator("#center .fstep .fs-n").count()) === 8, "page " + pg + " has the 8-step stepper at the top");
   }

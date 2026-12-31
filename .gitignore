@@ -6,3 +6,7 @@ specs/plan.md.new
 .codegraph/
 specs/debug/*/log.txt
 specs/pack/
+projects/*/project.db
+projects/*/backups/
+projects/*/dist/
+dist/

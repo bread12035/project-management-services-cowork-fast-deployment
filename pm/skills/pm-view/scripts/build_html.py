@@ -31,12 +31,24 @@ def dumps(data):
 SIZE_WARN = 1_500_000
 
 
+def with_config(data):
+    return dict(data, config=dict(data.get("config") or {}, theme=common.theme(), layout=common.layout()))
+
+
 def build(data):
-    data = dict(data)
-    data["config"] = dict(data.get("config") or {}, theme=common.theme(), layout=common.layout())
-    shell = (ASSETS / "shell.html").read_text(encoding="utf-8")
+    data = with_config(data)
     fm = (common.config().get("factory") or {})
-    title = f"{fm.get('header_prefix', 'Software Factory')}: {data['project']}"
+    return render(data, f"{fm.get('header_prefix', 'Project Management')}: {data['project']}")
+
+
+def build_all(multi):
+    """One page for several projects: {"order": [...], "projects": {id: data}}."""
+    multi = dict(multi, projects={k: with_config(v) for k, v in multi["projects"].items()})
+    return render(multi, "Project Management")
+
+
+def render(data, title):
+    shell = (ASSETS / "shell.html").read_text(encoding="utf-8")
     for key, val in (("__TITLE__", title), ("__CSS__", (ASSETS / "style.css").read_text(encoding="utf-8")),
                      ("__BASKET__", BASKET.read_text(encoding="utf-8")), ("__APP__", (ASSETS / "app.js").read_text(encoding="utf-8"))):
         shell = shell.replace(key, val)

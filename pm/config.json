@@ -1,6 +1,4 @@
 {
-  "db": "software_factory.db",
-  "project_name": "實作優化",
   "holidays": [],
   "backup_keep": 10,
   "completion_method": "average",
@@ -11,13 +9,7 @@
     "right": "open"
   },
   "factory": {
-    "header_prefix": "Software Factory",
-    "git": {
-      "integration_branch": "dev",
-      "release_branch": "main",
-      "project_branch_prefix": "project-"
-    },
-    "phase": "spec",
+    "header_prefix": "Project Management",
     "max_criteria": 20,
     "skill_catalog": [
       {
@@ -54,11 +46,6 @@
         "name": "flow-chart-drawing",
         "label": "flow-chart-drawing",
         "desc": "Grid-style flow / architecture diagrams with the action written on the arrow"
-      },
-      {
-        "name": "code-sanity-security-check",
-        "label": "code-sanity-security-check",
-        "desc": "Grills each completion criterion (saved to security_scan.md), generates tests, runs lint (Ruff first, Semgrep only when Ruff cannot cover a pattern) and a security review"
       }
     ],
     "step_skills": {
@@ -90,14 +77,6 @@
       "7": "plan-system-design and diagram-design SKILL.md, then pm/skills/pm-factory/references/step-protocol.md (Step 7)",
       "8": "pm/skills/pm-factory/references/step-protocol.md (Step 8)"
     },
-    "spec_template": "## 狀態\n階段 1 完成\n\n## 目標\n一句話。\n\n## 範圍與不做的事\n要做什麼，不做什麼。\n\n## 驗收條件\n見 `feature_list.json`\n\n### AC-1 驗收標準原文\n規格如何涵蓋這一條。每條 AC 一節，沒有章節就是漏掉。\n\n## 限制與假設\n含部署與 infra 的假設。\n\n## 決策紀錄\n問題 → 答案。照 grill 的結果抄，不改。\n\n## 已知的短解\n暫時只能這樣做的地方。沒有就寫「無」。\n\n## 待釐清\n還沒決定的事。\n",
-    "first_requirement": {
-      "title": "優化 Software Factory",
-      "body": ""
-    },
-    "artifact": {
-      "slug": "470613e0-1698-4ca9-802f-d213b59aa6d2",
-      "title": "Software Factory: 實作優化"
-    }
+    "spec_template": "## 狀態\n階段 1 完成\n\n## 目標\n一句話。\n\n## 範圍與不做的事\n要做什麼，不做什麼。\n\n## 驗收條件\n見 `feature_list.json`\n\n### AC-1 驗收標準原文\n規格如何涵蓋這一條。每條 AC 一節，沒有章節就是漏掉。\n\n## 限制與假設\n含部署與 infra 的假設。\n\n## 決策紀錄\n問題 → 答案。照 grill 的結果抄，不改。\n\n## 已知的短解\n暫時只能這樣做的地方。沒有就寫「無」。\n\n## 待釐清\n還沒決定的事。\n"
   }
 }

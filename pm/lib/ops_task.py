@@ -242,16 +242,6 @@ def report_refresh(cx, o, ctx):
     return []
 
 
-@op("handoff.commit", "R")
-def handoff_commit(cx, o, ctx):
-    need(o, "to")
-    ctx["agent_todo"].append({"op": "handoff.commit", "to": o["to"], "items": o.get("items", []),
-                              "message": o.get("message"), "stack": bool(o.get("stack")),
-                              "how": "crud.py export-items -> handoff.py commit -> output a single code-block packet; "
-                                     "afterwards write handoff_to / handoff_state=pending back with task.set"})
-    return []
-
-
 @op("handoff.confirm")
 def handoff_confirm(cx, o, ctx):
     need(o, "id")

@@ -12,9 +12,23 @@ import json
 import re
 
 import common
-import ops_code
 import ops_factory
 from ops import OpError, chg, need, op
+
+SCOPE_RE = re.compile(r"F\d+(?:-\d+)*")
+
+
+def _feature(cx, fid):
+    row = cx.execute("SELECT * FROM features WHERE id=?", (fid,)).fetchone()
+    if row is None:
+        raise OpError(f"feature {fid} not found")
+    return row
+
+
+def _req_of(cx, fid):
+    row = cx.execute("SELECT req_id FROM cf_links WHERE kind='feature' AND ref=? ORDER BY rowid LIMIT 1", (fid,)).fetchone()
+    return row[0] if row else None
+
 
 KINDS = ("frontend", "backend")
 HTML_LIMIT = 600_000                              # bytes of one prototype
@@ -30,9 +44,9 @@ def _scope(cx, scope):
     scope = str(scope).strip()
     if scope == "project":
         return scope
-    if not ops_code.SCOPE_RE.fullmatch(scope):
+    if not SCOPE_RE.fullmatch(scope):
         raise OpError("scope must be a feature id such as F1-2, or project")
-    ops_code._feature(cx, scope)
+    _feature(cx, scope)
     return scope
 
 
@@ -140,8 +154,8 @@ def proto_request(cx, o, ctx):
     need(o, "scope")
     scope = _scope(cx, o["scope"])
     kind = _kind(o["kind"]) if o.get("kind") else None
-    feat = None if scope == "project" else ops_code._feature(cx, scope)
-    rid = None if scope == "project" else ops_code._req_of(cx, scope)
+    feat = None if scope == "project" else _feature(cx, scope)
+    rid = None if scope == "project" else _req_of(cx, scope)
     paths = {n: p for n, p in cx.execute("SELECT step, path FROM cf_steps WHERE req_id=?", (rid,)) if p} if rid else {}
     todo = {"op": "factory.proto", "scope": scope, "kind": kind, "feature": None if feat is None else {"id": feat["id"], "title": feat["title"]},
             "inputs": {"final_spec": paths.get(6), "acceptance": paths.get(3)},

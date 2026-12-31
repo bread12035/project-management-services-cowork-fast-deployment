@@ -52,9 +52,8 @@
     "feature.set": ["id"], "feature.remove": ["id"], "feature.add": ["title"], "feature.dep.add": ["feature", "after"], "feature.dep.remove": ["feature", "after"],
     "feature.tasks": ["id"],
     "advice.adopt": ["id"], "arch.reassess": [], "arch.design": [], "arch.redraw": ["diagram"], "view.refresh": [], "report.refresh": [],
-    "infra.apply": [], "infra.dismiss": [], "asset.set": ["id"], "spec.expand": ["spec"], "spec.sync": [], "handoff.commit": ["to"],
-    "handoff.confirm": ["id"],
-    "factory.code.repo.set": [], "factory.code.start": ["feature"], "factory.code.complete": ["run"], "factory.walkthrough.request": ["scope"], "factory.redteam.request": ["scope"], "factory.codegraph.request": [], "factory.debuglog.request": ["log"], "factory.comparison.request": [] };
+    "infra.apply": [], "infra.dismiss": [], "asset.set": ["id"], "spec.expand": ["spec"], "spec.sync": [],
+    "handoff.confirm": ["id"] };
   function sameTarget(a, b) {
     if (a.op !== b.op) return false;
     if (a.op === "asset.select") {                 // one drawing skill / one design skill at a time: the later choice replaces the earlier one
@@ -114,15 +113,15 @@
   P.batch = function () {
     if (!this.state.batch_id) { this.state.batch_id = newBatchId(); store.set(this.key, JSON.stringify(this.state)); }
     return {
-      format: "pm-changes/1", batch_id: this.state.batch_id, base_rev: this.meta.rev, note: this.state.note || "built from the view basket",
+      format: "pm-changes/1", project: this.meta.id, batch_id: this.state.batch_id, base_rev: this.meta.rev, note: this.state.note || "built from the view basket",
       on_conflict: this.state.on_conflict, ops: this.state.ops.map(function (o) { var c = {}; for (var k in o) if (k !== "_label") c[k] = o[k]; return c; })
     };
   };
   P.json = function () { return JSON.stringify(this.batch(), null, 2); };
   // the whole text to paste into Cowork
   P.prompt = function () {
-    var hasR = this.state.ops.some(function (o) { return /^(spec\.expand|view\.refresh|report\.refresh|handoff\.commit|arch\.reassess|arch\.redraw|arch\.design|request\.design|request\.review|request\.finish)$/.test(o.op); });
-    return "Please apply the pm-changes/1 below with pm-crud's apply-batch (python pm/skills/pm-crud/scripts/crud.py apply-batch, JSON on stdin). " +
+    var hasR = this.state.ops.some(function (o) { return /^(spec\.expand|view\.refresh|report\.refresh|arch\.reassess|arch\.redraw|arch\.design|request\.design|request\.review|request\.finish)$/.test(o.op); });
+    return "Please apply the pm-changes/1 below with pm-crud's apply-batch (python pm/project.py run " + this.meta.id + " crud apply-batch, JSON on stdin). " +
       "When done, report what actually changed, any skipped conflicts, and agent_todo" + (hasR ? ", then carry out the R-type work in agent_todo and finally rebuild the view (view.refresh) and republish the artifact" : "") + ".\n\n```json\n" + this.json() + "\n```";
   };
 

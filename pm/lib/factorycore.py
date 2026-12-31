@@ -1,4 +1,4 @@
-"""Read-only helpers for the Software Factory flow: view data (viewdata) and what factory.py status / context share. Never writes the database."""
+"""Read-only helpers for the requirement flow flow: view data (viewdata) and what factory.py status / context share. Never writes the database."""
 import json
 from datetime import datetime
 import sqlite3
@@ -7,7 +7,6 @@ import common
 import ops_factory as F
 
 DOC_LIMIT = 30_000
-PACK_EMBED_LIMIT = 6 * 1048576               # bytes of package.md the view embeds (only for the newest package)
 
 
 def _skill_catalog(cfg):
@@ -17,7 +16,7 @@ def _skill_catalog(cfg):
 def meta(cfg):
     fc = cfg.get("factory") or {}
     defaults = fc.get("step_skills") or {}
-    return {"header_prefix": fc.get("header_prefix", "Software Factory"), "phase": fc.get("phase", "spec"),
+    return {"header_prefix": fc.get("header_prefix", "Project Management"), "phase": fc.get("phase", ""),
             "max_criteria": int(fc.get("max_criteria", 20)), "skill_catalog": _skill_catalog(cfg),
             "steps": [{"n": n, "key": k, "title": t, "default_skills": defaults.get(str(n), []), "how": F.HOW[n],
                        "edit": n in F.EDITABLE} for n, (k, t) in F.STEPS.items()]}
@@ -52,52 +51,6 @@ def _text_file(rel, name=None):
     return (t if len(t) <= DOC_LIMIT else t[:DOC_LIMIT] + "\n... (too long, cut; read the file for the full text)"), True
 
 
-def codegraph():
-    """The saved code map (specs/codegraph/code-graph.json, output of the understand-codebase skill), trimmed for the view. None when absent or unreadable."""
-    import ops_code
-    f = common.abspath(ops_code.CODEGRAPH_PATH)
-    if not f.is_file():
-        return None
-    try:
-        g = json.loads(f.read_text(encoding="utf-8"))
-    except ValueError:
-        return None
-    if not isinstance(g, dict) or g.get("format") != "code-graph/1":
-        return None
-    nodes = []
-    for n in g.get("nodes", []):
-        sy = n.get("symbols") or {}
-        d = {k: n.get(k) for k in ("id", "path", "name", "package", "lines", "role", "layer", "complexity", "summary", "tags", "howToRead",
-                                   "entryHints", "ioHints", "externalModules", "fanIn", "fanOut", "level", "inCycle", "parseError")}
-        d["classes"] = [c.get("name") for c in sy.get("classes", [])]
-        d["functions"] = [x.get("name") for x in sy.get("functions", [])][:40]
-        nodes.append(d)
-    return {"project": g.get("project") or {}, "nodes": nodes, "edges": g.get("edges", []), "layers": g.get("layers", []), "tour": g.get("tour", []),
-            "external": g.get("external", []), "cycles": g.get("cycles", []), "entry": [e.get("id") for e in g.get("entryCandidates", [])]}
-
-
-def pack_runs():
-    """Packages made by the pack-deploy-to-onprem skill (specs/pack/PK-n/). Only the newest one carries the file texts."""
-    base = common.abspath("specs/pack")
-    runs = []
-    for d in sorted((p for p in base.glob("PK-[0-9]*") if p.is_dir() and p.name[3:].isdigit()), key=lambda p: -int(p.name[3:])) if base.exists() else []:
-        try:
-            meta = json.loads((d / "meta.json").read_text(encoding="utf-8"))
-        except (OSError, ValueError):
-            continue
-        meta["created_at"] = datetime.fromtimestamp((d / "meta.json").stat().st_mtime).strftime("%Y-%m-%d %H:%M")
-        meta["package"] = meta["expand"] = None
-        if not runs:                                                        # newest only
-            pkg, tool = d / meta["package_file"], d / meta["tool_file"]
-            meta["too_big"] = pkg.is_file() and pkg.stat().st_size > PACK_EMBED_LIMIT
-            if pkg.is_file() and not meta["too_big"]:
-                meta["package"] = pkg.read_text(encoding="utf-8", newline="")
-            if tool.is_file():
-                meta["expand"] = tool.read_text(encoding="utf-8", newline="")
-        runs.append(meta)
-    return runs
-
-
 def proto_items():
     """Prototypes (front end) and workflows (back end) saved under specs/prototypes/<scope>/<kind>/. The files are embedded so the view stays one file."""
     base = common.abspath("specs/prototypes")
@@ -120,92 +73,9 @@ def proto_items():
     return items
 
 
-def code_data(cx, feats_view=None, tasks=None):
-    """Code, Code Review with Eng. and Skills Diagnosis pages (read-only). Empty when the database has no such tables."""
-    import ops_code
-    out = {"default_repo": None, "min_coverage": ops_code.MIN_COVERAGE, "features": [], "runs": [], "walkthroughs": [], "diagnoses": [], "redteam": [], "debuglogs": [], "comparisons": [], "codegraph": None, "proto": [], "git": {"integration": "dev", "release": "main"}, "pack": {"runs": [], "embed_limit": PACK_EMBED_LIMIT}}
-    out["codegraph"] = codegraph()
-    out["pack"]["runs"] = pack_runs()
-    out["proto"] = proto_items()
-    out["git"] = ops_code.git_flow()
-    try:
-        out["default_repo"] = ops_code.default_repo(cx)
-        nodes = (feats_view or {}).get("nodes", [])
-        fmap = {n["id"]: n for n in nodes}
-        tmap = {t["id"]: t for t in tasks or []}
-        parents = {n.get("parent_id") for n in nodes if n.get("parent_id")}
-        runs = common.fetch(cx, "SELECT * FROM cf_code_runs ORDER BY id DESC")
-        for r in runs:
-            r["results"] = common.jload(r["results"], None)
-        out["runs"] = runs
-        steps = {}
-        for rid, n, st in cx.execute("SELECT req_id, step, status FROM cf_steps"):
-            steps.setdefault(rid, {})[n] = st
-        for n in nodes:
-            fid = n["id"]
-            row = cx.execute("SELECT req_id, meta FROM cf_links WHERE kind='feature' AND ref=? ORDER BY rowid LIMIT 1", (fid,)).fetchone()
-            rid = row[0] if row else None
-            ac = common.jload(row[1], {}).get("ac", []) if row else []
-            sts = steps.get(rid, {})
-            pending = next((k for k in sorted(sts) if sts[k] != "done"), None)
-            deps = [{"id": d, "done": (fmap.get(d) or {}).get("status") == "done"} for d in n.get("deps", [])]
-            leaf = fid not in parents
-            lock = None
-            if rid is None:
-                lock = "Not part of a requirement's Feature Map"
-            elif pending:
-                lock = f"{rid} Step {pending} is not done yet"
-            elif leaf and any(not d["done"] for d in deps):
-                lock = "Needs " + ", ".join(d["id"] for d in deps if not d["done"]) + " first"
-            mine = [r for r in runs if r["feature_id"] == fid]
-            out["features"].append({
-                "id": fid, "title": n["title"], "status": n["status"], "parent": n.get("parent_id"), "leaf": leaf, "req": rid, "ac": ac, "deps": deps, "lock": lock,
-                "tasks": [{"id": t, "title": (tmap.get(t) or {}).get("title", ""), "status": (tmap.get(t) or {}).get("status", "")} for t in n.get("task_ids", [])],
-                "run": mine[0] if mine else None,
-                "upstream_changed": n["status"] == "done" and any(sts.get(k) == "stale" for k in (3, 6))})
-        for w in common.fetch(cx, "SELECT * FROM cf_walkthroughs ORDER BY scope"):
-            text, exists = _text_file(w["path"])
-            w["text"], w["exists"] = text, exists
-            w["modified"] = bool(exists and w["hash"] and common.file_hash(w["path"]) != w["hash"])
-            last = cx.execute("SELECT MAX(finished_at) FROM cf_code_runs WHERE feature_id=? AND status='passed'", (w["scope"],)).fetchone()[0] if w["scope"] != "project" else None
-            w["stale"] = bool(last and last > w["updated_at"])
-            out["walkthroughs"].append(w)
-        try:
-            red = common.fetch(cx, "SELECT * FROM cf_red_team ORDER BY CAST(substr(id,4) AS INTEGER) DESC")
-        except sqlite3.OperationalError:                                   # a v4 database without the table yet
-            red = []
-        for r in red:
-            r["failure_types"] = common.jload(r["failure_types"], [])
-            r["reruns"] = common.jload(r["reruns"], [])
-            r["report"], r["exists"] = _text_file(r["report_path"])
-            r["cases"] = _text_file(r["cases_path"])[0] if r["cases_path"] else ""
-            out["redteam"].append(r)
-        for key, sql in (("debuglogs", "SELECT * FROM cf_debug_logs ORDER BY CAST(substr(id,4) AS INTEGER) DESC"),
-                         ("comparisons", "SELECT * FROM cf_comparisons ORDER BY CAST(substr(id,4) AS INTEGER) DESC")):
-            try:
-                rows = common.fetch(cx, sql)
-            except sqlite3.OperationalError:                               # a v5 database without the table yet
-                rows = []
-            for r in rows:
-                if key == "debuglogs":
-                    r["log"], _ = _text_file(r["log_path"])
-                    r["log"] = r["log"][:20000]
-                    r["analysis"], r["exists"] = _text_file(r["analysis_path"]) if r["analysis_path"] else ("", False)
-                else:
-                    r["report"], r["exists"] = _text_file(r["report_path"])
-                out[key].append(r)
-        for d in common.fetch(cx, "SELECT * FROM cf_skill_diagnoses ORDER BY CAST(substr(id,4) AS INTEGER) DESC"):
-            d["source"], _ = _text_file(d["path"], "source.md")
-            d["diagnosis"], _ = _text_file(d["path"], "diagnosis.md")
-            out["diagnoses"].append(d)
-    except sqlite3.OperationalError:
-        pass
-    return out
-
-
 def build(cx, cfg, feats_view=None, tasks=None):
     """Data for the view. An older database without the cf_* tables gets an empty result so the view still opens."""
-    out = {"meta": meta(cfg), "requirements": [], "code": code_data(cx, feats_view, tasks)}
+    out = {"meta": meta(cfg), "requirements": [], "code": {"proto": proto_items()}}
     try:
         reqs = common.fetch(cx, "SELECT * FROM cf_requirements ORDER BY CAST(substr(id,3) AS INTEGER)")
     except sqlite3.OperationalError:

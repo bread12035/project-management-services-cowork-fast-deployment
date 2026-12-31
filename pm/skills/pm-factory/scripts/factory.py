@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""factory.py: the Software Factory flow (requirement -> ... -> Job Cards). Every write command is a batch of one op, written to the .db through ops.apply_batch.
+"""factory.py: the requirement flow (requirement -> ... -> Job Cards). Every write command is a batch of one op, written to the .db through ops.apply_batch.
 
   status [--req R-1]                         progress overview (read-only)
   context --req R-1 --step 4                 the material for this step (Markdown, read-only)
@@ -15,27 +15,8 @@
   review-add --req R-1 --body B [--severity must|should|nit] [--skill S] [--round new|N] | --clean     review-set --req R-1 --id N --status adopted|dismissed
   approve --req R-1 --gate spec|design
   map-set|arch-set|jobs-set --req R-1 --file F.json [--replace] [--start YYYY-MM-DD]
-  code-repo --repo X [--expect OLD]          set the project's default repo
-  code-start --feature F1-2 [--repo X]       start (or resume) developing a leaf feature; returns an agent_todo for ryan-coding-skills
-  code-verify --feature F1-2 | --run N --file result.json     record the agent's self-reported verification result
-  code-complete --feature F1-2 | --run N     mark the job cards and the feature done (the run must have passed)
-  walkthrough-request --scope F1-2|project [--repo X]     ask for a codebase walkthrough (agent_todo)
-  walkthrough-save --scope S --file F.md [--repo X] [--repo-commit SHA] [--force]
-  codegraph-request [--repo X]                     ask for the code map of the repo (understand-codebase skill; agent_todo)
-  codegraph-save --file code-graph.json [--repo X]     record the code map (specs/codegraph/code-graph.json)
-  release-request [--repo X]                     ask for the release PR card integration branch (dev) -> release branch (main); only when the user asks or says yes to the question (agent_todo)
   proto-request --scope F1-2|project [--kind frontend|backend]   ask for the prototype (front end) or the business-process flowchart (back end) shown above the Feature Map (agent_todo)
   proto-save --scope S --kind frontend --title T --file prototype.html [--summary S]   |   --kind backend --file workflow.json   record it (specs/prototypes/<scope>/<kind>/)
-  pack-request [--project DIR]                           ask Claude to pack the codebase with the pack-deploy-to-onprem skill (agent_todo)
-  pack-save --name N --package N-package.md --expand expand_deploy.py [--meta summary.json]   record the two output files (shown on the Handoff page)
-  debuglog-request --file LOG.txt [--repo X] [--title T]   store a pasted log and ask Claude for the cause (agent_todo)
-  debuglog-save --id DL-1 --file analysis.md --cause "..." [--repo X] [--repo-commit SHA]   record the cause analysis
-  comparison-request [--repo X] [--topic T]            ask for a comparison test (failure-analysis-comparison-experiment skill; agent_todo)
-  comparison-save [--id CP-1] [--title T] --file report.md [--status draft|final] [--verdict V] [--repo X] [--repo-commit SHA]
-  redteam-request --scope F1-2|project [--repo X]      ask Claude to red-team the repo (agent_todo; asks for a repo when none is set)
-  redteam-save --scope S --file report.md --results result.json [--fail-cases F]     record a run (tests are run in the repo by Claude)
-  redteam-rerun --run RT-1 --total N --failed M        record a regression re-run of the same attack tests
-  skilldiag-add --name N --source F --diagnosis F          record one skill diagnosis (files under specs/skill-diagnoses/)
   parse "Start Step 2"                       chat shortcut -> ops JSON (parses only, writes nothing). Chinese chat words work too.
 When --req is left out, the only active requirement is used. Exit codes: 0 success, 1 validation failure, 2 system error.
 """
@@ -106,26 +87,8 @@ def parse_text(text):
             ops.append({"op": "factory.approve", "req": req, "gate": "spec"})
         elif re.fullmatch(r"(?:approve|\u6838\u51c6)\s*(?:the\s*)?(?:design|\u8a2d\u8a08|architecture|\u67b6\u69cb|feature\s*map)", low):
             ops.append({"op": "factory.approve", "req": req, "gate": "design"})
-        elif m := re.fullmatch(r"(?:\u958b\u767c|develop)\s+(f\d+(?:-\d+)*)", low):
-            ops.append({"op": "factory.code.start", "feature": m.group(1).upper()})
-        elif m := re.fullmatch(r"(?:\u5b8c\u6210|complete|finish)\s+(f\d+(?:-\d+)*)", low):
-            ops.append({"op": "factory.code.complete", "feature": m.group(1).upper()})
-        elif m := re.fullmatch(r"repo\s*(?:\u8a2d\u70ba|\u8a2d\u5b9a\u70ba|set to|=|:|\uff1a)\s*(\S.*)", s, re.I) or re.fullmatch(r"set repo\s*(?:to)?\s*(\S.*)", s, re.I):
-            ops.append({"op": "factory.code.repo.set", "repo": m.group(1).strip()})
-        elif m := re.fullmatch(r"(?:\u5c0e\u8b80|walkthrough)\s+(f\d+(?:-\d+)*|project)", low):
-            ops.append({"op": "factory.walkthrough.request", "scope": m.group(1) if m.group(1) == "project" else m.group(1).upper()})
-        elif re.fullmatch(r"(?:release|release pr|release dev to (?:main|master)|\u767c\u5e03|\u4e0a\u7dda)", low):
-            ops.append({"op": "factory.release.request"})
         elif m := re.fullmatch(r"(?:prototype|\u539f\u578b|workflow|\u6d41\u7a0b\u5716)\s+(f\d+(?:-\d+)*|project)", low):
             ops.append({"op": "factory.proto.request", "scope": m.group(1) if m.group(1) == "project" else m.group(1).upper()})
-        elif re.fullmatch(r"(?:pack(?: the)?(?: codebase| project)?(?: for| to)?(?: on-?prem(?:ises)?)?|handoff|\u6253\u5305(?:\u5230\u5167\u7db2)?)", low):
-            ops.append({"op": "factory.pack.request"})
-        elif re.fullmatch(r"(?:comparison[ -]test|a/?b[ -]comparison|\u6bd4\u8f03\u6e2c\u8a66)", low):
-            ops.append({"op": "factory.comparison.request"})
-        elif re.fullmatch(r"(?:code[ -]?map|codegraph|understand[ -]codebase|\u7a0b\u5f0f\u5730\u5716)", low):
-            ops.append({"op": "factory.codegraph.request"})
-        elif m := re.fullmatch(r"(?:\u7d05\u8ecd|red[ -]?team)\s+(f\d+(?:-\d+)*|project)", low):
-            ops.append({"op": "factory.redteam.request", "scope": m.group(1) if m.group(1) == "project" else m.group(1).upper()})
         elif m := re.fullmatch(r"(?:\u65b0\u589e\u9700\u6c42|new requirement)\s*[:\uff1a]\s*(.+)", s, re.I):
             ops.append({"op": "factory.req.add", "title": m.group(1).strip()})
         else:
@@ -187,27 +150,8 @@ def main(argv=None):
     P("approve", REQ, ("--gate", {"required": True}))
     for n in ("map-set", "arch-set", "jobs-set"):
         P(n, REQ, "--file", ("--replace", {"action": "store_true"}), "--start")
-    P("code-repo", ("--repo", {"required": True}), "--expect")
-    P("code-start", ("--feature", {"required": True}), "--repo")
-    P("code-verify", "--feature", ("--run", {"type": int}), ("--file", {"required": True}))
-    P("code-complete", "--feature", ("--run", {"type": int}))
-    P("walkthrough-request", ("--scope", {"required": True}), "--repo")
-    P("walkthrough-save", ("--scope", {"required": True}), ("--file", {"required": True}), "--repo", "--repo-commit", ("--force", {"action": "store_true"}))
-    P("release-request", "--repo")
     P("proto-request", ("--scope", {"required": True}), "--kind")
     P("proto-save", ("--scope", {"required": True}), ("--kind", {"required": True}), ("--title", {"required": True}), ("--file", {"required": True}), "--summary")
-    P("pack-request", "--project")
-    P("pack-save", ("--name", {"required": True}), ("--package", {"required": True}), ("--expand", {"required": True}), "--meta")
-    P("debuglog-request", ("--file", {"required": True}), "--repo", "--title")
-    P("debuglog-save", ("--id", {"required": True}), ("--file", {"required": True}), ("--cause", {"required": True}), "--repo", "--repo-commit")
-    P("comparison-request", "--repo", "--topic")
-    P("comparison-save", "--id", "--title", ("--file", {"required": True}), "--status", "--verdict", "--repo", "--repo-commit")
-    P("codegraph-request", "--repo")
-    P("codegraph-save", ("--file", {"required": True}), "--repo")
-    P("redteam-request", ("--scope", {"required": True}), "--repo")
-    P("redteam-save", ("--scope", {"required": True}), ("--file", {"required": True}), ("--results", {"required": True}), "--fail-cases")
-    P("redteam-rerun", ("--run", {"required": True}), ("--total", {"type": int, "required": True}), ("--failed", {"type": int, "required": True}))
-    P("skilldiag-add", ("--name", {"required": True}), ("--source", {"required": True}), ("--diagnosis", {"required": True}))
     p = P("parse"); p.add_argument("text", nargs="?")
     a = ap.parse_args(argv)
     c = a.cmd
@@ -321,25 +265,6 @@ def main(argv=None):
             o["replace"] = True
         if c == "jobs-set" and a.start:
             o["start"] = a.start
-    elif c == "code-repo":
-        o = {"op": "factory.code.repo.set", "repo": a.repo, **({"expect": {"repo": a.expect}} if a.expect is not None else {})}
-    elif c == "code-start":
-        o = {"op": "factory.code.start", "feature": a.feature, **({"repo": a.repo} if a.repo else {})}
-    elif c == "code-verify":
-        o = {"op": "factory.code.verify", **_run_ref(a), **_read_json(a.file)}
-    elif c == "code-complete":
-        o = {"op": "factory.code.complete", **_run_ref(a)}
-    elif c == "walkthrough-request":
-        o = {"op": "factory.walkthrough.request", "scope": a.scope, **({"repo": a.repo} if a.repo else {})}
-    elif c == "walkthrough-save":
-        o = {"op": "factory.walkthrough.save", "scope": a.scope, "text": _read_text(a.file)}
-        for k, v in (("repo", a.repo), ("repo_commit", a.repo_commit)):
-            if v:
-                o[k] = v
-        if a.force:
-            o["force"] = True
-    elif c == "release-request":
-        o = {"op": "factory.release.request", **({"repo": a.repo} if a.repo else {})}
     elif c == "proto-request":
         o = {"op": "factory.proto.request", "scope": a.scope, **({"kind": a.kind} if a.kind else {})}
     elif c == "proto-save":
@@ -348,45 +273,6 @@ def main(argv=None):
             o["workflow"] = _read_json(a.file)
         else:
             o["html"] = _read_text(a.file)
-    elif c == "pack-request":
-        o = {"op": "factory.pack.request", **({"project": a.project} if a.project else {})}
-    elif c == "pack-save":
-        meta = _read_json(a.meta) if a.meta else {}
-        o = {"op": "factory.pack.save", "name": a.name, "package": _read_text(a.package), "expand": _read_text(a.expand)}
-        for k in ("files", "project", "excluded", "db", "steps", "warnings", "skills", "sha256"):
-            if meta.get(k) is not None:
-                o[k] = meta[k]
-        if meta.get("redacted_placeholders") is not None:
-            o["redacted"] = meta["redacted_placeholders"]
-        if meta.get("deploy_steps") is not None:
-            o["steps"] = meta["deploy_steps"]
-    elif c == "debuglog-request":
-        o = {"op": "factory.debuglog.request", "log": _read_text(a.file), **({"repo": a.repo} if a.repo else {}), **({"title": a.title} if a.title else {})}
-    elif c == "debuglog-save":
-        o = {"op": "factory.debuglog.save", "id": a.id, "text": _read_text(a.file), "cause": a.cause, **({"repo": a.repo} if a.repo else {}), **({"repo_commit": a.repo_commit} if a.repo_commit else {})}
-    elif c == "comparison-request":
-        o = {"op": "factory.comparison.request", **({"repo": a.repo} if a.repo else {}), **({"topic": a.topic} if a.topic else {})}
-    elif c == "comparison-save":
-        o = {"op": "factory.comparison.save", "text": _read_text(a.file)}
-        for k in ("id", "title", "status", "verdict", "repo"):
-            if getattr(a, k):
-                o[k] = getattr(a, k)
-        if a.repo_commit:
-            o["repo_commit"] = a.repo_commit
-    elif c == "codegraph-request":
-        o = {"op": "factory.codegraph.request", **({"repo": a.repo} if a.repo else {})}
-    elif c == "codegraph-save":
-        o = {"op": "factory.codegraph.save", "text": _read_text(a.file), **({"repo": a.repo} if a.repo else {})}
-    elif c == "redteam-request":
-        o = {"op": "factory.redteam.request", "scope": a.scope, **({"repo": a.repo} if a.repo else {})}
-    elif c == "redteam-save":
-        o = {"op": "factory.redteam.save", "scope": a.scope, "text": _read_text(a.file), **_read_json(a.results)}
-        if a.fail_cases:
-            o["fail_cases"] = _read_text(a.fail_cases)
-    elif c == "redteam-rerun":
-        o = {"op": "factory.redteam.rerun", "run": a.run, "tests": {"total": a.total, "failed": a.failed}}
-    elif c == "skilldiag-add":
-        o = {"op": "factory.skilldiag.add", "name": a.name, "source": _read_text(a.source), "diagnosis": _read_text(a.diagnosis)}
     return common.cli_op(o, actor=a.actor, dry_run=a.dry_run)
 
 

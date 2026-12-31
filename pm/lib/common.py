@@ -18,8 +18,15 @@ def root():
 
 
 def config():
+    """Shared pm/config.json, overlaid by <project folder>/project.json."""
     p = root() / "pm" / "config.json"
-    return json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    if not p.exists():
+        p = LIB.parent / "config.json"
+    cfg = json.loads(p.read_text(encoding="utf-8")) if p.exists() else {}
+    own = root() / "project.json"
+    if own.exists():
+        cfg.update(json.loads(own.read_text(encoding="utf-8")))
+    return cfg
 
 
 IMPLEMENTED_THEMES = ("ivory",)
@@ -44,7 +51,7 @@ def layout(cfg=None):
 
 
 def db_path():
-    return root() / config().get("db", "project_A.db")
+    return root() / config().get("db", "project.db")
 
 
 def today():
@@ -69,17 +76,21 @@ def rel(path):
 
 
 def abspath(relpath):
-    return root() / relpath
+    """Path under the project folder; the shared skills in arch/skills/ fall back to the repo."""
+    p = root() / relpath
+    if not p.exists() and str(relpath).startswith("arch/skills/"):
+        return LIB.parent.parent / relpath
+    return p
 
 
-# ---- hash: always via pm-handoff/scripts/hash.py (same algorithm on both sides) ----
+# ---- hash: always via pm/lib/hash.py ----
 _hash_mod = None
 
 
 def _hash_module():
     global _hash_mod
     if _hash_mod is None:
-        p = LIB.parent / "skills" / "pm-handoff" / "scripts" / "hash.py"
+        p = LIB / "hash.py"
         spec = importlib.util.spec_from_file_location("pm_hash", p)
         _hash_mod = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(_hash_mod)
@@ -155,6 +166,9 @@ def new_batch_id():
 def run_batch(batch, actor="cli", on_conflict="skip", dry_run=False, backup=True):
     sys.path.insert(0, str(LIB))
     import ops
+    want = batch.get("project")
+    if want and want != root().name:
+        raise ValueError(f"this basket is for project {want!r}, not {root().name!r}")
     if backup and not dry_run:
         backup_db()
     cx = connect()

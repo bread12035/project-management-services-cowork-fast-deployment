@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""crud.py: task CRUD, apply pm-changes/1 batches, text-shortcut parsing, export handoff items. Every write goes through ops.apply_batch.
+"""crud.py: task CRUD, apply pm-changes/1 batches, text-shortcut parsing. Every write goes through ops.apply_batch.
 
   init [--sample]
   list [--status S] [--stage S] [--json]
@@ -9,7 +9,6 @@
   task add|set|shift|remove ...      single-op wrappers
   dep add|remove TASK AFTER
   snapshot --json                    for build_html / report (read-only)
-  export-items --to code --feature F1-3 | --task T-105 --kinds spec,features,tasks --out FILE
   backup
 Exit codes: 0 ok, 1 validation failure, 2 system error.
 """
@@ -220,26 +219,6 @@ def cmd_init(a):
     return subprocess.call(cmd)
 
 
-def cmd_export(a):
-    import handoff_export
-    cx = common.connect()
-    try:
-        items = handoff_export.build_items(cx, feature=a.feature, task=a.task, kinds=a.kinds.split(","))
-    except ValueError as e:
-        print(json.dumps({"ok": False, "errors": [str(e)]}, ensure_ascii=False))
-        return 1
-    finally:
-        cx.close()
-    out = {"to": a.to, "feature": a.feature, "task": a.task, "items": items}
-    text = json.dumps(out, ensure_ascii=False, indent=2)
-    if a.out:
-        Path(a.out).write_text(text + "\n", encoding="utf-8")
-        print(json.dumps({"ok": True, "out": a.out, "items": [f"{i['kind']}:{i['id']}" for i in items]}, ensure_ascii=False))
-    else:
-        print(text)
-    return 0
-
-
 def main(argv=None):
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -256,8 +235,6 @@ def main(argv=None):
     p.add_argument("--after"); p.add_argument("--note"); p.add_argument("--pct", type=int); p.add_argument("--days", type=int); p.add_argument("--confirm", action="store_true")
     p.add_argument("--actor", default="cli"); p.set_defaults(fn=cmd_task)
     p = sub.add_parser("dep"); p.add_argument("action", choices=["add", "remove"]); p.add_argument("task"); p.add_argument("after"); p.add_argument("--actor", default="cli"); p.set_defaults(fn=cmd_dep)
-    p = sub.add_parser("export-items"); p.add_argument("--to", default="code"); p.add_argument("--feature"); p.add_argument("--task")
-    p.add_argument("--kinds", default="spec,features,tasks"); p.add_argument("--out"); p.set_defaults(fn=cmd_export)
     p = sub.add_parser("backup"); p.set_defaults(fn=cmd_backup)
     a = ap.parse_args(argv)
     if a.cmd == "task" and a.action == "add" and not (a.title and a.stage):

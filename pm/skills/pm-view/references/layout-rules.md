@@ -7,7 +7,7 @@
 
 ## Shell
 - Top header: left-panel toggle, project name, `Sample data` chip, `Local SQLite · <db>`, `rev N · time · read-only snapshot`, Basket (with a count badge), Focus mode, right-panel toggle.
-- Left panel: navigation (eleven pages: Requirement Clarification, Feature Map, Architecture, Board, Timeline, Code, Code Review with Eng., Error Analysis, Skills Diagnosis, Report, Handoff) + the page's "View settings". 240 px wide; collapses to a 56 px rail (icons only).
+- Left panel: navigation (six pages: Requirement Clarification, Feature Map, Architecture, Board, Timeline, Report) + the page's "View settings". 240 px wide; collapses to a 56 px rail (icons only).
 - Centre: minimum 560 px; page title, subtitle and the main actions.
 - Right panel: 320 px; when closed its **content is removed from the DOM**. It opens automatically when a task, feature or box is selected.
 - Focus mode = left rail + right closed; press again to restore.
@@ -30,7 +30,7 @@
 - The Feature Map is plain nested HTML (cards with indentation), not a drawn graph.
 - The page is three separate cards, top to bottom: **Prototype & Workflow**, **Feature Map** (the map or the build-order columns), **Feature history**. The Prototype & Workflow card holds: a picker (whole project or one feature), then either a sandboxed frame with the clickable prototype (front end) or an SVG swim-lane flowchart (back end; lanes = who, diamonds = decisions, dashed arrow = back to an earlier step). Colors come from the tokens only.
 
-## Software Factory progress stepper and step boxes
+## Requirement progress stepper and step boxes
 - The stepper (`.fstep`) sits at the top of the centre column on **every page**: 8 nodes (check = done, filled orange and pulsing = in progress, amber = needs redo, hollow = not done); the connector between finished nodes turns green; on the Requirement Clarification page it sticks to the top. No pulsing under `prefers-reduced-motion`.
 - The Requirement Clarification page has 8 boxes (`.fbox`), one per step, and **no command basket**: every step is driven from the chat. A step not yet started has a dashed border and says "Not done yet". Step 1 has no skill settings; the other steps do.
 - The page scrolls to the current step on open. Boxes and stepper use only `:root` tokens.
