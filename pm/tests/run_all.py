@@ -158,6 +158,33 @@ def test_t5_idempotent():
     eq(rev(r), 1)
 
 
+def test_t5b_batch_that_repeats_an_applied_one_is_refused():
+    r = fresh()
+    j("crud", r, "apply-batch", stdin=batch([{"op": "task.shift", "id": "T-105", "days": 3}], "B-t5b-1"))
+    newer = batch([{"op": "task.shift", "id": "T-105", "days": 5}], "B-t5b-2", contains=["B-t5b-0", "B-t5b-1"])
+    before = tasks(r)
+    for args in (("--dry-run",), ()):
+        rc, res = j("crud", r, "apply-batch", *args, stdin=newer)
+        eq((rc, res["status"], res["applied"]), (1, "contains_applied", ["B-t5b-1"]))
+    eq((rev(r), tasks(r)), (1, before), "nothing changed")
+    rc, res = j("crud", r, "apply-batch", stdin=batch([{"op": "task.shift", "id": "T-105", "days": 2}], "B-t5b-3", contains=["B-t5b-2"]))
+    eq((rc, res["status"]), (0, "applied"), "earlier versions that were never applied do not block")
+
+
+def test_t5c_basket_document_from_the_page_database():
+    r = fresh()
+    one = json.loads(batch([{"op": "task.set", "id": "T-106", "status": "doing", "expect": {"status": "todo"}}], "B-t5c-1", note="```"))
+    doc = {"notice": "data", "data": {"version": "B-t5c-1", "batch": one, "page": {"edits": []}}, "version": 1}       # as db_get saves it
+    rc, res = j("crud", r, "apply-batch", "--dry-run", stdin=json.dumps(doc))
+    eq((rc, res["status"], res["batch_id"], len(res["changes"]), rev(r)), (0, "dry_run", "B-t5c-1", 1, 0))
+    rc, res = j("crud", r, "apply-batch", "--batch-id", "B-other", stdin=json.dumps(doc))
+    eq((rc, res["status"], rev(r)), (1, "basket_changed", 0), "a basket edited after the user agreed is not applied")
+    rc, res = j("crud", r, "apply-batch", "--batch-id", "B-t5c-1", stdin=json.dumps(doc["data"]))
+    eq((rc, res["status"], rev(r)), (0, "applied", 1))
+    rc, res = j("crud", r, "apply-batch", stdin=json.dumps({"data": {"version": "x", "batch": None}}))
+    eq((rc, res["status"], rev(r)), (0, "empty_basket", 1))
+
+
 def test_t6_atomic():
     r = fresh()
     rc, res = j("crud", r, "apply-batch", stdin=batch([{"op": "task.set", "id": "T-106", "status": "doing"},
@@ -500,6 +527,42 @@ def test_t44_view_layout_rules():
     ok('draggable="true"' in js and "data-col" in js, "cards are draggable and columns are drop targets")
     pages = re.search(r"var PAGES = \[(.*?)\];", js, re.S).group(1)
     eq(re.findall(r'\["(\w+)", "', pages), ["req", "features", "arch", "main", "timeline", "report"], "page order")
+
+
+def _node(script, *args, extra=()):
+    """Run a node test script. None when node or one of the extra packages is missing."""
+    node, npm = shutil.which("node"), shutil.which("npm")
+    if not node:
+        print("   (skipped: no node)")
+        return None
+    glob = subprocess.run([npm, "root", "-g"], capture_output=True, text=True).stdout.strip() if npm and extra else ""
+    env = dict(os.environ, NODE_PATH=os.pathsep.join(x for x in (os.environ.get("NODE_PATH"), glob) if x))
+    for pkg in extra:
+        if subprocess.run([node, "-e", f"require('{pkg}')"], capture_output=True, env=env).returncode:
+            print(f"   (skipped: no {pkg})")
+            return None
+    return subprocess.run([node, str(REPO / "pm/tests" / script), *map(str, args)], capture_output=True, text=True, env=env, timeout=240)
+
+
+def test_t57_basket_database_sync():
+    p = _node("basket_db.js", REPO / SK / "pm-basket/assets/basket.js")
+    ok(p is None or p.returncode == 0, "basket and database: " + (p.stdout[-1500:] + p.stderr[-500:] if p else ""))
+
+
+def test_t58_page_saves_the_basket():
+    d = Path(tempfile.mkdtemp(prefix="pmtest-"))
+    TMP.append(d)
+    p = subprocess.run([PY, str(REPO / "pm/project.py"), "build", "--out", str(d / "view.html")], capture_output=True, text=True,
+                       env=dict(os.environ, PM_PROJECTS=str(_two_projects(d)), PM_TODAY="2026-12-07"))
+    eq(p.returncode, 0, p.stderr)
+    p = _node("ui_basket_db.js", d / "view.html", extra=("jsdom",))
+    ok(p is None or p.returncode == 0, "page and database: " + (p.stdout[-1500:] + p.stderr[-500:] if p else ""))
+
+
+def _two_projects(d):
+    shutil.copytree(REPO / "projects/project-a", d / "projects/project-a", ignore=shutil.ignore_patterns("project.db", "backups", "dist"))
+    shutil.copytree(d / "projects/project-a", d / "projects/project-b")
+    return d / "projects"
 
 
 def _launch(p):

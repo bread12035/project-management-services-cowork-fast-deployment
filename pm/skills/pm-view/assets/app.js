@@ -5,7 +5,7 @@
   "use strict";
   var ALL = JSON.parse(document.getElementById("pm-data").textContent);
   var PIDS = ALL.order || [];
-  var PID = null, offs = [];
+  var PID = null, offs = [], BASKETS = {};
   try { PID = window.PMBasket.store.get("pm:current"); } catch (e) { /* ignore */ }
   if (PIDS.indexOf(PID) < 0) PID = PIDS[0];
   function on(target, type, fn) { target.addEventListener(type, fn); offs.push(function () { target.removeEventListener(type, fn); }); }
@@ -18,7 +18,9 @@
   function boot() {
   var D = ALL.projects ? ALL.projects[PID] : ALL;
   var CFG = D.config || { layout: { left: "full", right: "open" } };
-  var B = new window.PMBasket({ project: D.project_id || D.project, id: D.project_id, db_name: D.db_name, rev: D.rev, applied_batches: D.applied_batches });
+  // one basket object per project for the life of the page, so a database write still running after a switch ends in the right place
+  var BK = D.project_id || D.project, B = BASKETS[BK] || (BASKETS[BK] = new window.PMBasket({ project: BK, id: D.project_id, db_name: D.db_name, rev: D.rev, applied_batches: D.applied_batches }));
+  B.listeners = [];
   var ST = window.PMBasket.store, PERSIST = window.PMBasket.persistent;
   var $top = document.getElementById("top"), $left = document.getElementById("left"), $center = document.getElementById("center"), $right = document.getElementById("right");
   var $over = document.getElementById("over"), $drawer = document.getElementById("drawer");
@@ -131,7 +133,7 @@
   function eff(t) {                                               // the task as it will look once the basket is applied
     var o = null; B.ops().forEach(function (x) { if (x.op === "task.set" && x.id === t.id) o = x; });
     if (!o) return t;
-    var c = Object.assign({}, t); for (var k in o) if (k !== "op" && k !== "id" && k !== "expect" && k !== "_label") c[k] = o[k];
+    var c = Object.assign({}, t); for (var k in o) if (k !== "op" && k !== "id" && k !== "expect" && k.charAt(0) !== "_") c[k] = o[k];
     if (o.status === "done" && o.pct === undefined) c.pct = 100;
     c._pend = true; return c;
   }
@@ -140,9 +142,8 @@
     for (i = 0; i < L.length; i++) if (L[i].op === "task.set" && L[i].id === id) { op = L[i]; break; }
     if (String(value == null ? "" : value) === String(t[field] == null ? "" : t[field])) {
       if (op && field in op) {
-        delete op[field]; if (op.expect) delete op.expect[field];
-        if (!Object.keys(op).some(function (k) { return k !== "op" && k !== "id" && k !== "expect" && k !== "_label"; })) L.splice(i, 1);
-        B.save(); toast("Back to the saved value; removed from the basket");
+        var back = { op: "task.set", id: id, expect: {} }; back[field] = t[field]; back.expect[field] = t[field];
+        B.addOp(back, op._label); toast("Back to the saved value; removed from the basket");
       }
       return;
     }
@@ -157,7 +158,7 @@
       return c + "</div>";
     }
     var h = '<div class="modal-bg"><div class="modal" role="dialog" aria-modal="true" aria-label="Edit ' + id + '"><div class="row"><h2>' + esc(id) + " " + esc(o.title) + '</h2><span class="sp"></span><button class="btn sm" data-m="cancel" aria-label="Close">✕</button></div>' +
-      '<div class="small mute">Changes go into the basket only; nothing here is saved to the database.</div>' +
+      '<div class="small mute">Changes go into the basket only; the project changes after Claude applies it.</div>' +
       '<div class="row sm13">Prerequisites: ' + (deps.length ? deps.map(function (d) { return chip(d) + '<button class="btn sm" data-rm="' + d + '" aria-label="Remove prerequisite ' + d + '">✕</button>'; }).join(" ") : "none") + "</div>" +
       '<div style="display:grid;grid-template-columns:1fr 1fr;gap:8px 12px">' +
       fld("status", "Status", "select", o.status, SORDER.map(function (k) { return { v: k, l: STATUS[k] }; })) + fld("pct", "Progress %", "number", o.pct) +
@@ -223,7 +224,7 @@
       SORDER.map(function (s) { return { k: s, field: "status", name: STATUS[s], dot: "dot-" + s, f: function (t) { return t.status === s; } }; });
   }
   var BOARD = {
-    head: function () { var n = boardTasks().length; return { title: "Task board", sub: "Drag a card to another column to change its " + (P.group === "stage" ? "stage" : "status") + ". Nothing is saved until you send the basket to Cowork. Click a card for details.", act: '<span class="small mute">' + n + " cards · grouped by " + (P.group === "stage" ? "stage" : "status") + '</span><button class="btn pri" ' + A("newtask") + ">+ New task</button>" }; },
+    head: function () { var n = boardTasks().length; return { title: "Task board", sub: "Drag a card to another column to change its " + (P.group === "stage" ? "stage" : "status") + ". The project changes only after Claude applies the basket. Click a card for details.", act: '<span class="small mute">' + n + " cards · grouped by " + (P.group === "stage" ? "stage" : "status") + '</span><button class="btn pri" ' + A("newtask") + ">+ New task</button>" }; },
     left: function () { return selectCtl("Stage", "setStage", P.stage, [["all", "All"]].concat(STAGES.map(function (s) { return [s, s]; }))) + selectCtl("Owner", "setOwner", P.owner, [["all", "All"], ["you", "You"], ["claude", "Claude"]]) +
       segCtl("Group by", "setGroup", P.group, [["status", "Status"], ["stage", "Stage"]]) + switchCtl("Show progress bars", "togPct", P.showPct) + switchCtl("Show spec names", "togSpec", P.showSpec); },
     center: function () {
@@ -684,6 +685,7 @@
     return '<button class="btn hd" aria-expanded="' + full + '" aria-controls="left" ' + A("togLeft") + ">" + icon(full ? ARROW_L : ARROW_R, 2, "ico18") + (full ? "Collapse options" : "Expand options") + "</button>" +
       '<span class="name">' + esc(FM.header_prefix || "Project Management") + "</span>" + (PIDS.length ? '<label class="row sm13">Project <select id="pm-project">' + PIDS.map(function (i) { return '<option value="' + esc(i) + '"' + (i === PID ? " selected" : "") + ">" + esc(ALL.projects[i].project) + "</option>"; }).join("") + "</select></label>" : '<span class="name">' + esc(D.project) + "</span>") + (D.sample ? chip("Sample data") : "") + '<span class="sp"></span><span class="meta">rev ' + D.rev + " · " + esc(D.generated_at.slice(5, 16).replace("-", "/")) + " · read-only snapshot</span>" +
       (PERSIST ? "" : '<span class="nosave" role="status">Not saved this session</span>') +
+      (route() === "req" || !n ? "" : '<span class="meta bsync" data-sync="short" role="status"></span>') +
       (route() === "req" ? "" : '<button class="btn hd" aria-expanded="' + S.drawer + '" aria-controls="drawer" ' + A("drawer") + ">Basket" + (n ? ' <span class="badge" aria-label="' + n + ' changes">' + n + "</span>" : "") + "</button>") +
       '<button class="btn hd' + (focusOn() ? " on" : "") + '" aria-pressed="' + focusOn() + '" ' + A("focus") + ">Focus mode</button>" +
       '<button class="btn hd" aria-expanded="' + open + '" aria-controls="right" ' + A("togRight") + ">" + (open ? "Hide details" : "Show details") + icon(open ? ARROW_R : ARROW_L, 2, "ico18") + "</button>";
@@ -694,7 +696,28 @@
       return '<a href="#' + p[0] + '"' + (p[0] === r ? ' aria-current="page"' : "") + (P.left === "rail" ? ' title="' + p[1] + '" aria-label="' + p[1] + '"' : "") + ">" + icon(ICON[p[0]]) + '<span class="navtxt">' + p[1] + "</span>" + (bd[p[0]] && P.left === "full" ? ' <span class="chip chip-terra" style="margin-left:auto">' + bd[p[0]] + "</span>" : "") + "</a>";
     }).join("") + "</nav>";
   }
+  // ---------- where the basket is stored: painted in place, so a field being typed in is never rebuilt ----------
+  function syncText(short) {
+    var s = B.sync.state, t = B.sync.at, hm = t ? ("0" + t.getHours()).slice(-2) + ":" + ("0" + t.getMinutes()).slice(-2) : "";
+    if (short) return { saved: "Saved to database", saving: "Saving", connecting: "Connecting", local: "Only in this browser" }[s];
+    if (s === "saved") return B.count() ? "Saved to the database at " + hm + '. Ask Claude to "read the basket": it lists the changes first and applies them only after you agree.' : "Connected to the database. Changes are saved there by themselves.";
+    if (s === "saving") return "Saving to the database.";
+    if (s === "connecting") return "Connecting to the database. Changes are kept in this browser until then.";
+    return "Only in this browser, not in the database. Claude cannot read it from here; use Copy for Cowork.";
+  }
+  function paintSync() {
+    var els = document.querySelectorAll("[data-sync]"), s = B.sync.state, i, long;
+    for (i = 0; i < els.length; i++) {
+      long = els[i].getAttribute("data-sync") === "long";
+      els[i].textContent = syncText(!long); els[i].setAttribute("data-state", s);
+      if (long) els[i].className = s === "saved" ? "okbar" : s === "local" ? "warnbar" : "infobar";
+    }
+  }
+  // a basket that arrives from another device waits while something is being typed, dragged or filled in
+  function busy() { var a = document.activeElement; return !!(S.drag || $over.querySelector(".modal") || (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName))); }
+  function late() { setTimeout(function () { if (S.stale && !busy()) draw(); }, 0); }
   function draw() {
+    S.stale = false;
     var r = route(), pg = PG[r], sc = [$left.scrollTop, $center.scrollTop, $right.scrollTop], act = document.activeElement, fid = act && act.getAttribute && act.getAttribute("data-act") ? act.getAttribute("data-act") + "|" + (act.getAttribute("data-p") || "") : null, was = act && act.id;
     var hd = pg.head();
     $top.innerHTML = headerHtml();
@@ -703,7 +726,7 @@
     $left.innerHTML = navHtml(r) + (P.left === "full" && lf ? '<div class="settings"><div class="set-h" style="margin:0">View settings</div>' + lf + "</div>" : "");
     $center.innerHTML = stepperHtml() + '<div class="head"><div class="t"><h1>' + esc(hd.title) + '</h1><p class="sub">' + esc(hd.sub) + '</p></div><div class="act">' + (hd.act || "") + "</div></div>" + pg.center();
     $right.className = "right" + (P.right === "open" ? "" : " closed");
-    $right.innerHTML = P.right === "open" ? pg.right() + (r === "req" ? '<div class="rt-note">This page only shows data. Every step is driven from the chat; Claude writes to the database and rebuilds this view.</div>' : '<div class="rt-note">This page only shows data. Buttons that change data just add to the basket; paste the basket to Claude to apply it.</div>') : "";
+    $right.innerHTML = P.right === "open" ? pg.right() + (r === "req" ? '<div class="rt-note">This page only shows data. Every step is driven from the chat; Claude writes to the database and rebuilds this view.</div>' : '<div class="rt-note">This page only shows data. Buttons that change data just add to the basket; ask Claude to read the basket, or paste it, to apply it.</div>') : "";
     $left.scrollTop = sc[0]; $center.scrollTop = sc[1]; $right.scrollTop = sc[2];
     if (fid) { var els = document.querySelectorAll("[data-act]"); for (var i = 0; i < els.length; i++) if (els[i].getAttribute("data-act") + "|" + (els[i].getAttribute("data-p") || "") === fid) { els[i].focus(); break; } }
     else if (was) { var e2 = document.getElementById(was); if (e2) e2.focus(); }
@@ -712,16 +735,19 @@
     drawDrawer();
   }
   function drawDrawer() {
-    if (!S.drawer) { $drawer.style.display = "none"; $drawer.innerHTML = ""; return; }
+    if (!S.drawer) { $drawer.style.display = "none"; $drawer.innerHTML = ""; paintSync(); return; }
     $drawer.style.display = "flex";
     var ops = B.ops(), txt = ops.length ? B.prompt() : "";
     $drawer.innerHTML = '<header><h2>Change basket</h2>' + chip(ops.length + " changes") + (ops.length ? chip("~" + Math.ceil(txt.length / 1024) + " KB") : "") + '<span class="sp"></span><button class="btn sm" ' + A("drawer") + ' aria-label="Close the basket">✕</button></header><div class="dbody">' +
-      (B.swept ? '<div class="okbar">The previous batch was already applied, so the basket was emptied</div>' : "") + (ops.length > 0 && txt.length > 20480 ? '<div class="warnbar">Over 20 KB: consider sending two smaller batches.</div>' : "") +
+      '<div data-sync="long" role="status"></div>' +
+      (B.swept ? '<div class="okbar">' + (ops.length ? "The previous batch was already applied; these changes were made after it" : "The previous batch was already applied, so the basket was emptied") + "</div>" : "") +
+(ops.length > 0 && txt.length > 20480 ? '<div class="warnbar">Over 20 KB: consider sending two smaller batches.</div>' : "") +
       (ops.length ? ops.map(function (o, i) { return '<div class="li"><div style="flex:1"><div class="sm13">' + esc(o._label || o.op) + '</div><div class="mono small mute">' + esc(o.op) + '</div></div><button class="btn sm" ' + A("rmop", i) + ' aria-label="Remove this change">✕</button></div>'; }).join("") : '<div class="empty">Empty. Buttons on the page add their changes here first.</div>') +
       (ops.length ? '<label class="fld">Note<input type="text" id="bnote" value="' + esc(B.state.note) + '"></label><label class="fld">On conflict (the database changed since this snapshot)<select id="bconf"><option value="skip"' + (B.state.on_conflict === "skip" ? " selected" : "") + ">Skip that change and report it (recommended)</option><option value=\"warn\"" + (B.state.on_conflict === "warn" ? " selected" : "") + ">Apply anyway with a warning</option><option value=\"abort\"" + (B.state.on_conflict === "abort" ? " selected" : "") + ">Abort the whole batch</option></select></label><label class=\"fld\">Text to paste into Cowork (or select all and copy)<textarea id=\"bout\" readonly style=\"min-height:150px\" class=\"mono\">" + esc(txt) + "</textarea></label>" : "") + "</div>" +
       (ops.length ? "<footer><button class=\"btn pri\" " + A("copyprompt") + ">Copy for Cowork</button><button class=\"btn\" " + A("copyjson") + ">Copy JSON only</button><button class=\"btn\" " + A("clearb") + ">Clear</button></footer>" : "") +
       '<div class="hint" style="padding:0 16px 12px">This page is a read-only snapshot (rev ' + D.rev + "). After applying, ask Claude to rebuild the view.</div>";
     var ta = $drawer.querySelector("#bout"); if (ta) ta.addEventListener("focus", function () { ta.select(); });
+    paintSync();
   }
 
   // ---------- events ----------
@@ -821,9 +847,18 @@
     S.sel.main = id; draw();
   });
 
-  B.on(function () { if (!$over.querySelector(".modal")) draw(); });
+  B.on(function (what) {
+    if (what === "sync") return paintSync();
+    if (what === "remote" && busy()) { S.stale = true; return; }
+    if (!$over.querySelector(".modal")) draw();
+  });
+  on(document, "focusout", late); on(document, "dragend", late);
+  function flushAll() { for (var k in BASKETS) BASKETS[k].flush(); }
+  on(document, "visibilitychange", function () { if (document.visibilityState === "hidden") flushAll(); });
+  on(window, "pagehide", flushAll);
   on(window, "hashchange", function () { setP("page", route()); draw(); window.scrollTo(0, 0); $center.scrollTop = 0; });
   draw();
+  B.connect();
   }
   boot();
 })();

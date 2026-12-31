@@ -67,6 +67,11 @@ def apply_batch(cx, batch, *, actor="agent", dry_run=False, on_conflict="skip", 
     bid = batch["batch_id"]
     if cx.execute("SELECT 1 FROM applied_batches WHERE batch_id=?", (bid,)).fetchone():
         return {"ok": True, "status": "already_applied"}
+    done = [b for b in batch.get("contains") or [] if cx.execute("SELECT 1 FROM applied_batches WHERE batch_id=?", (b,)).fetchone()]
+    if done:                                                # a newer version of a basket that was applied: it repeats those changes
+        return {"ok": False, "status": "contains_applied", "applied": done,
+                "errors": [f"this basket still holds the changes of {', '.join(done)}, which was already applied; nothing was changed. "
+                           "Publish the rebuilt page and open it once: it keeps only the newer changes. Then read the basket again."]}
     ctx = {"actor": actor, "warnings": [], "agent_todo": [], "cascaded": [], "outputs": [],
            "on_conflict": on_conflict, "today": today or date.today().isoformat(),
            "holidays": set(holidays), "cfg": cfg or {}, "after_commit": [], "batch_id": bid,

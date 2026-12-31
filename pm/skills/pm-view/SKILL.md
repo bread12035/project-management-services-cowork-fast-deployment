@@ -5,7 +5,7 @@ description: Rebuild the Project Management page (Requirement Clarification, Fea
 
 # pm-view: the view
 
-The view is a **read-only snapshot** with six pages: Requirement Clarification (first), Feature Map, Architecture, Board, Timeline, Report. A stepper (Step 1 - Step 8) sits on top of every page. The shell is the warm-paper Ivory three-column layout: left (navigation + view settings of the page), centre, right (details). To change anything the user acts on the page; the change goes into the **basket**, the user copies the JSON back to Cowork, and pm-crud applies it.
+The view is a **read-only snapshot** with six pages: Requirement Clarification (first), Feature Map, Architecture, Board, Timeline, Report. A stepper (Step 1 - Step 8) sits on top of every page. The shell is the warm-paper Ivory three-column layout: left (navigation + view settings of the page), centre, right (details). To change anything the user acts on the page; the change goes into the **basket**, Claude reads it from the artifact's database (or the user pastes the JSON in Cowork), and pm-crud applies it.
 
 ## Flow
 1. `python pm/skills/pm-view/scripts/build_html.py` -> `dist/view.html` (one file, data embedded in `<script id="pm-data">`; a size warning appears above ~1.5 MB, `--split` also saves `dist/view-data.json` for inspection).
@@ -32,4 +32,4 @@ The view is a **read-only snapshot** with six pages: Requirement Clarification (
 - No `alert` / `prompt`; copy calls the clipboard only inside a click handler and falls back to a selectable text box.
 - Basket merging, conflicts and "already applied" detection: see `pm-basket`. The pm-data fields: `references/view-data-contract.md`.
 
-All projects share one page: build with `python pm/project.py build` (`dist/view.html`), then republish the existing "Project Management" artifact. The header has a project dropdown; the basket is kept per project.
+All projects share one page: build with `python pm/project.py build` (`dist/view.html`), then republish the existing "Project Management" artifact (it declares the `db` capability; keep it). The header has a project dropdown; the basket is kept per project.

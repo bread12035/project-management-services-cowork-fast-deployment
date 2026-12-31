@@ -4,7 +4,8 @@
   init [--sample]
   list [--status S] [--stage S] [--json]
   show T-106
-  apply-batch [--file F | stdin] [--dry-run] [--on-conflict skip|warn|abort] [--actor NAME]
+  apply-batch [--file F | stdin] [--dry-run] [--batch-id ID] [--on-conflict skip|warn|abort] [--actor NAME]
+                                     takes pm-changes/1, or a basket document read from the page's database
   parse "T-105 delay 3 days"         text shortcut -> ops JSON (parse only, writes nothing)
   task add|set|shift|remove ...      single-op wrappers
   dep add|remove TASK AFTER
@@ -106,6 +107,12 @@ def parse_text(text, today=None):
 def extract_json(text):
     """Tolerates an outer code fence and extra text."""
     t = text.strip()
+    try:
+        whole = json.loads(t)
+        if isinstance(whole, dict):
+            return whole
+    except ValueError:
+        pass
     m = re.search(r"```(?:json)?\s*(.*?)```", t, re.S)
     if m:
         t = m.group(1).strip()
@@ -164,13 +171,22 @@ def cmd_apply(a):
         batch = extract_json(text)
     except ValueError as e:
         return common.emit({"ok": False, "status": "invalid_json", "errors": [f"invalid JSON: {e}"]}) or 1
+    if "format" not in batch:                       # the basket document of the page's database, as db_get gives it
+        doc = batch["data"] if isinstance(batch.get("data"), dict) else batch
+        if "batch" in doc:
+            if doc["batch"] is None:
+                return common.emit({"ok": True, "status": "empty_basket", "changes": []})
+            batch = doc["batch"]
     if batch.get("format") != "pm-changes/1" or "batch_id" not in batch or not isinstance(batch.get("ops"), list):
         return common.emit({"ok": False, "status": "invalid_format", "errors": ["needs format=pm-changes/1, batch_id and ops[]"]})
+    if a.batch_id and a.batch_id != batch["batch_id"]:
+        return common.emit({"ok": False, "status": "basket_changed", "batch_id": batch["batch_id"],
+                            "errors": [f"the user agreed to {a.batch_id}, but the basket is now {batch['batch_id']}; do a dry run and ask again"]})
     try:
         res = common.run_batch(batch, actor=a.actor, on_conflict=a.on_conflict or batch.get("on_conflict") or "skip", dry_run=a.dry_run)
     except Exception as e:
         return common.emit({"ok": False, "status": "error", "errors": [str(e)]})
-    return common.emit(res)
+    return common.emit({"batch_id": batch["batch_id"], **res})
 
 
 def cmd_parse(a):
@@ -227,7 +243,7 @@ def main(argv=None):
     p = sub.add_parser("show"); p.add_argument("id"); p.set_defaults(fn=cmd_show)
     p = sub.add_parser("snapshot"); p.add_argument("--json", action="store_true"); p.set_defaults(fn=cmd_snapshot)
     p = sub.add_parser("apply-batch"); p.add_argument("--file"); p.add_argument("--dry-run", action="store_true")
-    p.add_argument("--on-conflict", default=None, choices=["skip", "warn", "abort"]); p.add_argument("--actor", default="agent"); p.set_defaults(fn=cmd_apply)
+    p.add_argument("--batch-id", dest="batch_id"); p.add_argument("--on-conflict", default=None, choices=["skip", "warn", "abort"]); p.add_argument("--actor", default="agent"); p.set_defaults(fn=cmd_apply)
     p = sub.add_parser("parse"); p.add_argument("text"); p.set_defaults(fn=cmd_parse)
     p = sub.add_parser("task"); p.add_argument("action", choices=["add", "set", "shift", "remove"]); p.add_argument("id", nargs="?")
     p.add_argument("--title"); p.add_argument("--stage"); p.add_argument("--status"); p.add_argument("--owner"); p.add_argument("--approval")
