@@ -36,7 +36,7 @@ Where a SKILL.md shows `python pm/skills/<skill>/scripts/<x>.py ...`, run `pytho
 
 1. `python pm/project.py build`
 2. Commit `projects/<id>/` on branch `project-management-fork`, one commit per change, and push.
-3. Republish the **same** "Project Management" artifact from `dist/view.html`.
+3. Republish the **same** "Project Management" artifact from `dist/view.html`: https://claude.ai/artifact/9oaCZejqZ99nKT5L4Kh58Q (slug `4749c854-1731-4e47-8885-310630c91b3d`).
 
 ## 3. Intent -> skill
 
